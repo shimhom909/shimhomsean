@@ -1,5 +1,5 @@
 // 主機共用的「房間」：連線、玩家資料、心跳、電腦玩家、QR code、等候室 8 個位置。
-// 派對賽車、彩彈大亂鬥兩個遊戲的主機頁都用它，各自只寫遊戲本身的部分。
+// 每個遊戲的主機頁都用它（賽車、大亂鬥、相撲、足球、吹牛骰、找臥底），各自只寫遊戲本身的部分。
 
 import { CARS, COLORS, MAX_PLAYERS, FUN_NAMES } from './config.js';
 import { WEAPONS } from './brawl.js';
@@ -25,7 +25,9 @@ function cleanName(s) {
 }
 
 // opts:
-//   game          'racer' | 'brawl'（告訴手機要顯示哪種設定和搖桿）
+//   game          'racer' | 'brawl' | 'sumo' | 'soccer' | 'dice' | 'spy'（告訴手機要顯示哪種設定和搖桿）
+//   minPlayers    至少幾人（真人＋電腦）才能開始，預設 1
+//   defaultBots   第一次開房間時預設幾台電腦玩家
 //   storageKey    主機設定存在 localStorage 的名字
 //   loadSettings(saved) / saveSettings() → 物件：遊戲自己的設定（賽道、圈數…）
 //   lobbyInfo()   → 放進等候室訊息的遊戲設定
@@ -42,7 +44,7 @@ export function createRoom(opts) {
     phase: 'boot',                  // boot | lobby | play | results
     players: new Map(),             // 真人玩家 id → player
     bots: [],
-    botWanted: Number.isInteger(saved.bots) ? Math.max(0, Math.min(MAX_PLAYERS, saved.bots)) : 0,
+    botWanted: Number.isInteger(saved.bots) ? Math.max(0, Math.min(MAX_PLAYERS, saved.bots)) : (opts.defaultBots || 0),
     botCount: 0,
     racers: [],                     // 這一場有上場的真人
     results: null,
@@ -353,10 +355,11 @@ export function createRoom(opts) {
     list.replaceChildren(...nodes);
 
     const hs = room.humans().filter((p) => p.connected);
-    const canStart = hs.length + S.bots.length > 0;
+    const min = opts.minPlayers || 1;
+    const canStart = hs.length + S.bots.length >= min;
     $('start-btn').disabled = !canStart;
     const notReady = hs.filter((p) => !p.ready).length;
-    $('start-hint').textContent = !canStart ? '至少要有一位玩家或電腦對手'
+    $('start-hint').textContent = !canStart ? (min > 1 ? `至少要 ${min} 人（可以加電腦玩家）` : '至少要有一位玩家或電腦對手')
       : notReady ? `還有 ${notReady} 人在設定中（主機仍可直接開始）` : '全員準備完成！';
     if (opts.afterRefresh) opts.afterRefresh();
   };

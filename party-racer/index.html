@@ -33,6 +33,38 @@
       <p class="game-ctrl">🎮 雙搖桿：左邊移動・右邊瞄準射擊・衝刺</p>
       <button class="btn go big host-btn" data-href="brawl.html">建立房間</button>
     </div>
+    <div class="panel game-card" data-game="sumo">
+      <div class="panel-title yellow"><span>遊戲 3</span></div>
+      <div class="game-art"><canvas id="art-sumo"></canvas></div>
+      <h2 class="game-title">相撲擂台</h2>
+      <p class="game-desc">把對手撞出擂台！擂台越縮越小，最後站著的人拿下這回合。有土俵和冰上兩種擂台。</p>
+      <p class="game-ctrl">🎮 搖桿移動・衝撞</p>
+      <button class="btn go big host-btn" data-href="sumo.html">建立房間</button>
+    </div>
+    <div class="panel game-card" data-game="soccer">
+      <div class="panel-title green"><span>遊戲 4</span></div>
+      <div class="game-art"><canvas id="art-soccer"></canvas></div>
+      <h2 class="game-title">三對三足球</h2>
+      <p class="game-desc">紅藍兩隊對踢，衝刺撞到對手會讓他暈一下。人不夠時電腦自動補滿 3 對 3。</p>
+      <p class="game-ctrl">🎮 搖桿跑位・射門・衝刺</p>
+      <button class="btn go big host-btn" data-href="soccer.html">建立房間</button>
+    </div>
+    <div class="panel game-card" data-game="dice">
+      <div class="panel-title orange"><span>遊戲 5</span></div>
+      <div class="game-art art-felt"><div id="art-dice" class="art-dice"></div></div>
+      <h2 class="game-title">吹牛骰</h2>
+      <p class="game-desc">骰子只有自己的手機看得到。喊得比上一家大，或抓他吹牛，輸的罰一杯！</p>
+      <p class="game-ctrl">📱 手機看骰子・喊・抓</p>
+      <button class="btn go big host-btn" data-href="dice.html">建立房間</button>
+    </div>
+    <div class="panel game-card" data-game="spy">
+      <div class="panel-title pink"><span>遊戲 6</span></div>
+      <div class="game-art art-night"><div id="art-spy" class="art-spy"></div></div>
+      <h2 class="game-title">找臥底</h2>
+      <p class="game-desc">有人拿到不一樣的詞，連他自己都不知道。輪流描述、投票，抓出臥底！3 人以上。</p>
+      <p class="game-ctrl">🗣️ 用講的・手機看詞與投票</p>
+      <button class="btn go big host-btn" data-href="spy.html">建立房間</button>
+    </div>
   </div>
 
   <div class="panel">
@@ -42,7 +74,7 @@
 
   <div class="panel">
     <div class="panel-title"><span>加入朋友的房間</span></div>
-    <p>直接用相機掃主機畫面上的 QR code 最快；或在這裡輸入 4 個字的房間代碼（兩個遊戲通用）。</p>
+    <p>直接用相機掃主機畫面上的 QR code 最快；或在這裡輸入 4 個字的房間代碼（所有遊戲通用）。</p>
     <div class="join-row">
       <input id="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
       <button id="join-btn" class="btn primary">加入</button>
@@ -54,8 +86,9 @@
     <ol>
       <li>主機選一個遊戲，按「建立房間」，畫面會出現 QR code</li>
       <li>朋友用手機相機掃描，從六位動物角色（加班橘貓、帽T柴柴、躺平兔、佛系水豚、想睡浣熊、崩潰羊駝）選一位，再取名字、選代表色</li>
-      <li>賽車選車款、大亂鬥選武器，按「準備好了！」</li>
-      <li>主機按開始，手機就變成搖桿</li>
+      <li>賽車選車款、大亂鬥選武器，按「準備好了！」（其他遊戲只要選角色）</li>
+      <li>主機按開始，手機就變成搖桿；吹牛骰、找臥底則會在手機上看到自己的骰子或詞</li>
+      <li>人不夠時，可以在等候室點空位加入電腦玩家</li>
     </ol>
   </div>
 </main>
@@ -66,7 +99,11 @@
   import { drawTrackThumb } from './js/scenery.js';
   import { drawArenaThumb } from './js/brawl-render.js';
   import { arenaById } from './js/brawl.js';
-  import { CHARACTERS, charaCard, charaImg } from './js/characters.js';
+  import { CHARACTERS, charaCard, charaImg, charaImage } from './js/characters.js';
+  import { STAGES } from './js/sumo.js';
+  import { drawStageThumb } from './js/sumo-render.js';
+  import { drawSoccerThumb } from './js/soccer-render.js';
+  import { dieHTML } from './js/dice.js';
 
   const extra = passthroughQuery();
   const q = extra ? '&' + extra : '';
@@ -88,6 +125,21 @@
     drawTrackThumb(document.getElementById('art-racer'), buildTrack(trackById('park')));
     drawArenaThumb(document.getElementById('art-brawl'), arenaById('shrine'));
     document.getElementById('art-chibis').innerHTML = ['raccoon', 'cat', 'rabbit'].map((id) => `<span>${charaImg(id, 'sprite')}</span>`).join('');
+    // 預覽圖上的 Q 版角色：圖載入後再畫一次
+    const thumbs = () => {
+      drawStageThumb(document.getElementById('art-sumo'), STAGES[0], { chibis: ['capybara', 'dog'] });
+      drawSoccerThumb(document.getElementById('art-soccer'), { chibis: ['cat', 'rabbit', 'alpaca', 'raccoon'] });
+    };
+    thumbs();
+    for (const id of ['capybara', 'dog', 'cat', 'rabbit', 'alpaca', 'raccoon']) {
+      const img = charaImage(id, 'sprite');
+      if (!img.complete) img.addEventListener('load', thumbs, { once: true });
+    }
+    document.getElementById('art-dice').innerHTML =
+      `<div class="ad-bubble"><b>5</b> 個 ${dieHTML(6)}！</div><div class="ad-dice">${[1, 6, 6, 3, 6].map((f) => dieHTML(f)).join('')}<span class="cup"><b>5</b></span></div>` +
+      `<div class="ad-chibis">${['alpaca', 'raccoon'].map((id) => charaImg(id, 'sprite')).join('')}</div>`;
+    document.getElementById('art-spy').innerHTML =
+      `<div class="as-q">臥底是誰？</div><div class="as-chibis">${['cat', 'dog', 'capybara', 'rabbit'].map((id, i) => `<span${i === 2 ? ' class="sus"' : ''}>${charaImg(id, 'sprite')}</span>`).join('')}</div>`;
     document.getElementById('roster').innerHTML = CHARACTERS.map((c) => charaCard(c.id)).join('');
   });
 </script>

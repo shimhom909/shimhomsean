@@ -167,6 +167,68 @@
   <div id="b-dead" class="b-dead hidden"><div class="b-dead-title">被擊倒了！</div><div id="b-dead-by" class="b-dead-by"></div><div id="b-dead-num" class="b-dead-num">3</div></div>
 </section>
 
+<!-- 相撲擂台、三對三足球：單搖桿＋按鈕 -->
+<section id="c-stick" class="screen hidden">
+  <div class="spad">
+    <div class="spad-info">
+      <div class="b-top">
+        <div id="k-face" class="b-face"></div>
+        <div class="b-who"><div id="k-name" class="pad-name"></div><div id="k-stat" class="k-stat"></div></div>
+      </div>
+      <div id="k-score" class="k-score"></div>
+      <div id="k-msg" class="pad-msg"></div>
+    </div>
+    <div id="stick-solo" class="stick-zone">
+      <div class="stick-base"><div class="stick-knob"></div></div>
+      <span class="stick-label">移動</span>
+    </div>
+    <div class="spad-btns">
+      <button id="btn-kick" class="pbtn kick" data-sfx="BOOM!"><span>射門</span></button>
+      <button id="btn-push" class="pbtn push" data-sfx="BAM!"><i class="charge"></i><span>衝撞</span></button>
+    </div>
+  </div>
+  <div id="k-out" class="b-dead hidden"><div id="k-out-title" class="b-dead-title">掉下擂台了！</div><div id="k-out-by" class="b-dead-by"></div><div class="b-dead-sub">等下一回合…</div></div>
+</section>
+
+<!-- 吹牛骰 -->
+<section id="c-dice" class="screen hidden">
+  <div class="dpad">
+    <div class="d-top">
+      <div id="d-face" class="b-face"></div>
+      <div class="b-who"><div id="d-name" class="pad-name"></div><div id="d-pen" class="k-stat"></div></div>
+      <div id="d-round" class="pad-lap">第 1 局</div>
+    </div>
+    <div class="d-cup">
+      <div id="d-dice" class="my-dice"></div>
+      <button id="d-hide" class="btn small">蓋起來</button>
+    </div>
+    <div id="d-bid" class="d-bid"></div>
+    <div id="d-turn" class="d-turn"></div>
+    <div id="d-controls" class="d-controls">
+      <div class="d-qty"><button id="d-minus" class="arrow-btn" aria-label="少一個">−</button><b id="d-q">3</b><span>個</span><button id="d-plus" class="arrow-btn" aria-label="多一個">＋</button></div>
+      <div id="d-faces" class="d-faces"></div>
+      <div class="d-actions"><button id="d-say" class="btn go big">喊！</button><button id="d-call" class="btn blue big">抓！</button></div>
+    </div>
+    <div id="d-msg" class="pad-msg"></div>
+  </div>
+</section>
+
+<!-- 找臥底 -->
+<section id="c-spy" class="screen hidden">
+  <div class="dpad">
+    <div class="d-top">
+      <div id="s-face" class="b-face"></div>
+      <div class="b-who"><div id="s-name" class="pad-name"></div><div id="s-left" class="k-stat"></div></div>
+      <div id="s-round" class="pad-lap">發詞</div>
+    </div>
+    <button id="s-card" class="word-card"><small>你的詞</small><b id="s-word">● ● ●</b><span>按住看詞，放開就蓋起來</span></button>
+    <div id="s-phase" class="s-phase"></div>
+    <button id="s-done" class="btn go big hidden">說完了 ✓</button>
+    <div id="s-vote" class="s-vote hidden"></div>
+    <div id="s-msg" class="pad-msg"></div>
+  </div>
+</section>
+
 <section id="c-result" class="screen center hidden">
   <div class="panel result-panel">
     <div class="panel-title orange"><span>比賽結果</span></div>
