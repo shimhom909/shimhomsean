@@ -12,28 +12,29 @@ export const CODE_LENGTH = 4;
 // grip: 抓地力（越低越容易甩尾）  mass: 重量（碰撞時誰推誰）
 // offroad: 開上草地/砂地時保留的速度比例（越高越不怕出界）
 // stats: 選車畫面顯示用的 1–5 星評分
+// shape: 方程式賽車的空力套件（js/render.js 的 F1_SPECS），四款共用同一個 F1 車身
 export const CARS = [
   {
-    id: 'comet', name: '彗星 GT', type: '均衡型', shape: 'coupe',
-    desc: '各項能力平均，新手最好上手',
+    id: 'comet', name: '彗星 S1', type: '均衡型', shape: 'balanced',
+    desc: '標準下壓力套件，各項能力平均，新手最好上手',
     maxSpeed: 250, accel: 208, handling: 2.8, grip: 7.0, mass: 1.0, offroad: 0.55,
     stats: { speed: 3, accel: 3, handling: 3, weight: 3 },
   },
   {
-    id: 'bolt', name: '閃電 R', type: '極速型', shape: 'sport',
-    desc: '直線最快，但起步慢、過彎容易甩尾',
+    id: 'bolt', name: '閃電 R', type: '極速型', shape: 'speed',
+    desc: '低阻力高速套件：直線最快，但起步慢、過彎容易甩尾',
     maxSpeed: 280, accel: 182, handling: 2.6, grip: 5.4, mass: 0.9, offroad: 0.45,
     stats: { speed: 5, accel: 2, handling: 2, weight: 2 },
   },
   {
-    id: 'pixie', name: '小精靈', type: '操控型', shape: 'kart',
-    desc: '起步最快、轉彎最靈活，極速較低',
+    id: 'pixie', name: '小精靈', type: '操控型', shape: 'agile',
+    desc: '高下壓力街道賽套件：起步最快、轉彎最靈活，極速較低',
     maxSpeed: 238, accel: 262, handling: 3.45, grip: 9.0, mass: 0.75, offroad: 0.5,
     stats: { speed: 2, accel: 5, handling: 5, weight: 1 },
   },
   {
-    id: 'bull', name: '猛牛 4x4', type: '重量型', shape: 'truck',
-    desc: '撞人不怕被撞，開上草地也不太減速',
+    id: 'bull', name: '猛牛 V10', type: '重量型', shape: 'heavy',
+    desc: '加寬車身＋大號半雨胎：撞人不怕被撞，開上草地也不太減速',
     maxSpeed: 246, accel: 200, handling: 2.65, grip: 7.6, mass: 1.6, offroad: 0.82,
     stats: { speed: 3, accel: 2, handling: 2, weight: 5 },
   },
