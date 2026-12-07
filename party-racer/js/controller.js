@@ -1,8 +1,15 @@
-// 手機搖桿：加入房間、設定名稱/顏色/車款、比賽時當搖桿。
+// 手機搖桿：加入房間、角色設定、選車／選武器，比賽時當搖桿
+// （賽車按鍵、射擊雙搖桿、相撲／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
 
-import { CARS, COLORS, FUN_NAMES, STAT_LABELS, carById } from './config.js';
+import { CARS, COLORS, FUN_NAMES, STAT_LABELS, carById, trackById } from './config.js';
+import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS } from './brawl.js';
 import { joinRoom, normalizeCode, passthroughQuery } from './net.js';
 import { drawShowcase, drawCarPreview } from './render.js';
+import { drawFighter, drawWeaponIcon } from './brawl-render.js';
+import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaImage } from './characters.js';
+import { dieHTML, minQtyFor, bidHigher } from './dice.js';
+import { stageById } from './sumo.js';
+import { TEAMS } from './soccer.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,6 +32,8 @@ const profile = (() => {
     name: typeof saved.name === 'string' ? saved.name : '',
     color: COLORS.some((c) => c.hex === saved.color) ? saved.color : COLORS[Math.floor(Math.random() * COLORS.length)].hex,
     car: CARS.some((c) => c.id === saved.car) ? saved.car : CARS[0].id,
+    weapon: WEAPONS.some((w) => w.id === saved.weapon) ? saved.weapon : WEAPONS[0].id,
+    chara: isChara(saved.chara) ? saved.chara : randomChara(),
   };
 })();
 const placeholderName = FUN_NAMES[Math.floor(Math.random() * FUN_NAMES.length)];
@@ -33,6 +42,7 @@ function saveProfile() {
   try { localStorage.setItem('pr-profile', JSON.stringify(profile)); } catch (e) { /* ignore */ }
 }
 
+let game = 'racer';            // 主機在玩哪個遊戲：racer、brawl、sumo、soccer、dice、spy
 let net = null;
 let connected = false;
 let everConnected = false;
@@ -43,11 +53,24 @@ let current = null;
 let results = null;
 let retryTimer = null;
 let retryDelay = 1000;
+let retryCount = 0;
+
+const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy'];
+const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick'];      // 即時操作（一直送搖桿狀態）
+const inPad = () => PADS.includes(current);
+const GAMES = {
+  racer: { name: '派對賽車', flag: 'flag', gear: '車庫' },
+  brawl: { name: '彩彈大亂鬥', flag: 'flag paint', gear: '武器庫' },
+  sumo: { name: '相撲擂台', flag: 'flag sumo' },
+  soccer: { name: '三對三足球', flag: 'flag ball' },
+  dice: { name: '吹牛骰', flag: 'flag die' },
+  spy: { name: '找臥底', flag: 'flag spy' },
+};
 
 function show(id) {
   current = id;
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('hidden', el.id !== id);
-  document.body.classList.toggle('playing', id === 'c-pad');
+  document.body.classList.toggle('playing', PADS.includes(id));
 }
 
 function banner(text) {
@@ -64,7 +87,17 @@ function vibrate(p) {
   try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ }
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const ORD = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+
 // ── 連線 ─────────────────────────────────────────────
+
+function profileMsg() {
+  return { name: profile.name || placeholderName, color: profile.color, car: profile.car, weapon: profile.weapon, chara: profile.chara };
+}
 
 function connect() {
   clearTimeout(retryTimer);
@@ -80,7 +113,7 @@ function connect() {
       retryDelay = 1000;
       lastMsgAt = performance.now();
       banner(null);
-      send({ t: 'hello', cid, name: profile.name || placeholderName, color: profile.color, car: profile.car, ready });
+      send({ t: 'hello', cid, ready, ...profileMsg() });
     },
     onMessage,
     onClose() {
@@ -103,14 +136,10 @@ function connect() {
     },
   });
 }
-let retryCount = 0;
 
 function scheduleRetry() {
-  if (!everConnected) {
-    $('conn-msg').textContent = '連線失敗，重試中…';
-  } else {
-    banner('連線中斷，重新連線中…');
-  }
+  if (!everConnected) $('conn-msg').textContent = '連線失敗，重試中…';
+  else banner('連線中斷，重新連線中…');
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, retryDelay);
   retryDelay = Math.min(8000, retryDelay * 1.6);
@@ -135,12 +164,30 @@ setInterval(() => {
   }
 }, 1000);
 
+function setGame(g) {
+  if (!GAMES[g]) return;
+  const changed = g !== game;
+  game = g;
+  const info = GAMES[g];
+  const brawl = g === 'brawl';
+  $('game-name').textContent = info.name;
+  $('game-flag').className = info.flag;
+  // 只有賽車和大亂鬥有第二個分頁（車庫／武器庫）
+  document.querySelector('.tabs').classList.toggle('hidden', !info.gear);
+  if (!info.gear && tab === 'gear') { tab = 'chara'; renderTabs(); }
+  if (info.gear) $('tab-gear').textContent = info.gear;
+  $('garage').classList.toggle('hidden', brawl);
+  $('armory').classList.toggle('hidden', !brawl);
+  if (changed && current === 'c-setup') renderGear();
+}
+
 function onMessage(m) {
   if (!m || typeof m !== 'object') return;
   lastMsgAt = performance.now();
   retryCount = 0;
   switch (m.t) {
     case 'welcome':
+      setGame(m.game || 'racer');
       $('s-room').textContent = room;
       if (!lobby) enterSetupOrWait();
       break;
@@ -148,10 +195,15 @@ function onMessage(m) {
       fail(m.msg || '無法加入房間');
       break;
     case 'lobby':
+      if (m.game) setGame(m.game);
       onLobby(m);
       break;
     case 'st':
-      onStatus(m);
+      if (m.g === 'brawl') onBrawlStatus(m);
+      else if (m.g === 'sumo' || m.g === 'soccer') onStickStatus(m);
+      else if (m.g === 'dice') onDiceStatus(m);
+      else if (m.g === 'spy') onSpyStatus(m);
+      else onRaceStatus(m);
       break;
     case 'fx':
       onFx(m);
@@ -180,18 +232,18 @@ function onLobby(m) {
   const mine = me();
   if (mine) {
     // 主機可能因為撞色幫你換了顏色
-    if (mine.color !== profile.color) { profile.color = mine.color; saveProfile(); renderSetup(); }
+    if (mine.color !== profile.color) { profile.color = mine.color; saveProfile(); if (current === 'c-setup') renderSetup(); }
     ready = mine.ready;
   }
-  const inRace = m.phase === 'race' && m.racers.includes(cid);
-  if (inRace) {
-    if (current !== 'c-pad') enterPad();
+  const playing = m.phase === 'play' && m.racers.includes(cid);
+  if (playing) {
+    if (!inPad()) enterPad();
   } else if (m.phase === 'results' && m.racers.includes(cid)) {
     if (results) showResult();
   } else if (m.phase === 'lobby') {
     if (prevPhase && prevPhase !== 'lobby') { results = null; showSetup(); }
-    else if (current === 'c-connecting' || current === 'c-pad' || current === 'c-result') enterSetupOrWait();
-  } else if (current === 'c-connecting' || current === 'c-pad') {
+    else if (current === 'c-connecting' || inPad() || current === 'c-result') enterSetupOrWait();
+  } else if (current === 'c-connecting' || inPad()) {
     showWait();
   }
   if (current === 'c-setup') renderColors();
@@ -224,19 +276,90 @@ $('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('c
 $('code-input').addEventListener('input', (e) => { e.target.value = normalizeCode(e.target.value); });
 $('err-btn').onclick = () => showJoin('');
 
-// ── 設定畫面 ─────────────────────────────────────────
+// ── 設定畫面：分頁 ───────────────────────────────────
+
+let tab = 'chara';
+for (const t of document.querySelectorAll('.tab')) {
+  t.onclick = () => { tab = t.dataset.tab; renderTabs(); };
+}
+function renderTabs() {
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('selected', t.dataset.tab === tab);
+  $('pane-chara').classList.toggle('hidden', tab !== 'chara');
+  $('pane-gear').classList.toggle('hidden', tab !== 'gear');
+  if (tab === 'gear') renderGear();
+}
 
 function showSetup() {
   show('c-setup');
   $('name-input').value = profile.name;
   $('name-input').placeholder = placeholderName;
+  renderTabs();
   renderSetup();
 }
 
 function renderSetup() {
   renderColors();
-  renderCars();
+  renderChara();
+  renderGear();
 }
+
+function renderGear() {
+  if (game === 'brawl') renderWeapons();
+  else if (game === 'racer') renderCars();
+}
+
+function sendProfile() {
+  send({ t: 'prof', ...profileMsg() });
+}
+
+function changed() {
+  saveProfile();
+  sendProfile();
+}
+
+// ── 角色設定 ─────────────────────────────────────────
+
+// 六個角色：上方大立繪（可以左右滑或按箭頭切換），下方六格縮圖
+function selectChara(id) {
+  if (profile.chara === id) return;
+  profile.chara = id;
+  changed();
+  renderChara();
+  vibrate(12);
+}
+
+function stepChara(d) {
+  const i = CHARACTERS.findIndex((c) => c.id === profile.chara);
+  selectChara(CHARACTERS[(i + d + CHARACTERS.length) % CHARACTERS.length].id);
+}
+
+let charaShown = '';
+function renderChara() {
+  const list = $('chara-list');
+  if (!list.children.length) {
+    for (const c of CHARACTERS) {
+      const b = document.createElement('button');
+      b.className = 'chara-card';
+      b.dataset.id = c.id;
+      b.style.setProperty('--cc', c.color);
+      b.innerHTML = `<span class="chara-card-name">${c.name}</span><span class="chara-thumb">${charaImg(c.id, 'sprite')}</span>`;
+      b.onclick = () => selectChara(c.id);
+      list.appendChild(b);
+    }
+  }
+  for (const b of list.children) b.classList.toggle('selected', b.dataset.id === profile.chara);
+  const c = charaById(profile.chara);
+  if (charaShown !== c.id) {
+    charaShown = c.id;
+    $('chara-art').innerHTML = charaImg(c.id, 'art');
+    $('chara-art').closest('.chara-stage').style.setProperty('--cc', c.color);
+    $('chara-name').textContent = c.name;
+    $('chara-desc').textContent = c.desc;
+  }
+}
+
+$('chara-prev').onclick = () => stepChara(-1);
+$('chara-next').onclick = () => stepChara(1);
 
 function takenColors() {
   const set = new Set();
@@ -257,8 +380,7 @@ function renderColors() {
       b.onclick = () => {
         if (b.disabled) return;
         profile.color = c.hex;
-        saveProfile();
-        sendProfile();
+        changed();
         renderSetup();
       };
       list.appendChild(b);
@@ -273,12 +395,21 @@ function renderColors() {
   document.documentElement.style.setProperty('--me', profile.color);
 }
 
-// 車庫：大展示台 + 左右切換（也可以左右滑）+ 下方縮圖
+let nameTimer = null;
+$('name-input').addEventListener('input', (e) => {
+  profile.name = Array.from(e.target.value).slice(0, 10).join('');
+  saveProfile();
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(sendProfile, 300);
+});
+$('name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+
+// ── 車庫（賽車） ─────────────────────────────────────
+
 function selectCar(id) {
   if (profile.car === id) return;
   profile.car = id;
-  saveProfile();
-  sendProfile();
+  changed();
   renderCars();
 }
 
@@ -304,8 +435,7 @@ function renderCars() {
   $('car-name').textContent = car.name;
   $('car-type').textContent = car.type;
   $('car-desc').textContent = car.desc;
-  $('car-stats').innerHTML = Object.entries(car.stats).map(([k, v]) =>
-    `<div class="stat"><span>${STAT_LABELS[k]}</span><div class="bar">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</div></div>`).join('');
+  $('car-stats').innerHTML = statBars(car.stats, STAT_LABELS);
   requestAnimationFrame(() => {
     for (const b of list.children) {
       const c = carById(b.dataset.id);
@@ -315,47 +445,115 @@ function renderCars() {
   });
 }
 
+function statBars(stats, labels) {
+  return Object.entries(stats).map(([k, v]) =>
+    `<div class="stat"><span>${labels[k]}</span><div class="bar">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</div></div>`).join('');
+}
+
 $('car-prev').onclick = () => stepCar(-1);
 $('car-next').onclick = () => stepCar(1);
-{
+
+// 在展示區左右滑動＝換下一個
+function swipe(el, fn) {
   let sx = null;
-  const sc = $('showcase');
-  sc.addEventListener('pointerdown', (e) => { sx = e.clientX; });
-  sc.addEventListener('pointerup', (e) => {
-    if (sx != null && Math.abs(e.clientX - sx) > 40) stepCar(e.clientX < sx ? 1 : -1);
+  el.addEventListener('pointerdown', (e) => { sx = e.clientX; });
+  el.addEventListener('pointerup', (e) => {
+    if (sx != null && Math.abs(e.clientX - sx) > 40) fn(e.clientX < sx ? 1 : -1);
     sx = null;
   });
-  sc.addEventListener('pointercancel', () => { sx = null; });
+  el.addEventListener('pointercancel', () => { sx = null; });
+}
+swipe($('showcase'), stepCar);
+swipe($('chara-art'), stepChara);
+
+// ── 武器庫（彩彈大亂鬥） ─────────────────────────────
+
+function selectWeapon(id) {
+  if (profile.weapon === id) return;
+  profile.weapon = id;
+  changed();
+  renderWeapons();
 }
 
-// 展示台慢慢旋轉（只在車庫和等待畫面跑，比賽時不耗電）
-let spin = -0.6;
-let spinLast = 0;
-function spinLoop(now) {
-  const dt = Math.min(0.05, (now - spinLast) / 1000 || 0);
-  spinLast = now;
-  if (current === 'c-setup' || current === 'c-wait') {
-    spin += dt * 0.9;
-    const car = carById(profile.car);
-    if (current === 'c-setup') drawShowcase($('showcase'), car.shape, profile.color, spin);
-    else drawShowcase($('wait-car'), car.shape, profile.color, spin);
+function stepWeapon(d) {
+  const i = WEAPONS.findIndex((w) => w.id === profile.weapon);
+  selectWeapon(WEAPONS[(i + d + WEAPONS.length) % WEAPONS.length].id);
+}
+
+function renderWeapons() {
+  const list = $('wpn-list');
+  if (!list.children.length) {
+    for (const w of WEAPONS) {
+      const b = document.createElement('button');
+      b.className = 'car-card';
+      b.dataset.id = w.id;
+      b.innerHTML = `<canvas></canvas><span>${w.name}</span>`;
+      b.onclick = () => selectWeapon(w.id);
+      list.appendChild(b);
+    }
   }
-  requestAnimationFrame(spinLoop);
+  const w = weaponById(profile.weapon);
+  $('wpn-name').textContent = w.name;
+  $('wpn-type').textContent = w.type;
+  $('wpn-desc').textContent = w.desc;
+  $('wpn-stats').innerHTML = statBars(w.stats, WEAPON_STAT_LABELS);
+  requestAnimationFrame(() => {
+    for (const b of list.children) {
+      b.classList.toggle('selected', b.dataset.id === profile.weapon);
+      drawWeaponIcon(b.querySelector('canvas'), b.dataset.id, profile.color);
+    }
+  });
 }
-requestAnimationFrame(spinLoop);
 
-let nameTimer = null;
-$('name-input').addEventListener('input', (e) => {
-  profile.name = Array.from(e.target.value).slice(0, 10).join('');
-  saveProfile();
-  clearTimeout(nameTimer);
-  nameTimer = setTimeout(sendProfile, 300);
-});
-$('name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+$('wpn-prev').onclick = () => stepWeapon(-1);
+$('wpn-next').onclick = () => stepWeapon(1);
+swipe($('wpn-showcase'), stepWeapon);
 
-function sendProfile() {
-  send({ t: 'prof', name: profile.name || placeholderName, color: profile.color, car: profile.car });
+// 武器庫展示：自己的 Q 版角色拿著武器，左右瞄準、射出彩彈
+function drawArmory(canvas, t) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const k = (h / 100) * dpr;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  const W = w * dpr / k;
+  const wp = weaponById(profile.weapon);
+  const aim = Math.sin(t * 1.3) * 0.35;
+  const p = { x: W * 0.32, y: 84, aim, color: profile.color, chara: profile.chara, weapon: wp, vx: 0, vy: 0, dashT: 0, protectUntil: 0, shield: 0 };
+  // 飛出去的彩彈
+  const span = W * 0.62;
+  for (let i = 0; i < 4; i++) {
+    const age = (t * 240 / Math.max(0.6, wp.rate * 3) + i * span / 4) % span;
+    for (let k2 = 0; k2 < wp.pellets; k2++) {
+      const a = aim + (wp.pellets > 1 ? (k2 / (wp.pellets - 1) - 0.5) * wp.spread : 0);
+      const x = p.x + Math.cos(a) * (40 + age), y = p.y - 8 + Math.sin(a) * (40 + age);
+      if (x > W - 6) continue;
+      ctx.fillStyle = profile.color;
+      ctx.strokeStyle = '#17244a'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, wp.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+  drawFighter(ctx, p, t);
 }
+
+// 車庫展示台旋轉、武器庫動畫（只在設定畫面跑，比賽時不耗電）
+let spin = -0.6;
+let animLast = 0;
+function animLoop(now) {
+  const dt = Math.min(0.05, (now - animLast) / 1000 || 0);
+  animLast = now;
+  if (current === 'c-setup' && tab === 'gear' && GAMES[game].gear) {
+    spin += dt * 0.9;
+    if (game === 'brawl') drawArmory($('wpn-showcase'), now / 1000);
+    else drawShowcase($('showcase'), carById(profile.car).shape, profile.color, spin, { face: charaImage(profile.chara, 'face') });
+  }
+  requestAnimationFrame(animLoop);
+}
+requestAnimationFrame(animLoop);
 
 $('ready-btn').onclick = () => {
   if (!profile.name.trim()) { profile.name = placeholderName; saveProfile(); }
@@ -380,32 +578,129 @@ function showWait() {
   renderWait();
 }
 
+let waitKey = '';
 function renderWait() {
   const mine = me();
   const name = (mine && mine.name) || profile.name || placeholderName;
-  const car = carById(profile.car);
   $('wait-name').textContent = name;
-  $('wait-car-name').textContent = `${car.name} · ${car.type}`;
+  if (game === 'brawl') {
+    const w = weaponById(profile.weapon);
+    $('wait-car-name').textContent = `${w.name} · ${w.type}`;
+  } else if (game === 'racer') {
+    const car = carById(profile.car);
+    $('wait-car-name').textContent = `${car.name} · ${car.type}`;
+  } else if (game === 'soccer') {
+    const t = lobby && lobby.teams && lobby.teams[cid];
+    $('wait-car-name').innerHTML = t ? `你在 <b class="team-tag ${t}">${TEAMS[t].name}</b>` : '';
+  } else {
+    $('wait-car-name').textContent = charaById(profile.chara).name;
+  }
+  if (profile.chara !== waitKey) { waitKey = profile.chara; $('wait-art').innerHTML = charaImg(profile.chara, 'art'); }
   document.documentElement.style.setProperty('--me', profile.color);
   $('w-room').textContent = room;
+  const wt = $('wait-track');
+  const next = waitInfo();
+  if (next) {
+    wt.innerHTML = next;
+    wt.classList.remove('hidden');
+  } else if (lobby && game === 'brawl' && lobby.arena) {
+    wt.innerHTML = `下一場　<b>${escapeHtml(arenaById(lobby.arena).name)}</b>・${lobby.minutes} 分鐘`;
+    wt.classList.remove('hidden');
+  } else if (lobby && lobby.track) {
+    wt.innerHTML = `下一場　<b>${escapeHtml(trackById(lobby.track).name)}</b>・${lobby.laps} 圈`;
+    wt.classList.remove('hidden');
+  }
   const racing = lobby && lobby.phase !== 'lobby' && !lobby.racers.includes(cid);
   $('ready-stamp').classList.toggle('hidden', !!racing);
-  $('wait-msg').textContent = racing ? '比賽進行中，下一場就能加入！' : '等待主機開始比賽…';
+  $('wait-msg').textContent = racing ? '遊戲進行中，下一場就能加入！' : '等待主機開始…';
   $('edit-btn').classList.toggle('hidden', !!racing);
   $('wait-players').innerHTML = lobby ? lobby.players.map((p) =>
-    `<span class="mini" style="--pc:${p.color}" title="${p.bot ? '電腦' : ''}">${escapeHtml(p.name)}${p.ready && !p.bot ? ' ✓' : ''}</span>`).join('') : '';
+    `<span class="mini" style="--pc:${p.color}">${escapeHtml(p.name)}${p.ready && !p.bot ? ' ✓' : ''}</span>`).join('') : '';
 }
 
-const ORD = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+// ── 搖桿（共用） ─────────────────────────────────────
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function enterPad() {
+  releaseAll();
+  document.documentElement.style.setProperty('--me', profile.color);
+  const name = (me() && me().name) || profile.name || placeholderName;
+  if (game === 'sumo' || game === 'soccer') {
+    enterStick(name);
+  } else if (game === 'dice') {
+    enterDice(name);
+  } else if (game === 'spy') {
+    enterSpy(name);
+  } else if (game === 'brawl') {
+    for (const k of Object.keys(bin)) bin[k] = 0;
+    $('b-name').textContent = name;
+    $('b-face').innerHTML = charaImg(profile.chara, 'face');
+    $('b-rank').textContent = '–';
+    $('b-msg').textContent = '準備…';
+    $('b-msg').className = 'pad-msg';
+    $('b-dead').classList.add('hidden');
+    show('c-brawl');
+  } else {
+    for (const k of Object.keys(input)) input[k] = 0;
+    $('pad-pos').textContent = '–';
+    $('pad-pos').className = 'pad-pos';
+    $('pad-lap').textContent = 'LAP –';
+    $('pad-name').textContent = name;
+    $('pad-speed').textContent = '0';
+    $('speedo-val').setAttribute('stroke-dasharray', '0 100');
+    $('pad-msg').textContent = '準備…';
+    $('pad-msg').className = 'pad-msg';
+    show('c-pad');
+  }
+  keepAwake();
 }
 
-// ── 搖桿 ─────────────────────────────────────────────
+// 比賽中每 200ms 補送一次目前狀態（也當作心跳）；其他時候每 2 秒 ping 一下
+let lastSent = 0;
+setInterval(() => {
+  const gap = LIVE_PADS.includes(current) ? 200 : 2000;
+  if (connected && performance.now() - lastSent >= gap) {
+    if (current === 'c-pad') flushInput();
+    else if (current === 'c-brawl' || current === 'c-stick') flushBrawl();
+    else { lastSent = performance.now(); send({ t: 'ping' }); }
+  }
+}, 100);
+
+function releaseAll() {
+  steerTouches.clear();
+  for (const h of steerEl.children) h.classList.remove('active');
+  for (const b of holdButtons) { b.touches.clear(); b.el.classList.remove('active'); }
+  for (const s of sticks) s.reset();
+  for (const id of ['btn-dash', 'btn-push', 'btn-kick']) $(id).classList.remove('active');
+}
+
+// 長按不要跳出選單、不要選取文字
+document.addEventListener('contextmenu', (e) => { if (inPad()) e.preventDefault(); });
+document.addEventListener('touchmove', (e) => { if (inPad()) e.preventDefault(); }, { passive: false });
+// 切到背景時放開所有按鍵，免得角色一直衝
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') {
+    releaseAll();
+    for (const k of Object.keys(input)) input[k] = 0;
+    for (const k of Object.keys(bin)) bin[k] = 0;
+    if (current === 'c-pad') flushInput();
+    if (current === 'c-brawl' || current === 'c-stick') flushBrawl();
+  } else {
+    keepAwake();
+  }
+});
+
+// 跳一下就消失的訊息（GO!、圈數、擊倒）
+function flashMsg(text, id = 'pad-msg') {
+  const msg = $(id);
+  msg.textContent = text;
+  msg.className = 'pad-msg';
+  void msg.offsetWidth;
+  msg.className = 'pad-msg go';
+}
+
+// ── 賽車搖桿 ─────────────────────────────────────────
 
 const input = { s: 0, g: 0, b: 0, n: 0 };
-let lastSent = 0;
 
 function setInput(k, v) {
   if (input[k] === v) return;
@@ -416,31 +711,6 @@ function setInput(k, v) {
 function flushInput() {
   lastSent = performance.now();
   send({ t: 'in', s: input.s, g: input.g, b: input.b, n: input.n });
-}
-
-// 比賽中每 200ms 補送一次目前狀態（也當作心跳）；其他時候每 2 秒 ping 一下
-setInterval(() => {
-  const gap = current === 'c-pad' ? 200 : 2000;
-  if (connected && performance.now() - lastSent >= gap) {
-    if (current === 'c-pad') flushInput();
-    else { lastSent = performance.now(); send({ t: 'ping' }); }
-  }
-}, 100);
-
-function enterPad() {
-  for (const k of Object.keys(input)) input[k] = 0;
-  releaseAll();
-  $('pad-pos').textContent = '–';
-  $('pad-pos').className = 'pad-pos';
-  $('pad-lap').textContent = 'LAP –';
-  $('pad-name').textContent = (me() && me().name) || profile.name || placeholderName;
-  $('pad-speed').textContent = '0';
-  $('speedo-val').setAttribute('stroke-dasharray', '0 100');
-  $('pad-msg').textContent = '準備…';
-  $('pad-msg').className = 'pad-msg';
-  document.documentElement.style.setProperty('--me', profile.color);
-  show('c-pad');
-  keepAwake();
 }
 
 // 方向區：手指在左半邊=左轉、右半邊=右轉，可以直接滑過去換邊
@@ -470,17 +740,15 @@ steerEl.addEventListener('pointermove', (e) => {
   if (steerTouches.get(e.pointerId) !== d) { steerTouches.set(e.pointerId, d); updateSteer(); }
 });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  steerEl.addEventListener(ev, (e) => {
-    if (steerTouches.delete(e.pointerId)) updateSteer();
-  });
+  steerEl.addEventListener(ev, (e) => { if (steerTouches.delete(e.pointerId)) updateSteer(); });
 }
 
 const holdButtons = [];
-function bindHold(el, key) {
+function bindHold(el, onChange) {
   const touches = new Set();
   const refresh = () => {
     el.classList.toggle('active', touches.size > 0);
-    setInput(key, touches.size > 0 ? 1 : 0);
+    onChange(touches.size > 0 ? 1 : 0);
   };
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -493,52 +761,11 @@ function bindHold(el, key) {
   }
   holdButtons.push({ el, touches, refresh });
 }
-bindHold($('btn-gas'), 'g');
-bindHold($('btn-brake'), 'b');
-bindHold($('btn-nitro'), 'n');
+bindHold($('btn-gas'), (v) => setInput('g', v));
+bindHold($('btn-brake'), (v) => setInput('b', v));
+bindHold($('btn-nitro'), (v) => setInput('n', v));
 
-function releaseAll() {
-  steerTouches.clear();
-  for (const h of steerEl.children) h.classList.remove('active');
-  for (const b of holdButtons) { b.touches.clear(); b.el.classList.remove('active'); }
-}
-
-// 長按不要跳出選單、不要選取文字
-document.addEventListener('contextmenu', (e) => { if (current === 'c-pad') e.preventDefault(); });
-document.addEventListener('touchmove', (e) => { if (current === 'c-pad') e.preventDefault(); }, { passive: false });
-// 切到背景時放開所有按鍵，免得車子一直衝
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') {
-    releaseAll();
-    for (const k of Object.keys(input)) input[k] = 0;
-    flushInput();
-  } else {
-    keepAwake();
-  }
-});
-
-// 電腦鍵盤也能玩（方便測試）：方向鍵/WASD、空白鍵=氮氣
-const keyMap = { ArrowLeft: 's-', KeyA: 's-', ArrowRight: 's+', KeyD: 's+', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'n', ShiftLeft: 'n' };
-const keysDown = new Set();
-function applyKeys() {
-  const l = [...keysDown].some((k) => keyMap[k] === 's-');
-  const r = [...keysDown].some((k) => keyMap[k] === 's+');
-  setInput('s', l === r ? 0 : l ? -1 : 1);
-  for (const k of ['g', 'b', 'n']) setInput(k, [...keysDown].some((c) => keyMap[c] === k) ? 1 : 0);
-}
-addEventListener('keydown', (e) => {
-  if (current !== 'c-pad' || !keyMap[e.code]) return;
-  e.preventDefault();
-  keysDown.add(e.code);
-  applyKeys();
-});
-addEventListener('keyup', (e) => {
-  if (!keyMap[e.code]) return;
-  keysDown.delete(e.code);
-  if (current === 'c-pad') applyKeys();
-});
-
-function onStatus(m) {
+function onRaceStatus(m) {
   if (current !== 'c-pad') return;
   const pos = $('pad-pos');
   pos.innerHTML = `${m.p}<sup>${ORD(m.p)}</sup><small>/${m.n}</small>`;
@@ -558,26 +785,440 @@ function onStatus(m) {
   else if (msg.classList.contains('count') || msg.classList.contains('warn')) { msg.textContent = ''; msg.className = 'pad-msg'; }
 }
 
-// 跳一下就消失的訊息（GO!、圈數）
-function flashMsg(text) {
-  const msg = $('pad-msg');
-  msg.textContent = text;
-  msg.className = 'pad-msg';
-  void msg.offsetWidth;
-  msg.className = 'pad-msg go';
+// ── 射擊雙搖桿 ───────────────────────────────────────
+
+const bin = { mx: 0, my: 0, ax: 0, ay: 0, d: 0, k: 0 };
+let brawlTimer = null;
+let brawlSentAt = 0;
+
+function flushBrawl() {
+  clearTimeout(brawlTimer);
+  brawlTimer = null;
+  lastSent = brawlSentAt = performance.now();
+  const r = (v) => Math.round(v * 100) / 100;
+  send({ t: 'in', mx: r(bin.mx), my: r(bin.my), ax: r(bin.ax), ay: r(bin.ay), d: bin.d, k: bin.k });
 }
 
-function onFx(m) {
-  if (m.k === 'count') vibrate(40);
-  else if (m.k === 'go') {
-    vibrate(150);
-    if (current === 'c-pad') flashMsg('GO!');
-  } else if (m.k === 'bump') vibrate(Math.min(80, 15 + (m.p || 0) / 4));
-  else if (m.k === 'lap') {
-    vibrate([40, 40, 40]);
-    if (current === 'c-pad' && !$('pad-msg').classList.contains('warn')) flashMsg(m.final ? '最後一圈！' : `LAP ${m.lap}`);
+// 搖桿一直在動，最多每 40ms 送一次，最後一次一定會送到
+function queueBrawl(now = false) {
+  if (now || performance.now() - brawlSentAt >= 40) flushBrawl();
+  else if (!brawlTimer) brawlTimer = setTimeout(flushBrawl, 40);
+}
+
+// 浮動搖桿：手指放哪裡，搖桿中心就在哪裡
+const sticks = [];
+function makeStick(zone, onMove) {
+  const base = zone.querySelector('.stick-base');
+  const knob = zone.querySelector('.stick-knob');
+  let pid = null, cx = 0, cy = 0;
+  const reset = () => {
+    pid = null;
+    zone.classList.remove('active');
+    base.style.left = ''; base.style.top = '';
+    knob.style.transform = '';
+    onMove(0, 0, true);
+  };
+  const move = (e) => {
+    const R = base.offsetWidth * 0.42;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const d = Math.hypot(dx, dy);
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    onMove(dx / R, dy / R, false);
+  };
+  zone.addEventListener('pointerdown', (e) => {
+    if (pid !== null) return;
+    e.preventDefault();
+    pid = e.pointerId;
+    try { zone.setPointerCapture(pid); } catch (err) { /* ignore */ }
+    const r = zone.getBoundingClientRect();
+    cx = e.clientX; cy = e.clientY;
+    base.style.left = `${cx - r.left}px`;
+    base.style.top = `${cy - r.top}px`;
+    zone.classList.add('active');
+    move(e);
+  });
+  zone.addEventListener('pointermove', (e) => { if (e.pointerId === pid) move(e); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    zone.addEventListener(ev, (e) => { if (e.pointerId === pid) reset(); });
   }
-  else if (m.k === 'finish') vibrate([100, 60, 100, 60, 200]);
+  const s = { reset };
+  sticks.push(s);
+  return s;
+}
+makeStick($('stick-move'), (x, y, end) => { bin.mx = x; bin.my = y; queueBrawl(end); });
+makeStick($('stick-aim'), (x, y, end) => { bin.ax = x; bin.ay = y; queueBrawl(end); });
+bindHold($('btn-dash'), (v) => { if (bin.d !== v) { bin.d = v; if (v) vibrate(10); queueBrawl(true); } });
+makeStick($('stick-solo'), (x, y, end) => { bin.mx = x; bin.my = y; queueBrawl(end); });
+bindHold($('btn-push'), (v) => { if (bin.d !== v) { bin.d = v; if (v) vibrate(12); queueBrawl(true); } });
+bindHold($('btn-kick'), (v) => { if (bin.k !== v) { bin.k = v; if (v) vibrate(12); queueBrawl(true); } });
+
+function onBrawlStatus(m) {
+  if (current !== 'c-brawl') return;
+  const rk = $('b-rank');
+  rk.innerHTML = `${m.rk}<sup>${ORD(m.rk)}</sup><small>/${m.n}</small>`;
+  rk.className = 'pad-pos small' + (m.rk <= 3 ? ' p' + m.rk : '');
+  $('b-hp').style.width = `${m.hp}%`;
+  $('b-hp').className = m.hp > 60 ? '' : m.hp > 30 ? 'mid' : 'low';
+  $('b-sh').style.width = `${Math.min(100, m.sh * 2)}%`;
+  $('b-hp-num').textContent = m.hp;
+  $('b-ko').textContent = m.ko;
+  $('b-de').textContent = m.de;
+  $('b-time').textContent = `${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}`;
+  $('b-time').classList.toggle('urgent', m.ph === 'run' && m.tl <= 10);
+  $('btn-dash').style.setProperty('--charge', 1 - m.dash);
+  $('btn-dash').classList.toggle('full', m.dash <= 0);
+  $('b-buffs').innerHTML = (m.rapid ? `<span style="--pc:${POWERS.rapid.color}">連射加速</span>` : '') + (m.speed ? `<span style="--pc:${POWERS.speed.color}">加速鞋</span>` : '') +
+    (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '');
+  const dead = $('b-dead');
+  dead.classList.toggle('hidden', !m.dead);
+  if (m.dead) $('b-dead-num').textContent = m.dead;
+  const msg = $('b-msg');
+  if (m.ph === 'count') { msg.textContent = m.c > 0 ? String(m.c) : ''; msg.className = 'pad-msg count'; }
+  else if (msg.classList.contains('count')) { msg.textContent = ''; msg.className = 'pad-msg'; }
+}
+
+// 電腦鍵盤也能玩（方便測試）
+// 賽車：方向鍵／WASD、空白鍵＝氮氣；射擊：WASD 移動、方向鍵瞄準射擊、空白鍵衝刺
+const keysDown = new Set();
+function applyKeys() {
+  const k = (...c) => c.some((x) => keysDown.has(x));
+  if (current === 'c-pad') {
+    const l = k('ArrowLeft', 'KeyA'), r = k('ArrowRight', 'KeyD');
+    setInput('s', l === r ? 0 : l ? -1 : 1);
+    setInput('g', k('ArrowUp', 'KeyW') ? 1 : 0);
+    setInput('b', k('ArrowDown', 'KeyS') ? 1 : 0);
+    setInput('n', k('Space', 'ShiftLeft') ? 1 : 0);
+  } else if (current === 'c-stick') {
+    bin.mx = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
+    bin.my = (k('KeyS', 'ArrowDown') ? 1 : 0) - (k('KeyW', 'ArrowUp') ? 1 : 0);
+    bin.d = k('Space', 'ShiftLeft') ? 1 : 0;
+    bin.k = k('KeyJ', 'KeyK', 'Enter') ? 1 : 0;
+    queueBrawl(true);
+  } else if (current === 'c-brawl') {
+    bin.mx = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    bin.my = (k('KeyS') ? 1 : 0) - (k('KeyW') ? 1 : 0);
+    bin.ax = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0);
+    bin.ay = (k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0);
+    bin.d = k('Space') ? 1 : 0;
+    queueBrawl(true);
+  }
+}
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'KeyJ', 'KeyK', 'Enter']);
+addEventListener('keydown', (e) => {
+  if (!LIVE_PADS.includes(current) || !KEYS.has(e.code)) return;
+  e.preventDefault();
+  keysDown.add(e.code);
+  applyKeys();
+});
+addEventListener('keyup', (e) => {
+  if (!KEYS.has(e.code)) return;
+  keysDown.delete(e.code);
+  if (LIVE_PADS.includes(current)) applyKeys();
+});
+
+// ── 相撲擂台、三對三足球：單搖桿 ───────────────────────
+
+function enterStick(name) {
+  for (const k of Object.keys(bin)) bin[k] = 0;
+  const soccer = game === 'soccer';
+  $('k-name').textContent = name;
+  $('k-face').innerHTML = charaImg(profile.chara, 'face');
+  $('k-stat').textContent = '';
+  $('k-score').innerHTML = '';
+  $('k-msg').textContent = '準備…';
+  $('k-msg').className = 'pad-msg';
+  $('k-out').classList.add('hidden');
+  $('btn-kick').classList.toggle('hidden', !soccer);
+  const push = $('btn-push');
+  push.querySelector('span').textContent = soccer ? '衝刺' : '衝撞';
+  push.dataset.sfx = soccer ? 'ZOOM!' : 'BAM!';
+  document.getElementById('c-stick').className = 'screen ' + game;
+  show('c-stick');
+}
+
+function onStickStatus(m) {
+  if (current !== 'c-stick') return;
+  const push = $('btn-push');
+  push.style.setProperty('--charge', 1 - m.dash);
+  push.classList.toggle('full', m.dash <= 0);
+  const msg = $('k-msg');
+  if (m.g === 'sumo') {
+    $('k-stat').textContent = `ROUND ${m.rd}/${m.R}`;
+    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>撞下 ${m.ko} 人</span><span>台上 ${m.left} 人</span>`;
+    const out = $('k-out');
+    out.classList.toggle('hidden', !!m.up || m.ph === 'count');
+    if (m.ph === 'end' && m.up) { msg.textContent = '你撐到最後！'; msg.className = 'pad-msg done'; }
+  } else {
+    const mine = TEAMS[m.tm];
+    $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${mine.name}</b>・進球 ${m.gl}`;
+    $('k-score').innerHTML = `<span class="sc red${m.tm === 'red' ? ' me' : ''}">紅 ${m.r}</span><b>:</b><span class="sc blue${m.tm === 'blue' ? ' me' : ''}">${m.b} 藍</span><span class="ks-time${m.tl <= 10 && m.ph === 'run' ? ' urgent' : ''}">${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}</span>`;
+    $('btn-kick').classList.toggle('ready', !!m.has);
+    $('k-out').classList.toggle('hidden', !m.stun);
+    if (m.stun) { $('k-out-title').textContent = '被鏟倒了！'; }
+  }
+  if (m.ph === 'count') { msg.textContent = m.c > 0 ? String(m.c) : ''; msg.className = 'pad-msg count'; }
+  else if (msg.classList.contains('count')) { msg.textContent = ''; msg.className = 'pad-msg'; }
+}
+
+// ── 吹牛骰 ───────────────────────────────────────────
+
+const dz = { st: null, q: 1, f: 2, key: '', hide: false, diceKey: '' };
+
+function enterDice(name) {
+  $('d-name').textContent = name;
+  $('d-face').innerHTML = charaImg(profile.chara, 'face');
+  $('d-msg').textContent = '';
+  $('d-msg').className = 'pad-msg';
+  dz.key = ''; dz.diceKey = ''; dz.st = null;
+  $('d-faces').innerHTML = [2, 3, 4, 5, 6, 1].map((f) => `<button class="d-face-btn" data-f="${f}">${dieHTML(f)}</button>`).join('');
+  show('c-dice');
+}
+
+function diceMin(f) {
+  const m = dz.st;
+  return minQtyFor(f, m.bid, m.min);
+}
+
+function onDiceStatus(m) {
+  if (current !== 'c-dice') return;
+  dz.st = m;
+  $('d-pen').textContent = m.pen ? `罰了 ${'🍺'.repeat(Math.min(5, m.pen))}${m.pen > 5 ? '×' + m.pen : ''}` : '還沒罰過';
+  $('d-round').textContent = `第 ${m.rd}/${m.R} 局`;
+  const dk = m.dice.join('') + m.rd + (dz.hide ? 'h' : '') + (m.rv ? 'r' : '');
+  if (dk !== dz.diceKey) {
+    dz.diceKey = dk;
+    const hit = (d) => m.rv && (d === m.rv.f || (!m.ones && m.rv.f !== 1 && d === 1));
+    $('d-dice').innerHTML = dz.hide ? '<span class="cup big"><b>?</b></span>' : m.dice.map((d) => dieHTML(d, m.ph === 'roll' ? 'shake' : hit(d) ? 'hit' : '')).join('');
+  }
+  const bid = $('d-bid');
+  if (m.bid) bid.innerHTML = `<span>${escapeHtml(m.bid.me ? '你' : m.bid.n)} 喊</span><b>${m.bid.q}</b><span>個</span>${dieHTML(m.bid.f)}${m.ones ? '<small>1 不萬用</small>' : '<small>1 點萬用</small>'}`;
+  else bid.innerHTML = m.ph === 'roll' ? '<span>搖骰中…</span>' : `<span>還沒人喊・第一口至少 <b>${m.min}</b> 個</span>`;
+  const turn = $('d-turn');
+  const ctr = $('d-controls');
+  if (m.rv) {
+    turn.innerHTML = `全場 <b>${m.rv.c}</b> 個 ${dieHTML(m.rv.f)}・${m.rv.ok ? '喊成立' : '吹牛被抓'}！<br><b>${escapeHtml(m.rv.me ? '你' : m.rv.lo)}</b> 罰一杯 🍺`;
+    turn.className = 'd-turn' + (m.rv.me ? ' lose' : '');
+  } else if (m.my) {
+    turn.innerHTML = `輪到你了！<small>${m.tl} 秒</small>`;
+    turn.className = 'd-turn mine';
+  } else {
+    turn.innerHTML = m.ph === 'bid' ? `輪到 <b>${escapeHtml(m.tn)}</b>…<small>${m.tl} 秒</small>` : '';
+    turn.className = 'd-turn';
+  }
+  ctr.classList.toggle('off', !m.my);
+  // 輪到我的時候，預設選手上最多的點數、剛好合法的數量
+  const key = m.my ? `${m.rd}-${m.bid ? m.bid.q + 'x' + m.bid.f : '-'}` : '';
+  if (key && key !== dz.key) {
+    let best = 2, bestN = -1;
+    for (const f of [2, 3, 4, 5, 6, 1]) {
+      const n = m.dice.filter((d) => d === f || (!m.ones && f !== 1 && d === 1)).length;
+      if (n > bestN) { bestN = n; best = f; }
+    }
+    dz.f = best;
+    dz.q = Math.min(m.total, diceMin(best));
+  }
+  dz.key = key;
+  renderDiceControls();
+}
+
+function renderDiceControls() {
+  const m = dz.st;
+  if (!m) return;
+  const lo = diceMin(dz.f);
+  if (dz.q < lo) dz.q = lo;
+  if (dz.q > m.total) dz.q = m.total;
+  $('d-q').textContent = dz.q;
+  for (const b of $('d-faces').children) {
+    const f = +b.dataset.f;
+    b.classList.toggle('selected', f === dz.f);
+    b.disabled = diceMin(f) > m.total;
+  }
+  const ok = m.my && dz.q <= m.total && bidHigher({ q: dz.q, f: dz.f }, m.bid) && (m.bid || dz.q >= m.min);
+  const say = $('d-say');
+  say.disabled = !ok;
+  say.innerHTML = `喊 ${dz.q} 個 ${dieHTML(dz.f)}`;
+  $('d-call').disabled = !m.my || !m.bid;
+  $('d-minus').disabled = !m.my || dz.q <= lo;
+  $('d-plus').disabled = !m.my || dz.q >= m.total;
+}
+
+$('d-faces').addEventListener('click', (e) => {
+  const b = e.target.closest('.d-face-btn');
+  if (!b || b.disabled || !dz.st) return;
+  dz.f = +b.dataset.f;
+  dz.q = Math.max(dz.q, diceMin(dz.f));
+  renderDiceControls();
+});
+$('d-minus').onclick = () => { dz.q--; renderDiceControls(); };
+$('d-plus').onclick = () => { dz.q++; renderDiceControls(); };
+$('d-say').onclick = () => { if (!$('d-say').disabled) { send({ t: 'in', a: 'bid', q: dz.q, f: dz.f }); vibrate(20); } };
+$('d-call').onclick = () => { if (!$('d-call').disabled) { send({ t: 'in', a: 'call' }); vibrate([30, 30, 30]); } };
+$('d-hide').onclick = () => {
+  dz.hide = !dz.hide;
+  $('d-hide').textContent = dz.hide ? '打開看' : '蓋起來';
+  if (dz.st) onDiceStatus(dz.st);
+};
+
+// ── 找臥底 ───────────────────────────────────────────
+
+const sz = { st: null, voteKey: '' };
+
+function enterSpy(name) {
+  $('s-name').textContent = name;
+  $('s-face').innerHTML = charaImg(profile.chara, 'face');
+  $('s-msg').textContent = '';
+  $('s-msg').className = 'pad-msg';
+  $('s-word').textContent = '● ● ●';
+  sz.voteKey = '';
+  show('c-spy');
+}
+
+// 按住看詞、放開蓋起來（旁邊的人比較難偷看）
+const card = $('s-card');
+const peek = (on) => {
+  card.classList.toggle('open', on);
+  $('s-word').textContent = on && sz.st ? sz.st.word : '● ● ●';
+};
+card.addEventListener('pointerdown', (e) => { e.preventDefault(); try { card.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } peek(true); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) card.addEventListener(ev, () => peek(false));
+card.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function onSpyStatus(m) {
+  if (current !== 'c-spy') return;
+  sz.st = m;
+  if (card.classList.contains('open')) $('s-word').textContent = m.word;
+  $('s-round').textContent = m.rd ? `第 ${m.rd} 輪` : '發詞';
+  $('s-left').textContent = `還有 ${m.left} 人${m.up ? '' : '・你已出局'}`;
+  const ph = $('s-phase');
+  const done = $('s-done');
+  const vote = $('s-vote');
+  done.classList.toggle('hidden', !(m.ph === 'talk' && m.spMe));
+  vote.classList.toggle('hidden', !(m.ph === 'vote' && m.cands));
+  ph.className = 's-phase';
+  if (m.ph === 'deal') ph.innerHTML = '<b>按住上面的卡片看你的詞</b>，記住它！<br><small>你可能是臥底，但你自己不知道</small>';
+  else if (m.ph === 'talk') {
+    if (m.spMe) { ph.innerHTML = `<b>輪到你描述！</b>用一句話形容你的詞，不能直接說出來<br><small>${m.tl} 秒</small>`; ph.className = 's-phase mine'; }
+    else ph.innerHTML = `<b>${escapeHtml(m.sp)}</b> 正在描述…<small>${m.tl} 秒</small>`;
+  } else if (m.ph === 'vote') {
+    if (!m.up) ph.innerHTML = '你已出局，看大家投票吧';
+    else if (m.voted) ph.innerHTML = `已投票 ✓<small>等其他人…${m.tl} 秒</small>`;
+    else { ph.innerHTML = `<b>投出你覺得的臥底！</b><small>${m.tl} 秒</small>`; ph.className = 's-phase mine'; }
+  } else if (m.ph === 'reveal' && m.rv) {
+    ph.innerHTML = m.rv.tie ? '平手，這輪沒人出局' : m.rv.me ? `<b>你出局了</b>　你是${m.rv.spy ? '臥底！' : '平民…'}` : `<b>${escapeHtml(m.rv.name)}</b> 出局　${m.rv.spy ? '是臥底！' : '是平民…'}`;
+  } else if (m.ph === 'done') ph.innerHTML = '結果出爐！看主畫面';
+  if (m.ph === 'vote' && m.cands) {
+    const key = m.cands.map((c) => c.id).join(',') + '|' + (m.voted || '');
+    if (key !== sz.voteKey) {
+      sz.voteKey = key;
+      vote.innerHTML = m.cands.map((c) => `<button class="vote-btn${m.voted === c.id ? ' selected' : ''}" data-id="${escapeHtml(c.id)}" style="--pc:${c.color}" ${m.voted ? 'disabled' : ''}>${charaImg(c.chara, 'face')}<span>${escapeHtml(c.name)}</span></button>`).join('');
+    }
+  }
+}
+$('s-done').onclick = () => { send({ t: 'in', a: 'done' }); vibrate(20); $('s-done').classList.add('hidden'); };
+$('s-vote').addEventListener('click', (e) => {
+  const b = e.target.closest('.vote-btn');
+  if (!b || b.disabled) return;
+  send({ t: 'in', a: 'vote', id: b.dataset.id });
+  vibrate(30);
+  for (const x of $('s-vote').children) { x.disabled = true; x.classList.toggle('selected', x === b); }
+});
+
+// ── 新遊戲的提示、結果文字 ───────────────────────────
+
+function onPartyFx(m, msgId) {
+  switch (m.k) {
+    case 'round':
+      $('k-out').classList.add('hidden');
+      flashMsg(`第 ${m.n} 回合`, msgId);
+      return true;
+    case 'roundWin':
+      if (m.me) { vibrate([60, 40, 120]); flashMsg('你拿下這回合！', msgId); }
+      return true;
+    case 'goal':
+      vibrate(m.mine ? [80, 50, 160] : 200);
+      flashMsg(m.me && !m.own ? '你進球了！' : m.mine ? 'GOAL!' : m.own ? '烏龍球…' : '被進球了…', msgId);
+      return true;
+    case 'kick': vibrate(15); return true;
+    case 'tackle': vibrate([20, 20, 40]); flashMsg(`鏟到 ${m.name}！`, msgId); return true;
+    case 'tackled': vibrate(150); return true;
+    case 'err': vibrate([40, 40, 40]); flashMsg(m.msg, msgId); return true;
+    case 'turn': vibrate([60, 60, 60]); flashMsg('輪到你！', msgId); return true;
+    case 'roll': vibrate(80); dz.key = ''; return true;
+    case 'call': vibrate(60); flashMsg(`${m.name}：抓！`, msgId); return true;
+    case 'reveal':
+      if (game === 'dice') { vibrate(m.lose ? [200, 80, 200] : 40); flashMsg(m.lose ? '罰一杯！🍺' : '安全！', msgId); }
+      else { vibrate(m.me ? [200, 80, 200] : 50); }
+      return true;
+    case 'speak': vibrate([80, 60, 80]); flashMsg('輪到你描述！', msgId); return true;
+    case 'vote': vibrate(60); return true;
+    default: return false;
+  }
+}
+
+function partyResultSub(r) {
+  if (game === 'sumo') return `拿下 ${r.pts} 回合・撞下 ${r.ko} 人`;
+  if (game === 'soccer') return `紅隊 ${r.red} : ${r.blue} 藍隊・你進了 ${r.goals} 球`;
+  if (game === 'dice') return `罰了 ${r.pen} 杯・被抓包 ${r.caught} 次`;
+  if (game === 'spy') return `你是<b>${r.role === 'spy' ? '臥底' : '平民'}</b>・你的詞「${escapeHtml(r.word)}」<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
+  return '';
+}
+
+function partyTail(r) {
+  if (game === 'sumo') return `★ ${r.pts}`;
+  if (game === 'soccer') return `${TEAMS[r.team].name}・⚽ ${r.goals}`;
+  if (game === 'dice') return `🍺 ${r.pen}`;
+  if (game === 'spy') return r.role === 'spy' ? '臥底' : '平民';
+  return '';
+}
+
+// 等待畫面：下一場的設定
+function waitInfo() {
+  if (!lobby) return '';
+  if (game === 'sumo' && lobby.stage) return `下一場　<b>${escapeHtml(stageById(lobby.stage).name)}</b>・${lobby.rounds} 回合`;
+  if (game === 'soccer' && lobby.minutes) return `下一場　<b>三對三足球</b>・${lobby.minutes} 分鐘`;
+  if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局`;
+  if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒`;
+  return '';
+}
+
+// ── 震動與提示 ───────────────────────────────────────
+
+function onFx(m) {
+  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg' }[current] || 'pad-msg';
+  if (onPartyFx(m, msgId)) return;
+  switch (m.k) {
+    case 'count': vibrate(40); break;
+    case 'go':
+      vibrate(150);
+      if (inPad()) flashMsg(game === 'racer' ? 'GO!' : game === 'soccer' ? '開球！' : '開打！', msgId);
+      break;
+    case 'bump': vibrate(Math.min(80, 15 + (m.p || 0) / 4)); break;
+    case 'lap':
+      vibrate([40, 40, 40]);
+      if (current === 'c-pad' && !$('pad-msg').classList.contains('warn')) flashMsg(m.final ? '最後一圈！' : `LAP ${m.lap}`);
+      break;
+    case 'finish': vibrate([100, 60, 100, 60, 200]); break;
+    case 'hit':
+      vibrate(25);
+      if (current === 'c-brawl') { const bar = $('c-brawl'); bar.classList.remove('hurt'); void bar.offsetWidth; bar.classList.add('hurt'); }
+      break;
+    case 'ko':
+      vibrate([30, 30, 60]);
+      if (current === 'c-brawl') flashMsg(`擊倒 ${m.name}！`, 'b-msg');
+      if (current === 'c-stick') flashMsg(`撞下 ${m.name}！`, 'k-msg');
+      break;
+    case 'down':
+      vibrate([200, 80, 200]);
+      $('b-dead-by').textContent = m.name ? `被 ${m.name} 擊倒` : '';
+      $('k-out-by').textContent = m.name ? `被 ${m.name} 撞下去` : '自己滑出去了';
+      break;
+    case 'power':
+      vibrate(30);
+      if (current === 'c-brawl') flashMsg(`${POWERS[m.kind] ? POWERS[m.kind].name : ''}！`, 'b-msg');
+      break;
+    default: break;
+  }
 }
 
 // ── 結果 ─────────────────────────────────────────────
@@ -585,23 +1226,38 @@ function onFx(m) {
 function showResult() {
   releaseAll();
   for (const k of Object.keys(input)) input[k] = 0;
+  for (const k of Object.keys(bin)) bin[k] = 0;
   const mine = results && results.find((r) => r.id === cid);
   const rp = $('r-place');
+  $('r-art').innerHTML = charaImg(profile.chara, 'art');
   if (mine) {
     rp.innerHTML = `${mine.place}<sup>${ORD(mine.place)}</sup>`;
     rp.className = 'r-place' + (mine.place <= 3 ? ' p' + mine.place : '');
-    $('r-sub').textContent = mine.finished ? `完成時間 ${mine.time.toFixed(2)} 秒` : '沒能在時間內完成';
+    if (game === 'brawl') $('r-sub').textContent = `擊倒 ${mine.ko}・被擊倒 ${mine.deaths}`;
+    else if (game === 'racer') $('r-sub').textContent = mine.finished ? `完成時間 ${mine.time.toFixed(2)} 秒` : '沒能在時間內完成';
+    else $('r-sub').innerHTML = partyResultSub(mine);
+    if (game === 'soccer' || game === 'spy') {
+      const win = game === 'soccer' ? mine.place === 1 && mine.red !== mine.blue : mine.place === 1;
+      const draw = game === 'soccer' && mine.red === mine.blue;
+      rp.textContent = draw ? 'DRAW' : win ? 'WIN!' : 'LOSE';
+      rp.className = 'r-place' + (win ? ' p1' : '');
+    }
   } else {
     rp.textContent = 'FINISH';
     rp.className = 'r-place';
     $('r-sub').textContent = '';
   }
+  const tail = (r) => (game === 'brawl' ? `★ ${r.ko}` : game === 'racer' ? (r.finished ? r.time.toFixed(2) + 's' : '—') : partyTail(r));
   $('r-list').innerHTML = (results || []).map((r) =>
-    `<div class="r-row${r.id === cid ? ' me' : ''}" style="--pc:${r.color}"><b>${r.place}</b><i></i><span>${escapeHtml(r.name)}</span><em>${r.finished ? r.time.toFixed(2) + 's' : '—'}</em></div>`).join('');
+    `<div class="r-row${r.id === cid ? ' me' : ''}" style="--pc:${r.color}"><b>${r.place}</b><i></i><span>${escapeHtml(r.name)}</span><em>${tail(r)}</em></div>`).join('');
   show('c-result');
 }
 
 // ── 其他 ─────────────────────────────────────────────
+
+// 手機當搖桿用，不需要縮放：iOS Safari 會無視 user-scalable=no，兩指一碰畫面就被放大、按鈕跑掉
+// （連點兩下放大由 CSS 的 touch-action: manipulation 擋掉，不影響按鈕連點）
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
 function goFullscreen() {
   const el = document.documentElement;
@@ -623,4 +1279,4 @@ async function keepAwake() {
 if (room.length === 4) connect();
 else showJoin('');
 
-window.__pad = { get state() { return { current, connected, ready, lobby, profile, cid }; } };
+window.__pad = { get state() { return { current, connected, ready, lobby, profile, cid, game }; } };

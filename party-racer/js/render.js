@@ -1,8 +1,6 @@
-// 繪圖：車子造型、賽道場景。主機畫面與手機選車預覽共用。
+// 繪圖：車子造型、選車展示台、起終點拱門。主機畫面與手機共用。
 
-import { WORLD } from './config.js';
-
-export const INK = '#17244a';   // 卡通風格的深藍描邊色
+export const INK = '#1d1c22';   // 海報風格的黑墨線
 
 // ── 顏色工具 ──
 function hexToRgb(hex) {
@@ -31,128 +29,249 @@ function rrect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wheel(ctx, x, y, w, h) {
-  ctx.fillStyle = '#16161a';
-  rrect(ctx, x - w / 2, y - h / 2, w, h, 1.5);
-  ctx.fill();
+// 駕駛的頭像（開放式座艙）：不管車子往哪開都保持正的
+function driverFace(ctx, x, r, face) {
+  ctx.save();
+  ctx.translate(x, 0);
+  const m = ctx.getTransform();
+  // 非等比縮放時把頭像拉回圓形
+  const sx = Math.hypot(m.a, m.b), sy = Math.hypot(m.c, m.d);
+  ctx.rotate(-Math.atan2(m.b, m.a));
+  if (sx && sy) ctx.scale(1, sx / sy);
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  if (face && face.complete && face.naturalWidth) {
+    ctx.save();
+    ctx.clip();
+    ctx.drawImage(face, -r * 1.12, -r * 1.12, r * 2.24, r * 2.24);
+    ctx.restore();
+  }
+  ctx.lineWidth = r * 0.3;
+  ctx.strokeStyle = INK;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }
 
-// 車頭朝 +x，原點在車身中心，單位 = 世界座標
-export const CAR_SIZE = {
-  coupe: { l: 34, w: 18 },
-  sport: { l: 38, w: 17 },
-  kart: { l: 28, w: 18 },
-  truck: { l: 38, w: 22 },
+// ── 方程式賽車（四款車共用同一個車身，換空力套件、輪胎、塗裝） ─────────
+// 比照實際 F1 的比例：全長約 5.6 m、寬 2.0 m、軸距 3.6 m，前胎 305 mm、後胎 405 mm 寬，
+// 18 吋輪框（胎徑 720 mm），前翼全寬、尾翼比車身窄、Halo 頭部保護環、側箱進氣口、可變尾翼（DRS）。
+// 下面的座標以「公寸」（0.1 m）為單位、車頭朝 +x，畫的時候再縮放成遊戲世界的大小。
+const CARBON = '#34343c';
+const FLOOR = '#4a4a54';
+const TYRE = '#1c1c21';
+const COMPOUND = { soft: '#e23a2c', medium: '#ffcf33', hard: '#f4f1e8', inter: '#3fa34d' };
+
+// len、wid：遊戲世界裡的長寬　fw／rw：前翼／尾翼弦長　fwEl：前翼片數　pod：側箱寬
+// tyreF／tyreR：前後胎寬（公寸）　compound：輪胎配方（胎壁色線）　livery：塗裝樣式
+export const F1_SPECS = {
+  // 均衡型：標準下壓力、中性胎
+  balanced: { len: 40, wid: 16.5, compound: 'medium', fw: 3.6, fwEl: 2, rw: 4.2, rwSpan: 5.4, pod: 7.4, tyreF: 3.05, tyreR: 4.05, livery: 'center' },
+  // 極速型：低阻力套件（薄前翼、小尾翼）、軟胎
+  speed: { len: 42, wid: 16, compound: 'soft', fw: 2.6, fwEl: 1, rw: 2.8, rwSpan: 5, pod: 7.0, tyreF: 3.05, tyreR: 4.05, livery: 'arrow' },
+  // 操控型：高下壓力的街道賽套件（大前翼、多片翼）、硬胎
+  agile: { len: 38, wid: 16.5, compound: 'hard', fw: 4.6, fwEl: 3, rw: 5.4, rwSpan: 5.6, pod: 7.2, tyreF: 3.05, tyreR: 4.05, livery: 'twin' },
+  // 重量型：加寬車身＋大號輪胎（半雨胎）
+  heavy: { len: 41, wid: 18.5, compound: 'inter', fw: 3.8, fwEl: 2, rw: 4.6, rwSpan: 5.8, pod: 8.6, tyreF: 3.7, tyreR: 4.7, livery: 'band' },
 };
 
+// 遊戲世界裡的大小（車頭朝 +x）：給影子、胎痕、展示台用
+export const CAR_SIZE = Object.fromEntries(Object.entries(F1_SPECS).map(([k, v]) => [k, { l: v.len, w: v.wid }]));
+
+function poly(ctx, pts, mirror = false) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  if (mirror) for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], -pts[i][1]);
+  ctx.closePath();
+}
+
+function tyre(ctx, x, y, w, compound, side, lw) {
+  const L = 7.2;
+  ctx.fillStyle = TYRE;
+  rrect(ctx, x - L / 2, y - w / 2, L, w, 1.3); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = lw * 0.6;
+  ctx.beginPath(); ctx.moveTo(x - L / 2 + 1.2, y); ctx.lineTo(x + L / 2 - 1.2, y); ctx.stroke();
+  // 外側胎壁的配方色線
+  ctx.fillStyle = COMPOUND[compound];
+  ctx.fillRect(x - L / 2 + 1.2, side > 0 ? y + w / 2 - 0.95 : y - w / 2 + 0.3, L - 2.4, 0.65);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw;
+}
+
 export function drawCar(ctx, shape, color, fx = {}) {
-  const dark = shade(color, -0.35);
-  const light = shade(color, 0.35);
-  const glass = '#1d2b44';
-  const outline = INK;
-  ctx.lineJoin = 'round';
-
-  // 陰影
+  const sp = F1_SPECS[shape] || F1_SPECS.balanced;
+  const extra = sp.tyreF - 3.05;                  // 大號輪胎讓整台車變寬
+  const halfW = 10 + extra;
+  const sx = sp.len / 58.5;                       // 前翼尖到尾燈約 58.5 公寸
+  const sy = sp.wid / 2 / halfW;
+  const dark = shade(color, -0.4);
+  const light = shade(color, 0.45);
+  const accent = isLight(color) ? INK : '#fbf1d8';
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  const sz = CAR_SIZE[shape] || CAR_SIZE.coupe;
-  rrect(ctx, -sz.l / 2 + 2, -sz.w / 2 + 3, sz.l, sz.w, 6);
-  ctx.fill();
-  ctx.restore();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
-  // 氮氣火焰
+  // 氮氣：中央排氣管噴火
   if (fx.boost) {
-    const fl = 10 + Math.random() * 8;
-    const gx = -sz.l / 2;
+    const fl = 9 + Math.random() * 8;
+    const gx = -sp.len / 2 + 1;
     const grad = ctx.createLinearGradient(gx, 0, gx - fl, 0);
     grad.addColorStop(0, 'rgba(120,200,255,0.95)');
     grad.addColorStop(0.4, 'rgba(255,200,60,0.9)');
     grad.addColorStop(1, 'rgba(255,80,0,0)');
     ctx.fillStyle = grad;
-    for (const oy of [-sz.w * 0.22, sz.w * 0.22]) {
-      ctx.beginPath();
-      ctx.moveTo(gx, oy - 3);
-      ctx.lineTo(gx - fl, oy);
-      ctx.lineTo(gx, oy + 3);
-      ctx.fill();
-    }
+    ctx.beginPath(); ctx.moveTo(gx, -2.2); ctx.lineTo(gx - fl, 0); ctx.lineTo(gx, 2.2); ctx.fill();
   }
 
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = outline;
+  ctx.scale(sx, sy);
+  const LW = 1.2 / ((sx + sy) / 2);              // 墨線粗細（世界單位約 1.2）
+  ctx.lineWidth = LW;
+  ctx.strokeStyle = INK;
 
-  if (shape === 'sport') {
-    wheel(ctx, 11, -8.5, 9, 4); wheel(ctx, 11, 8.5, 9, 4);
-    wheel(ctx, -11, -8.5, 10, 4.5); wheel(ctx, -11, 8.5, 10, 4.5);
+  const fa = 18.5, ra = -17.5;                    // 前、後軸（軸距 36 公寸）
+  const fy = halfW - sp.tyreF / 2, ry = halfW - sp.tyreR / 2;
+
+  // 影子：照著車子的輪廓（同一條路徑一次填滿，重疊處不會更黑）
+  ctx.save();
+  {
+    // 影子固定往畫面右下偏（車子轉向時影子方向不變）
+    const m = ctx.getTransform();
+    const th = Math.atan2(m.b, m.a);
+    const ox = 2.2 * Math.cos(th) + 2.8 * Math.sin(th), oy = -2.2 * Math.sin(th) + 2.8 * Math.cos(th);
+    ctx.translate(ox / sx, oy / sy);
+  }
+  ctx.beginPath();
+  for (const [x, y, w] of [[fa, -fy, sp.tyreF], [fa, fy, sp.tyreF], [ra, -ry, sp.tyreR], [ra, ry, sp.tyreR]]) ctx.rect(x - 3.6, y - w / 2, 7.2, w);
+  ctx.rect(29.5 - sp.fw, -halfW, sp.fw, halfW * 2);
+  ctx.rect(-28, -sp.rwSpan, sp.rw + 1.5, sp.rwSpan * 2);
+  ctx.moveTo(29, 0); ctx.lineTo(12, -3.4); ctx.lineTo(5, -sp.pod); ctx.lineTo(-9, -sp.pod); ctx.lineTo(-25, -1.6);
+  ctx.lineTo(-25, 1.6); ctx.lineTo(-9, sp.pod); ctx.lineTo(5, sp.pod); ctx.lineTo(12, 3.4); ctx.closePath();
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fill('nonzero');
+  ctx.restore();
+
+  // 底板（碳纖維，從側箱下面露出來）＋擴散器
+  ctx.fillStyle = FLOOR;
+  poly(ctx, [[11, 2.6], [7, 5.6 + extra], [-12, sp.pod + 0.5], [-19, 5.4], [-24, 4.8]], true); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = LW * 0.6;
+  for (const yy of [-3.6, -1.2, 1.2, 3.6]) { ctx.beginPath(); ctx.moveTo(-20.5, yy); ctx.lineTo(-24.2, yy * 1.08); ctx.stroke(); }
+
+  // 懸吊（A 臂）
+  ctx.strokeStyle = CARBON; ctx.lineWidth = LW * 1.1;
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(fa + 2.5, s * 2); ctx.lineTo(fa, s * fy); ctx.lineTo(fa - 3.5, s * 2.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ra + 3.5, s * 3); ctx.lineTo(ra, s * ry); ctx.lineTo(ra - 2.5, s * 2.4); ctx.stroke();
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = LW;
+
+  // 輪胎（露在車身外面）
+  tyre(ctx, fa, -fy, sp.tyreF, sp.compound, -1, LW); tyre(ctx, fa, fy, sp.tyreF, sp.compound, 1, LW);
+  tyre(ctx, ra, -ry, sp.tyreR, sp.compound, -1, LW); tyre(ctx, ra, ry, sp.tyreR, sp.compound, 1, LW);
+
+  // 前翼：全寬的碳纖維主翼＋翼片（下壓力越大片數越多），兩側端板是車身色
+  const fx0 = 29.5, fwSpan = halfW;
+  ctx.fillStyle = CARBON;
+  poly(ctx, [[fx0, 0.6], [fx0 - 0.8, fwSpan * 0.5], [fx0 - sp.fw * 0.5, fwSpan], [fx0 - sp.fw, fwSpan], [fx0 - sp.fw + 0.6, 0.6]], true);
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = LW * 0.5;
+  for (let k = 1; k <= sp.fwEl; k++) {
+    const t = k / (sp.fwEl + 1);
+    ctx.beginPath(); ctx.moveTo(fx0 - sp.fw * t - 0.2, -fwSpan * 0.9); ctx.lineTo(fx0 - sp.fw * t + 0.2, -1.2);
+    ctx.moveTo(fx0 - sp.fw * t + 0.2, 1.2); ctx.lineTo(fx0 - sp.fw * t - 0.2, fwSpan * 0.9); ctx.stroke();
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = LW;
+  ctx.fillStyle = color;
+  for (const s of [-1, 1]) { rrect(ctx, fx0 - sp.fw - 0.6, s > 0 ? fwSpan - 1 : -fwSpan, sp.fw + 0.5, 1, 0.3); ctx.fill(); ctx.stroke(); }
+
+  // 尾翼：比車身窄，碳纖維主翼＋車身色的 DRS 翼片，兩側端板
+  const rx0 = -28, rs = sp.rwSpan;
+  ctx.fillStyle = CARBON;
+  rrect(ctx, rx0, -rs, sp.rw, rs * 2, 0.6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color;
+  rrect(ctx, rx0 + sp.rw * 0.52, -rs + 0.6, sp.rw * 0.4, rs * 2 - 1.2, 0.4); ctx.fill();
+  for (const s of [-1, 1]) { rrect(ctx, rx0 - 0.3, s > 0 ? rs - 0.6 : -rs - 0.6, sp.rw + 1.8, 1.2, 0.3); ctx.fill(); ctx.stroke(); }
+
+  // 側箱：前面是進氣口，往後收成「可樂瓶」
+  const P = sp.pod;
+  for (const s of [-1, 1]) {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(19, -4); ctx.quadraticCurveTo(21, 0, 19, 4);
-    ctx.lineTo(4, 8.5); ctx.lineTo(-17, 8.5); ctx.lineTo(-18, -8.5); ctx.lineTo(4, -8.5);
+    ctx.moveTo(7, s * 3.6);
+    ctx.quadraticCurveTo(6.4, s * (P + 0.2), 4.5, s * (P + 0.3));
+    ctx.quadraticCurveTo(-4, s * (P + 0.5), -9, s * (P - 0.9));
+    ctx.quadraticCurveTo(-14, s * (P - 3.2), -20, s * 2.6);
+    ctx.lineTo(-20, s * 1.6);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillRect(-17, -1.6, 36, 3.2);              // 賽車條紋
-    ctx.fillStyle = glass;
-    ctx.beginPath(); ctx.ellipse(-1, 0, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = dark;
-    ctx.fillRect(-20, -10, 4, 20);                  // 尾翼
-    ctx.strokeRect(-20, -10, 4, 20);
-  } else if (shape === 'kart') {
-    wheel(ctx, 9, -9, 8, 5); wheel(ctx, 9, 9, 8, 5);
-    wheel(ctx, -9, -9.5, 9, 6); wheel(ctx, -9, 9.5, 9, 6);
-    ctx.fillStyle = '#2a2a30';
-    ctx.fillRect(-10, -1.5, 20, 3);                  // 車架
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(14, -5); ctx.lineTo(14, 5); ctx.lineTo(4, 7); ctx.lineTo(-12, 7);
-    ctx.lineTo(-13, -7); ctx.lineTo(4, -7); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = dark;
-    ctx.fillRect(12, -7, 3, 14);                     // 前保險桿
-    ctx.fillStyle = '#fafafa';                       // 安全帽
-    ctx.beginPath(); ctx.arc(-3, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = glass;
-    ctx.beginPath(); ctx.arc(-1.5, 0, 3.2, -1.1, 1.1); ctx.lineTo(-1.5, 0); ctx.fill();
-  } else if (shape === 'truck') {
-    wheel(ctx, 11, -11, 11, 5); wheel(ctx, 11, 11, 11, 5);
-    wheel(ctx, -11, -11, 11, 5); wheel(ctx, -11, 11, 11, 5);
-    ctx.fillStyle = color;
-    rrect(ctx, -19, -10, 38, 20, 3.5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = dark;
-    rrect(ctx, -17, -7.5, 15, 15, 2); ctx.fill();    // 貨斗
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    for (const yy of [-3, 0, 3]) { ctx.beginPath(); ctx.moveTo(-16, yy); ctx.lineTo(-3, yy); ctx.stroke(); }
-    ctx.strokeStyle = outline;
-    ctx.fillStyle = light;
-    rrect(ctx, 0, -8, 11, 16, 2); ctx.fill();        // 車頂
-    ctx.fillStyle = glass;
-    ctx.fillRect(9, -7.5, 4, 15);                    // 擋風玻璃
-    ctx.fillStyle = '#ffd60a';
-    ctx.fillRect(2, -6, 2, 12);                      // 車頂燈條
-    ctx.fillStyle = '#9aa0a6';
-    ctx.fillRect(19, -9, 2.5, 18);                   // 防撞桿
-  } else {
-    // coupe
-    wheel(ctx, 10, -8.5, 8, 4); wheel(ctx, 10, 8.5, 8, 4);
-    wheel(ctx, -10, -8.5, 8, 4); wheel(ctx, -10, 8.5, 8, 4);
-    ctx.fillStyle = color;
-    rrect(ctx, -17, -9, 34, 18, 6); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = light;
-    rrect(ctx, -8, -6.5, 14, 13, 3); ctx.fill();     // 車頂
-    ctx.fillStyle = glass;
-    ctx.beginPath(); ctx.moveTo(6, -6.5); ctx.lineTo(10.5, -7.5); ctx.lineTo(10.5, 7.5); ctx.lineTo(6, 6.5); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(-11.5, -6.5); ctx.lineTo(-11.5, 6.5); ctx.lineTo(-8, 6); ctx.fill();
-    ctx.fillStyle = dark;
-    ctx.fillRect(-17.5, -8, 2.5, 16);                // 小尾翼
+    ctx.fillStyle = INK;                                   // 進氣口
+    rrect(ctx, 4.4, s > 0 ? P - 2.6 : -P + 0.4, 1.5, 2.2, 0.5); ctx.fill();
   }
 
-  // 頭燈、煞車燈
-  const hl = sz.l / 2 - 1.5;
-  ctx.fillStyle = '#fff6c2';
-  ctx.fillRect(hl - 1, -sz.w / 2 + 2, 2.5, 3);
-  ctx.fillRect(hl - 1, sz.w / 2 - 5, 2.5, 3);
-  ctx.fillStyle = fx.brake ? '#ff2a2a' : '#8a1c1c';
-  ctx.fillRect(-sz.l / 2 - 0.5, -sz.w / 2 + 2, 2, 3);
-  ctx.fillRect(-sz.l / 2 - 0.5, sz.w / 2 - 5, 2, 3);
+  // 車鼻＋單體殼＋引擎蓋
+  ctx.fillStyle = color;
+  poly(ctx, [[29.2, 0.95], [25, 1.7], [18.5, 2.6], [12, 3.4], [5, 4.1], [-4, 4.3], [-11, 3.7], [-18, 2.7], [-23.5, 1.6], [-25.5, 1]], true);
+  ctx.fill(); ctx.stroke();
+  // 車身頂部的受光
+  ctx.fillStyle = light;
+  ctx.globalAlpha = 0.55;
+  poly(ctx, [[27.5, 0.35], [14, 1.0], [5, 1.3], [-8, 1.4], [-20, 0.8]], true); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // 塗裝（四款不一樣）
+  ctx.fillStyle = accent;
+  if (sp.livery === 'center') {
+    poly(ctx, [[28.6, 0.35], [6, 0.75], [6, -0.75], [28.6, -0.35]]); ctx.fill();
+    poly(ctx, [[-9, 0.6], [-24, 0.4], [-24, -0.4], [-9, -0.6]]); ctx.fill();
+  } else if (sp.livery === 'arrow') {
+    for (const s of [-1, 1]) {
+      poly(ctx, [[3, s * 4.2], [-3, s * (P - 0.6)], [-6, s * (P - 0.6)], [0, s * 4.2]]); ctx.fill();
+      poly(ctx, [[-4.5, s * 4], [-10, s * (P - 1.6)], [-12.5, s * (P - 2.2)], [-7.5, s * 3.8]]); ctx.fill();
+    }
+    poly(ctx, [[28.8, 0], [21, 1.3], [21, -1.3]]); ctx.fill();
+  } else if (sp.livery === 'twin') {
+    for (const s of [-1, 1]) { poly(ctx, [[27.5, s * 0.5], [-22, s * 1.0], [-22, s * 0.45], [27.5, s * 0.15]]); ctx.fill(); }
+  } else {
+    ctx.fillStyle = dark;
+    for (const s of [-1, 1]) { poly(ctx, [[1, s * 3.6], [0, s * (P + 0.1)], [-5, s * P], [-4, s * 3.7]]); ctx.fill(); }
+    ctx.fillStyle = accent;
+    ctx.fillRect(10, -0.65, 15, 1.3);
+  }
+
+  // 後視鏡
+  for (const s of [-1, 1]) {
+    ctx.strokeStyle = CARBON; ctx.lineWidth = LW * 0.8;
+    ctx.beginPath(); ctx.moveTo(4, s * 3.4); ctx.lineTo(3.8, s * 5.4); ctx.stroke();
+    ctx.fillStyle = color; ctx.strokeStyle = INK;
+    ctx.beginPath(); ctx.ellipse(3.6, s * 6, 0.9, 1.1, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.lineWidth = LW;
+
+  // 座艙開口
+  ctx.fillStyle = '#15151a';
+  rrect(ctx, -6.5, -2.6, 10.5, 5.2, 2.2); ctx.fill();
+  // 駕駛（頭盔上是角色的臉）
+  driverFace(ctx, -1.8, 2.6, fx.face);
+  // 引擎進氣口（駕駛頭後面）
+  ctx.fillStyle = INK;
+  ctx.beginPath(); ctx.ellipse(-8.2, 0, 1.3, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+  // Halo：前面一根中柱，繞著頭一圈，後端接在車身上
+  const halo = () => {
+    ctx.beginPath(); ctx.moveTo(6.8, 0); ctx.lineTo(2.8, 0);
+    ctx.moveTo(-6.6, -2.7); ctx.bezierCurveTo(-3, -3.8, 3, -3.6, 2.8, 0); ctx.bezierCurveTo(3, 3.6, -3, 3.8, -6.6, 2.7);
+    ctx.stroke();
+  };
+  ctx.strokeStyle = INK; ctx.lineWidth = LW * 1.9; halo();
+  ctx.strokeStyle = '#5a5a64'; ctx.lineWidth = LW * 0.85; halo();
+  ctx.strokeStyle = INK; ctx.lineWidth = LW;
+
+  // 尾燈（雨燈）：踩煞車時亮
+  ctx.fillStyle = fx.brake ? '#ff2a2a' : '#7a1c1c';
+  rrect(ctx, -29, -0.9, 1.3, 1.8, 0.3); ctx.fill();
+  if (fx.brake) {
+    ctx.fillStyle = 'rgba(255,60,60,0.35)';
+    ctx.beginPath(); ctx.arc(-29, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // ── 車款展示（選車畫面、大廳）：車子停在一個圓形展示台上，稍微斜看 ──
@@ -168,8 +287,59 @@ function fitCanvas(canvas) {
   return { dpr, w, h };
 }
 
+// 展示台（線稿風）：米色台面＋外圈青色網點、側面斜線陰影、粗墨線
+const platformCache = new Map();
+function drawPlatform(ctx, cx, cy, rx, ry, band) {
+  ctx.lineJoin = 'round';
+  const side = () => {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + band, rx, ry, 0, 0, Math.PI);
+    ctx.lineTo(cx - rx, cy);
+    ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0, true);
+    ctx.closePath();
+  };
+  const top = () => { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); };
+  // 側面：淡木色，右半邊斜線
+  ctx.fillStyle = '#dcc79f';
+  side(); ctx.fill();
+  ctx.save();
+  side(); ctx.clip();
+  ctx.strokeStyle = 'rgba(27,26,31,0.6)';
+  ctx.lineWidth = 1.3;
+  const y0 = cy - 2, y1 = cy + ry + band + 2;
+  for (let x = cx - rx * 0.25; x < cx + rx + (y1 - y0); x += 4.5) {
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x - (y1 - y0), y1); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.6;
+  side(); ctx.stroke();
+  // 台面：紙色，外圈網點越往外越大
+  ctx.fillStyle = '#fbf1d8';
+  top(); ctx.fill();
+  ctx.save();
+  top(); ctx.clip();
+  ctx.fillStyle = 'rgba(47,179,217,0.6)';
+  const step = Math.max(5, rx / 18);
+  for (let y = cy - ry; y <= cy + ry; y += step * 0.8) {
+    const row = Math.round((y - cy) / (step * 0.8));
+    for (let x = cx - rx + (row % 2 ? step / 2 : 0); x <= cx + rx; x += step) {
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
+      const t = (d - 0.58) / 0.42;
+      if (t <= 0) continue;
+      ctx.beginPath(); ctx.arc(x, y, step * 0.42 * Math.min(1, t), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.6;
+  top(); ctx.stroke();
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.58, ry * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
+}
+
 // 回傳 false 表示 canvas 目前看不到（所在畫面隱藏中），沒有畫
-export function drawShowcase(canvas, shape, color, angle = -0.6, { platform = true } = {}) {
+export function drawShowcase(canvas, shape, color, angle = -0.6, { platform = true, face = null } = {}) {
   const fit = fitCanvas(canvas);
   if (!fit) return false;
   const { dpr, w, h } = fit;
@@ -185,33 +355,30 @@ export function drawShowcase(canvas, shape, color, angle = -0.6, { platform = tr
   const band = rx * 0.12;
   const cy = h - 5 - band - ry;
   if (platform) {
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = INK;
-    // 台座側面
-    ctx.fillStyle = '#5b6b9a';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + band, rx, ry, 0, 0, Math.PI);
-    ctx.lineTo(cx - rx, cy);
-    ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0, true);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    // 台面
-    const g = ctx.createRadialGradient(cx, cy - ry * 0.3, rx * 0.1, cx, cy, rx);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(1, '#cfe3ff');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(23,36,74,0.18)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.72, ry * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+    // 台座畫一次存起來（手機車庫每一格都在轉車子，台座不用每格重畫）
+    const key = `${canvas.width}x${canvas.height}`;
+    let pc = platformCache.get(key);
+    if (!pc) {
+      pc = document.createElement('canvas');
+      pc.width = canvas.width; pc.height = canvas.height;
+      const p = pc.getContext('2d');
+      p.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawPlatform(p, cx, cy, rx, ry, band);
+      if (platformCache.size > 24) platformCache.clear();
+      platformCache.set(key, pc);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(pc, 0, 0);
+    ctx.restore();
   }
-  const sz = CAR_SIZE[shape] || CAR_SIZE.coupe;
+  const sz = CAR_SIZE[shape] || CAR_SIZE.balanced;
   const k = (rx * 1.25) / Math.max(sz.l, 30);
   ctx.save();
   ctx.translate(cx, cy - rx * 0.05);
   ctx.scale(k, k * tilt);
   ctx.rotate(angle);
-  drawCar(ctx, shape, color);
+  drawCar(ctx, shape, color, { face });
   ctx.restore();
   return true;
 }
@@ -231,262 +398,80 @@ export function drawCarPreview(canvas, shape, color, { angle = -Math.PI / 2, sca
   return true;
 }
 
-// ── 賽道場景 ──
+// 賽道場景（地面、護欄、裝飾）在 scenery.js
 
-function seeded(seed) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
-
-function tracePath(ctx, track) {
-  const p = track.pts;
-  ctx.beginPath();
-  ctx.moveTo(p[0].x, p[0].y);
-  for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x, p[i].y);
-  ctx.closePath();
-}
-
-function farFromTrack(track, x, y, minD) {
-  for (let i = 0; i < track.n; i += 2) {
-    const dx = x - track.pts[i].x, dy = y - track.pts[i].y;
-    if (dx * dx + dy * dy < minD * minD) return false;
-  }
-  return true;
-}
-
-// 場景裝飾（樹、輪胎堆、小花）：隨機但固定，每條賽道算一次
-function decorFor(track) {
-  if (track._decor) return track._decor;
-  const rand = seeded(track.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  const wall = track.half + track.runoff;
-  const tires = [];
-  // 急彎外側擺輪胎堆
-  for (let i = 0; i < track.n; i += 9) {
-    if (track.curv[i] < 0.0055) continue;
-    const a = (i - 3 + track.n) % track.n, b = (i + 3) % track.n;
-    let d = Math.atan2(track.ty[b], track.tx[b]) - Math.atan2(track.ty[a], track.tx[a]);
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    const side = d > 0 ? -1 : 1;                    // 右彎的外側在左邊
-    const off = side * (wall + 22);
-    const x = track.pts[i].x + track.nx[i] * off, y = track.pts[i].y + track.ny[i] * off;
-    if (x < 20 || y < 20 || x > WORLD.w - 20 || y > WORLD.h - 20) continue;
-    if (!farFromTrack(track, x, y, wall + 14)) continue;
-    if (tires.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) continue;
-    tires.push({ x, y, a: Math.atan2(track.ty[i], track.tx[i]) });
-  }
-  const trees = [];
-  for (let k = 0; k < 1200 && trees.length < 60; k++) {
-    const x = 30 + rand() * (WORLD.w - 60), y = 30 + rand() * (WORLD.h - 60);
-    if (!farFromTrack(track, x, y, wall + 34)) continue;
-    if (tires.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) continue;
-    if (trees.every((t) => Math.hypot(t.x - x, t.y - y) > 50)) trees.push({ x, y, r: 15 + rand() * 11 });
-  }
-  const flowers = [];
-  const fc = ['#ffffff', '#ffd23f', '#ff7eb6', '#ffffff', '#7fd3ff'];
-  for (let k = 0; k < 600 && flowers.length < 140; k++) {
-    const x = rand() * WORLD.w, y = rand() * WORLD.h;
-    if (farFromTrack(track, x, y, wall + 16)) flowers.push({ x, y, c: fc[k % fc.length] });
-  }
-  track._decor = { tires, trees, flowers };
-  return track._decor;
-}
-
-// 在 ctx 目前的「世界座標」變換下畫出整個賽道（背景層，畫一次快取起來）
-export function drawTrackScene(ctx, track, { detail = true } = {}) {
-  const W = WORLD.w, H = WORLD.h;
-  // 卡通草皮：兩種綠色的大格子
-  ctx.fillStyle = '#5ccb58';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#69d664';
-  const cell = 100;
-  for (let y = 0; y < H; y += cell) {
-    for (let x = ((y / cell) % 2) * cell; x < W; x += cell * 2) ctx.fillRect(x, y, cell, cell);
-  }
-
-  const deco = decorFor(track);
-  if (detail) {
-    for (const f of deco.flowers) {
-      ctx.fillStyle = f.c;
-      ctx.beginPath(); ctx.arc(f.x, f.y, 2.6, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  tracePath(ctx, track);
-  const outer = track.width + track.runoff * 2;
-
-  // 護欄：深色描邊 + 紅白相間
-  ctx.lineWidth = outer + 30;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.lineWidth = outer + 22;
-  ctx.strokeStyle = '#ff4f5e';
-  ctx.stroke();
-  ctx.setLineDash([22, 22]);
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 砂石緩衝區
-  ctx.lineWidth = outer;
-  ctx.strokeStyle = '#f4d98f';
-  ctx.stroke();
-
-  // 路緣石
-  ctx.lineWidth = track.width + 16;
-  ctx.strokeStyle = '#ff4f5e';
-  ctx.stroke();
-  ctx.setLineDash([14, 14]);
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 柏油＋內側白邊線
-  ctx.lineWidth = track.width;
-  ctx.strokeStyle = '#5a6278';
-  ctx.stroke();
-  if (detail) {
-    ctx.lineWidth = track.width - 8;
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-    ctx.stroke();
-    ctx.lineWidth = track.width - 13;
-    ctx.strokeStyle = '#5a6278';
-    ctx.stroke();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(255,210,63,0.75)';
-    ctx.setLineDash([24, 26]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // 起終點方格線
-  const p0 = track.pts[0];
-  const ang = Math.atan2(track.ty[0], track.tx[0]);
-  ctx.save();
-  ctx.translate(p0.x, p0.y);
-  ctx.rotate(ang);
-  const cells = 10, cw = track.width / cells;
-  for (let r = 0; r < 2; r++) {
-    for (let c = 0; c < cells; c++) {
-      ctx.fillStyle = (r + c) % 2 ? '#17244a' : '#fff';
-      ctx.fillRect(-cw + r * cw, -track.half + c * cw, cw, cw);
-    }
-  }
-  ctx.restore();
-
-  if (!detail) return;
-
-  // 起跑格
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-  ctx.lineWidth = 2.5;
-  for (let slot = 0; slot < 8; slot++) {
-    const back = 34 + Math.floor(slot / 2) * 44;
-    const idx = (track.n - Math.round(back / track.ds) + track.n) % track.n;
-    const side = slot % 2 === 0 ? -1 : 1;
-    const off = side * track.width * 0.22;
-    const p = track.pts[idx];
-    ctx.save();
-    ctx.translate(p.x + track.nx[idx] * off, p.y + track.ny[idx] * off);
-    ctx.rotate(Math.atan2(track.ty[idx], track.tx[idx]));
-    ctx.beginPath();
-    ctx.moveTo(10, -12); ctx.lineTo(22, -12); ctx.lineTo(22, 12); ctx.lineTo(10, 12);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 行進方向箭頭
-  for (const at of [0.22, 0.47, 0.72]) {
-    const i = Math.floor(track.n * at);
-    const p = track.pts[i];
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(Math.atan2(track.ty[i], track.tx[i]));
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    for (const dx of [-14, 2]) {
-      ctx.beginPath();
-      ctx.moveTo(dx + 12, 0); ctx.lineTo(dx - 2, -12); ctx.lineTo(dx + 2, 0); ctx.lineTo(dx - 2, 12);
-      ctx.closePath(); ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // 輪胎堆
-  for (const t of deco.tires) {
-    for (const [ox, oy] of [[-9, 0], [9, 0], [0, -11]]) {
-      const x = t.x + ox * Math.cos(t.a) - oy * Math.sin(t.a), y = t.y + ox * Math.sin(t.a) + oy * Math.cos(t.a);
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
-      ctx.beginPath(); ctx.arc(x + 3, y + 4, 9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#2b2f3a';
-      ctx.strokeStyle = INK; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#8a93a8';
-      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  // 卡通樹
-  for (const t of deco.trees) {
-    ctx.fillStyle = 'rgba(0,40,0,0.22)';
-    ctx.beginPath(); ctx.ellipse(t.x + 6, t.y + 8, t.r, t.r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#2fae4e';
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#55cf6a';
-    ctx.beginPath(); ctx.arc(t.x - t.r * 0.25, t.y - t.r * 0.28, t.r * 0.55, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.arc(t.x - t.r * 0.42, t.y - t.r * 0.45, t.r * 0.16, 0, Math.PI * 2); ctx.fill();
-  }
-}
-
-// 起終點拱門（畫在車子上面，車子會從底下穿過）
+// 起終點拱門（畫在車子上面，車子會從底下穿過）：生鏽的鋼架＋START 布條＋格子旗
 export function drawGantry(ctx, track) {
   const p0 = track.pts[0];
   const ang = Math.atan2(track.ty[0], track.tx[0]);
-  const span = track.half + track.runoff * 0.6;
+  const span = track.half + track.runoff + 4;
+  const metal = '#8a7766', metalLight = '#b4a08a';
   ctx.save();
   ctx.translate(p0.x + track.tx[0] * 16, p0.y + track.ty[0] * 16);
   ctx.rotate(ang);
-  ctx.globalAlpha = 0.95;
-  // 影子
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(-6 + 8, -span + 10, 14, span * 2);
-  // 橫桿
-  ctx.fillStyle = '#2f8cff';
+  ctx.lineJoin = 'round';
+
+  // 地上的影子（斜線）
+  ctx.save();
+  ctx.translate(12, 14);
+  ctx.fillStyle = 'rgba(29,28,34,0.25)';
+  ctx.fillRect(-12, -span, 24, span * 2);
+  ctx.restore();
+
+  // 兩根鋼梁＋之字形支架
   ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.2;
+  for (const x of [-11, 7]) {
+    ctx.fillStyle = metal;
+    ctx.fillRect(x, -span, 4, span * 2); ctx.strokeRect(x, -span, 4, span * 2);
+    ctx.fillStyle = metalLight;
+    ctx.fillRect(x + 0.8, -span + 2, 1.2, span * 2 - 4);
+  }
+  ctx.strokeStyle = metal;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.rect(-7, -span, 14, span * 2);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.fillRect(-5, -span + 2, 4, span * 2 - 4);
-  // 柱子
-  for (const y of [-span, span]) {
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath(); ctx.arc(0, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  for (let y = -span, k = 0; y < span; y += 12, k++) { ctx.moveTo(-8, y); ctx.lineTo(8, y + 12); ctx.moveTo(8, y); ctx.lineTo(-8, y + 12); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(29,28,34,0.6)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  // 鏽斑
+  ctx.fillStyle = 'rgba(150,70,30,0.6)';
+  for (let k = 0; k < 14; k++) {
+    const y = -span + ((k * 37) % (span * 2)), x = k % 2 ? -10 : 8;
+    ctx.beginPath(); ctx.ellipse(x + 1, y, 1.8, 3, 0, 0, Math.PI * 2); ctx.fill();
   }
-  // 字
+  // 兩端的柱子
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  for (const y of [-span, span]) {
+    ctx.fillStyle = '#6f5e50';
+    ctx.fillRect(-14, y - 7, 28, 14); ctx.strokeRect(-14, y - 7, 28, 14);
+    ctx.fillStyle = '#e8452c';
+    ctx.beginPath(); ctx.arc(0, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // START 布條＋格子旗
+  const bw = Math.min(span * 0.95, 70);
+  ctx.fillStyle = '#e4d4b2';
+  ctx.fillRect(-10, -bw - 10, 20, bw * 2 - 10); ctx.strokeRect(-10, -bw - 10, 20, bw * 2 - 10);
+  ctx.fillStyle = 'rgba(150,70,30,0.35)';
+  ctx.fillRect(-10, -bw - 10, 20, 4); ctx.fillRect(-10, bw - 24, 20, 4);
+  const cy = bw - 20, cs = 5;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    ctx.fillStyle = (r + c) % 2 ? INK : '#fff';
+    ctx.fillRect(-10 + c * cs, cy + r * cs, cs, cs);
+  }
+  ctx.strokeRect(-10, cy, 20, 20);
+  ctx.save();
   ctx.rotate(Math.PI / 2);
-  ctx.fillStyle = '#fff';
-  ctx.font = '900 10px system-ui, sans-serif';
+  ctx.font = 'italic 900 15px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('START · FINISH', 0, 0.5);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = INK;
+  const tx = -14;
+  ctx.strokeText('START', tx, 0.5);
+  ctx.fillStyle = '#f3c93e';
+  ctx.fillText('START', tx, 0.5);
   ctx.restore();
-}
-
-// 賽道縮圖（大廳選賽道用）
-export function drawTrackThumb(canvas, track) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w || !h) return false;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext('2d');
-  const s = Math.min(w / WORLD.w, h / WORLD.h) * dpr;
-  ctx.setTransform(s, 0, 0, s, (canvas.width - WORLD.w * s) / 2, (canvas.height - WORLD.h * s) / 2);
-  drawTrackScene(ctx, track, { detail: false });
-  return true;
+  ctx.restore();
 }

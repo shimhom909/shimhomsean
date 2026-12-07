@@ -1,0 +1,251 @@
+// 找臥底的主機畫面：看詞 → 輪流描述（聚光燈、倒數）→ 投票 → 開票（出局的人是不是臥底）→ 結果。
+
+import { SpyGame, TALK_OPTIONS, SPY, spyCount } from './spy.js';
+import { charaImg, charaCard } from './characters.js';
+import { sfx } from './audio.js';
+import { createRoom, esc, show } from './room.js';
+import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
+import { chipRow, markChips, runLoop } from './host-kit.js';
+
+const $ = (id) => document.getElementById(id);
+const G = { talk: 20 };
+
+const room = createRoom({
+  game: 'spy',
+  storageKey: 'pr-spy',
+  minPlayers: 3,
+  loadSettings(saved) { if (TALK_OPTIONS.includes(saved.talk)) G.talk = saved.talk; },
+  saveSettings: () => ({ talk: G.talk }),
+  lobbyInfo: () => ({ talk: G.talk }),
+  slotSub: () => '',
+  slotArt(el, p) {
+    if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
+  },
+  onInput(p, m) {
+    if (!S.game || S.phase !== 'play') return;
+    const err = S.game.act(p.id, m);
+    if (err) room.sendTo(p.id, { t: 'fx', k: 'err', msg: err });
+    dirty = true;
+  },
+  onReady() {
+    chipRow('talk-chips', TALK_OPTIONS, (v) => `${v} 秒`, (v) => { G.talk = v; room.saveSettings(); room.refreshLobby(); });
+    $('again-btn').onclick = startGame;
+    $('lobby-btn').onclick = () => { S.game = null; resetHud(); room.backToLobby(); };
+    $('end-btn').onclick = () => { if (S.game) S.game.finish(); };
+    $('spy-center').addEventListener('click', (e) => { if (e.target.closest('#spy-skip') && S.game) { S.game.skip(); dirty = true; } });
+  },
+  afterRefresh() {
+    markChips('talk-chips', G.talk);
+    const n = room.humans().filter((p) => p.connected).length + S.bots.length;
+    $('track-info').innerHTML = `大家拿到同一個詞，<b>臥底</b>拿到很像但不一樣的詞（他自己不知道）。輪流用一句話描述，再投票抓臥底。${n >= 3 ? `　・這場 ${spyCount(n)} 個臥底` : ''}<br><small>電腦玩家會把描述打在畫面上；真人用講的。</small>`;
+  },
+  start: startGame,
+});
+const S = room.S;
+S.game = null;
+let dirty = true;
+
+function startGame() {
+  room.keepAwake();
+  const entries = room.entries();
+  if (entries.length < 3) return;
+  S.game = new SpyGame(entries, { talkTime: G.talk });
+  S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
+  S.results = null;
+  S.phase = 'play';
+  resetHud();
+  $('end-btn').classList.remove('hidden');
+  buildSeats();
+  dirty = true;
+  show('h-race');
+  room.refreshLobby();
+}
+
+const byId = (id) => S.game.players.find((p) => p.id === id);
+
+function buildSeats() {
+  $('spy-seats').innerHTML = S.game.players.map((p) => `
+    <div class="seat" data-id="${esc(p.id)}" style="--pc:${p.color}">
+      <div class="seat-face">${charaImg(p.chara, 'face')}</div>
+      <div class="seat-name">${esc(p.name)}</div>
+      <div class="seat-tag"></div>
+      <div class="seat-timer"><i></i></div>
+    </div>`).join('');
+}
+
+function handleEvents() {
+  const g = S.game;
+  for (const e of g.drainEvents()) {
+    dirty = true;
+    switch (e.type) {
+      case 'round':
+        bigText(`第 ${e.n} 輪`, 'go small');
+        sfx.count();
+        break;
+      case 'speak': {
+        const p = byId(e.id);
+        sfx.join();
+        if (p && !p.bot) room.sendTo(p.id, { t: 'fx', k: 'speak' });
+        break;
+      }
+      case 'say': {
+        const p = byId(e.id);
+        if (p) toast(`${p.name}：「${e.text}」`, p.color);
+        break;
+      }
+      case 'vote':
+        banner('投票時間！');
+        sfx.go();
+        room.broadcast({ t: 'fx', k: 'vote' });
+        break;
+      case 'voted':
+        sfx.count();
+        break;
+      case 'reveal': {
+        const out = e.out && byId(e.out);
+        if (out) {
+          bigText(e.spy ? '是臥底！' : '是平民…', e.spy ? 'go' : 'c3');
+          if (e.spy) sfx.finish(); else sfx.bump();
+        } else { bigText('平手', 'c2'); sfx.bump(); }
+        for (const p of g.players) {
+          if (p.bot) continue;
+          room.sendTo(p.id, { t: 'fx', k: 'reveal', me: out && out.id === p.id ? 1 : 0, spy: e.spy ? 1 : 0, tie: out ? 0 : 1, name: out ? out.name : '' });
+        }
+        break;
+      }
+      case 'done':
+        $('end-btn').classList.add('hidden');
+        banner(e.winner === 'civ' ? '平民獲勝！' : '臥底獲勝！', 'finish');
+        sfx.finish();
+        setTimeout(showResults, 1800);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+function showResults() {
+  if (!S.game || S.phase !== 'play') return;
+  S.phase = 'results';
+  const g = S.game;
+  const list = g.results();
+  S.results = list;
+  room.broadcast({ t: 'res', list });
+  room.refreshLobby();
+  $('results-title').textContent = g.winner === 'civ' ? '平民獲勝！' : '臥底獲勝！';
+  const board = (role) => {
+    const rows = list.filter((r) => r.role === role);
+    const word = role === 'civ' ? g.civWord : g.spyWord;
+    return `<div class="team-board ${role === 'civ' ? 'blue' : 'red'}${g.winner === role ? ' win' : ''}">
+      <div class="tb-head"><b>${role === 'civ' ? '平民' : '臥底'}</b><span class="tb-word">「${esc(word)}」</span>${g.winner === role ? '<em>WIN!</em>' : ''}</div>
+      <div class="tb-cards">${rows.slice(0, 7).map((r) => `<div class="tb-card${r.alive ? '' : ' out'}">${charaCard(r.chara)}<div class="pod-name" style="--pc:${r.color}">${esc(r.name)}</div><div class="pod-time">${r.alive ? '撐到最後' : '出局'}</div></div>`).join('')}</div>
+    </div>`;
+  };
+  $('podium').innerHTML = `<div class="teams-result">${board('civ')}<div class="tr-score">VS</div>${board('spy')}</div>`;
+  $('results-table').innerHTML = '';
+  $('results').classList.remove('hidden');
+  requestAnimationFrame(startConfetti);
+}
+
+// ── 畫面 ─────────────────────────────────────────────
+
+const PHASE_NAME = { deal: '看詞', talk: '輪流描述', vote: '投票', reveal: '開票', done: '結束' };
+
+function render() {
+  const g = S.game;
+  $('spy-round').textContent = g.round ? `第 ${g.round} 輪` : '發詞';
+  $('spy-phase').innerHTML = `${PHASE_NAME[g.state]}・還有 ${g.alive().length} 人・<b>${spyCount(g.players.length)} 個臥底</b>`;
+  const c = $('spy-center');
+  if (g.state === 'deal') {
+    c.innerHTML = `<div class="spy-call">📱 看一下手機上的詞！<small>別讓旁邊的人偷看，按住才會顯示</small></div>
+      <div class="spy-timer"><b data-timer></b> 秒後開始描述</div>
+      <button id="spy-skip" class="btn primary">大家都看好了 ▶</button>`;
+  } else if (g.state === 'talk') {
+    const p = g.speaker;
+    const said = g.log.filter((l) => l.round === g.round);
+    c.innerHTML = `<div class="spotlight">
+        <div class="spot-card">${charaCard(p.chara)}</div>
+        <div class="spot-info">
+          <div class="spot-name" style="--pc:${p.color}">${esc(p.name)}</div>
+          <div class="spot-say">${p.bot ? '想一下…' : '用一句話描述你的詞<br><small>不能直接說出來！</small>'}</div>
+          <div class="spy-timer"><b data-timer></b> 秒</div>
+          <button id="spy-skip" class="btn small">下一位 ▶</button>
+        </div>
+      </div>
+      <div class="clue-log">${said.map((l) => { const q = byId(l.id); return `<span style="--pc:${q.color}"><b>${esc(q.name)}</b>「${esc(l.text)}」</span>`; }).join('')}</div>`;
+  } else if (g.state === 'vote') {
+    const n = g.alive().filter((p) => p.vote).length;
+    c.innerHTML = `<div class="spy-call">🗳️ 在手機上投出你覺得的臥底！</div>
+      <div class="spy-timer">已投 <b>${n}</b> / ${g.alive().length}　・<b data-timer></b> 秒</div>
+      <div class="clue-log">${g.log.filter((l) => l.round === g.round).map((l) => { const q = byId(l.id); return `<span style="--pc:${q.color}"><b>${esc(q.name)}</b>「${esc(l.text)}」</span>`; }).join('')}</div>`;
+  } else if (g.state === 'reveal' || g.state === 'done') {
+    const rv = g.lastReveal;
+    if (rv) {
+      const out = rv.out && byId(rv.out);
+      const tally = Object.entries(rv.counts).sort((a, b) => b[1] - a[1]).map(([id, v]) => {
+        const q = byId(id);
+        return `<span class="tally" style="--pc:${q.color}">${charaImg(q.chara, 'face')}<b>${esc(q.name)}</b><i>${'▮'.repeat(v)}</i>${v}</span>`;
+      }).join('');
+      c.innerHTML = out
+        ? `<div class="spotlight out"><div class="spot-card">${charaCard(out.chara)}<span class="stamp ${rv.spy ? 'spy' : 'civ'}">${rv.spy ? '臥底！' : '平民'}</span></div>
+            <div class="spot-info"><div class="spot-name" style="--pc:${out.color}">${esc(out.name)} 出局</div><div class="spot-say">${rv.spy ? '抓到了！' : '抓錯人了…'}</div></div></div><div class="tallies">${tally}</div>`
+        : `<div class="spy-call">票數平手，這輪沒人出局</div><div class="tallies">${tally}</div>`;
+    }
+  }
+  const sp = g.speaker;
+  for (const el of $('spy-seats').children) {
+    const p = byId(el.dataset.id);
+    el.classList.toggle('turn', !!sp && sp.id === p.id);
+    el.classList.toggle('out', !p.alive);
+    const tag = el.querySelector('.seat-tag');
+    if (!p.alive) tag.textContent = p.role === 'spy' ? '臥底・出局' : '平民・出局';
+    else if (g.state === 'vote') tag.textContent = p.vote ? '✓ 已投票' : '投票中…';
+    else if (g.state === 'talk') { const said = g.log.find((l) => l.id === p.id && l.round === g.round); tag.textContent = said ? `「${said.text}」` : ''; }
+    else tag.textContent = '';
+  }
+  tickTimers();
+}
+
+function tickTimers() {
+  const g = S.game;
+  const t = $('spy-center').querySelector('[data-timer]');
+  if (t) t.textContent = Math.max(0, Math.ceil(g.timer));
+  const sp = g.speaker;
+  for (const el of $('spy-seats').children) {
+    const on = sp && sp.id === el.dataset.id;
+    el.querySelector('.seat-timer i').style.width = on ? `${Math.max(0, g.timer / g.talkTime) * 100}%` : '0%';
+  }
+}
+
+let statusAt = 0;
+function sendStatus(now, force) {
+  if (!force && now - statusAt < 1000) return;
+  statusAt = now;
+  const g = S.game;
+  const sp = g.speaker;
+  const rv = g.state === 'reveal' ? g.lastReveal : null;
+  const out = rv && rv.out ? byId(rv.out) : null;
+  for (const p of g.players) {
+    if (p.bot) continue;
+    room.sendTo(p.id, {
+      t: 'st', g: 'spy', ph: g.state, rd: g.round, word: p.word, up: p.alive ? 1 : 0,
+      sp: sp ? sp.name : '', spMe: sp && sp.id === p.id ? 1 : 0, tl: Math.max(0, Math.ceil(g.timer)),
+      cands: g.state === 'vote' && p.alive ? g.alive().filter((q) => q.id !== p.id).map((q) => ({ id: q.id, name: q.name, color: q.color, chara: q.chara })) : null,
+      voted: p.vote, rv: rv ? { name: out ? out.name : '', spy: rv.spy ? 1 : 0, tie: rv.tie ? 1 : 0, me: out && out.id === p.id ? 1 : 0 } : null,
+      left: g.alive().length,
+    });
+  }
+}
+
+runLoop({
+  active: () => S.phase === 'play' && S.game,
+  step: (dt) => S.game.step(dt),
+  frame: (dt, now) => {
+    handleEvents();
+    if (dirty) { render(); sendStatus(now, true); dirty = false; }
+    else { tickTimers(); sendStatus(now, false); }
+  },
+});
+
+window.__spy = { get game() { return S.game; }, SPY };
