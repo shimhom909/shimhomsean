@@ -2,13 +2,18 @@
 // 下一個人要喊得更大，或是「抓！」開骰。喊的成立就是抓的人輸，不成立就是喊的人輸，輸的罰一杯。
 // 1 點是萬用（可以當任何點數），但只要有人喊過 1 點，這一局 1 就不再萬用。
 // 打完設定的局數，罰最少杯的人贏。
+// 可以開「真心話大冒險」：每局輸的人開完骰後選一種，抽一張懲罰卡照做。
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
+
+import { CARDS, PUNISH_KINDS } from './dice-cards.js';
 
 export const DICE = {
   perPlayer: 5,
   rollTime: 2.2,       // 搖骰動畫
   revealTime: 7,       // 開骰後停多久
   botThink: [1.2, 2.6],// 電腦想多久（秒）
+  pickTime: 9,         // 真心話大冒險：輸的人有幾秒可以選（時間到隨機）
+  cardTime: 9,         // 抽到卡之後停多久（給他照做）
 };
 export const ROUND_OPTIONS = [5, 8, 12];
 export const TURN_OPTIONS = [20, 30, 45];
@@ -49,12 +54,15 @@ const clampInt = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || 0)));
 
 export class DiceGame {
   // entries: [{ id, name, color, chara, bot }]
-  constructor(entries, rounds, { rand = Math.random, turnTime = 30, botThink = diceBot } = {}) {
+  constructor(entries, rounds, { rand = Math.random, turnTime = 30, botThink = diceBot, punish = false } = {}) {
     this.rand = rand;
+    this.punish = !!punish;
+    this.decks = { truth: [], dare: [] };
+    this.card = null;
     this.rounds = rounds;
     this.turnTime = turnTime;
     this.botThink = botThink;
-    this.players = entries.map((e) => ({ id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, dice: [], pen: 0, calls: 0, caught: 0, auto: 0 }));
+    this.players = entries.map((e) => ({ id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, dice: [], pen: 0, calls: 0, caught: 0, auto: 0, cards: 0 }));
     this.round = 0;
     this.events = [];
     this.starter = Math.floor(rand() * this.players.length);
@@ -76,6 +84,7 @@ export class DiceGame {
     this.onesCalled = false;
     this.turn = this.starter;
     this.reveal = null;
+    this.card = null;
     this.state = 'roll';
     this.timer = DICE.rollTime;
     this.events.push({ type: 'roll', n: this.round });
@@ -106,14 +115,58 @@ export class DiceGame {
       }
     } else if (this.state === 'reveal') {
       if (this.timer <= 0) {
-        if (this.round >= this.rounds) { this.state = 'done'; this.events.push({ type: 'done' }); }
-        else this.newRound();
+        if (this.punish) this.startPunish();
+        else this.nextRound();
+      }
+    } else if (this.state === 'punish') {
+      const loser = this.players.find((p) => p.id === this.reveal.loser);
+      if (!this.card) {
+        // 電腦想一下就選；真人時間到就隨機
+        if ((loser && loser.bot && this.timer < DICE.pickTime - 1.4) || this.timer <= 0) {
+          this.drawCard(loser, this.rand() < 0.5 ? 'truth' : 'dare', true);
+        }
+      } else if (this.timer <= 0) {
+        this.nextRound();
       }
     }
   }
 
+  nextRound() {
+    if (this.round >= this.rounds) { this.state = 'done'; this.events.push({ type: 'done' }); }
+    else this.newRound();
+  }
+
+  // 真心話大冒險：輸的人先選一種
+  startPunish() {
+    this.state = 'punish';
+    this.timer = DICE.pickTime;
+    this.card = null;
+    this.events.push({ type: 'punish', id: this.reveal.loser });
+  }
+
+  // 從那一疊抽一張（整疊抽完才重新洗牌，同一場不會一直抽到同一張）
+  drawCard(p, kind, auto = false) {
+    if (!this.decks[kind].length) {
+      const d = CARDS[kind].map((_, i) => i);
+      for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+      this.decks[kind] = d;
+    }
+    const idx = this.decks[kind].pop();
+    this.card = { id: p.id, kind, idx, text: CARDS[kind][idx] };
+    p.cards++;
+    this.timer = DICE.cardTime;
+    this.events.push({ type: 'card', id: p.id, kind, text: this.card.text, auto });
+  }
+
   // 玩家出手：{ a: 'bid', q, f } 或 { a: 'call' }。回傳錯誤訊息（成功是 null）
   act(id, m, auto = false) {
+    if (m && m.a === 'pick') {
+      if (this.state !== 'punish' || this.card) return '現在不能選';
+      if (id !== this.reveal.loser) return '輸的人才要選';
+      if (!PUNISH_KINDS[m.k]) return '看不懂的選擇';
+      this.drawCard(this.players.find((p) => p.id === id), m.k);
+      return null;
+    }
     if (this.state !== 'bid') return '現在不能出手';
     const p = this.current;
     if (!p || p.id !== id) return '還沒輪到你';
@@ -165,7 +218,7 @@ export class DiceGame {
     return this.standings().map((p, i) => {
       if (!prev || p.pen !== prev.pen || p.caught !== prev.caught) place = i + 1;
       prev = p;
-      return { id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, pen: p.pen, caught: p.caught, calls: p.calls, place };
+      return { id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, pen: p.pen, caught: p.caught, calls: p.calls, cards: p.cards, place };
     });
   }
 

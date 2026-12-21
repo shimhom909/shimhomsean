@@ -4,14 +4,21 @@ import { carById } from './config.js';
 import { locate, gridPose } from './track.js';
 import { makeCar, stepCar, collideCars, speedOf } from './physics.js';
 import { botInput, makeBrain } from './ai.js';
+import { placeBoxes, stepItems, useItem, botWantsItem, botDodge, ITEM } from './items.js';
 
 export const COUNTDOWN = 3;       // 秒
 export const FINISH_GRACE = 25;   // 第一名到終點後，其他人還有幾秒可以完成
 
 export class Race {
   // entries: [{ id, name, color, car, bot }]
-  constructor(track, entries, laps, { rand = Math.random } = {}) {
+  // items：道具賽（賽道上有道具箱）
+  constructor(track, entries, laps, { rand = Math.random, items = false } = {}) {
     this.track = track;
+    this.rand = rand;
+    this.items = !!items;
+    this.boxes = this.items ? placeBoxes(track) : [];
+    this.slicks = [];
+    this.shots = [];
     this.laps = laps;
     this.time = -COUNTDOWN;
     this.state = 'countdown';     // countdown → running → done
@@ -25,7 +32,8 @@ export class Race {
       return Object.assign(car, {
         id: e.id, name: e.name, color: e.color, carId: e.car, bot: !!e.bot,
         brain: e.bot ? makeBrain(rand, e.skill) : null,
-        input: { s: 0, g: 0, b: 0, n: 0 },
+        input: { s: 0, g: 0, b: 0, n: 0, it: 0 },
+        item: null, itemRoll: 0, useReq: false, turboT: 0, spinT: 0, spinA: 0, shieldT: 0,
         idx: loc.i, lastAlong: loc.along,
         prog: loc.along > track.length / 2 ? loc.along - track.length : loc.along,
         lapsDone: 0, lapStart: 0, lapTimes: [], best: null,
@@ -37,7 +45,10 @@ export class Race {
 
   setInput(id, inp) {
     const car = this.cars.find((c) => c.id === id);
-    if (car) car.input = { s: +inp.s || 0, g: inp.g ? 1 : 0, b: inp.b ? 1 : 0, n: inp.n ? 1 : 0 };
+    if (!car) return;
+    const it = inp.it ? 1 : 0;
+    if (it && !car.input.it) car.useReq = true;     // 按下的那一刻才用，按住不會連發
+    car.input = { s: +inp.s || 0, g: inp.g ? 1 : 0, b: inp.b ? 1 : 0, n: inp.n ? 1 : 0, it };
   }
 
   removeCar(id) {
@@ -62,10 +73,22 @@ export class Race {
 
     const tr = this.track;
     for (const car of this.cars) {
-      const inp = car.bot ? botInput(tr, car, car.brain, dt) : car.input;
-      if (car.bot) car.input = inp;
-      stepCar(car, inp, dt);
+      if (car.spinT > 0) {
+        this.spin(car, dt);
+      } else {
+        if (car.bot && this.items) botDodge(this, car);
+        const inp = car.bot ? botInput(tr, car, car.brain, dt) : car.input;
+        if (car.bot) car.input = inp;
+        stepCar(car, inp, dt);
+        if (car.turboT > 0) car.turboT = Math.max(0, car.turboT - dt);
+      }
       this.keepOnTrack(car);
+      if (this.items && car.item) {
+        if (car.bot ? botWantsItem(this, car, dt) : car.useReq) {
+          if (useItem(this, car) && car.brain) car.brain.itemHold = 0;
+        }
+      }
+      car.useReq = false;
     }
 
     for (const hit of collideCars(this.cars)) {
@@ -75,8 +98,23 @@ export class Race {
       }
     }
 
+    if (this.items) stepItems(this, dt);
     for (const car of this.cars) this.updateProgress(car, dt);
     this.checkDone();
+  }
+
+  // 踩到油漬或被彩彈打中：原地轉兩圈（轉完車頭方向跟原本一樣），一邊滑一邊減速
+  spin(car, dt) {
+    car.spinT = Math.max(0, car.spinT - dt);
+    const done = 1 - car.spinT / ITEM.spinTime;
+    car.a = car.spinA + done * Math.PI * 4;
+    if (car.spinT === 0) car.a = car.spinA;
+    while (car.a > Math.PI) car.a -= Math.PI * 2;
+    const k = Math.exp(-1.6 * dt);
+    car.vx *= k; car.vy *= k;
+    car.x += car.vx * dt; car.y += car.vy * dt;
+    car.steer = 0;
+    car.boosting = false;
   }
 
   // 出界：草地減速；撞到護欄就彈回來

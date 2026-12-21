@@ -16,6 +16,10 @@ export const BRAWL = {
   powerEvery: 7,       // 幾秒冒一個道具
   powerMax: 3,
   countdown: 3,
+  tripleSpread: 0.26,  // 三向彈：左右兩發偏多少
+  bombRadius: 170,     // 彩漆炸彈的範圍
+  bombDmg: 46,         // 正中心的傷害（邊緣剩一半）
+  buffTime: 7,         // 連射加速、加速鞋、三向彈持續幾秒
 };
 
 // ── 武器 ─────────────────────────────────────────────
@@ -47,7 +51,12 @@ export const POWERS = {
   shield: { name: '護盾', color: '#2ec4d0' },
   rapid: { name: '連射加速', color: '#f07b22' },
   speed: { name: '加速鞋', color: '#1f5fae' },
+  triple: { name: '三向彈', color: '#a259ff' },
+  bomb: { name: '彩漆炸彈', color: '#e23a2c' },
 };
+
+// 連殺播報：連續擊倒幾人（中間沒被擊倒）時的稱號
+export const STREAKS = { 2: '雙殺！', 3: '三連殺！', 4: '四連殺！', 5: '無人能擋！', 7: '傳說級！' };
 
 // ── 場地 ─────────────────────────────────────────────
 // 障礙物以場地中心點對稱擺放，兩邊公平。r：圓形、w/h：方形
@@ -185,7 +194,7 @@ export class Match {
         hp: BRAWL.hp, shield: 0, alive: true, respawnAt: 0, protectUntil: 0,
         ko: 0, deaths: 0, lastHitBy: null, lastHitAt: -99, cd: 0,
         dashT: 0, dashCd: 0, dashX: 1, dashY: 0, dashHeld: false,
-        rapidUntil: 0, speedUntil: 0, firing: false,
+        rapidUntil: 0, speedUntil: 0, tripleUntil: 0, firing: false, streak: 0, best: 0,
         input: { mx: 0, my: 0, ax: 0, ay: 0, d: 0 },
       };
     });
@@ -275,9 +284,17 @@ export class Match {
     const w = p.weapon;
     p.cd = w.rate * (this.time < p.rapidUntil ? 0.55 : 1);
     const muzzle = BRAWL.radius + 10;
+    const angles = [];
     for (let k = 0; k < w.pellets; k++) {
       const spreadPos = w.pellets > 1 ? (k / (w.pellets - 1) - 0.5) * w.spread : 0;
-      const a = p.aim + spreadPos + (this.rand() - 0.5) * (w.pellets > 1 ? 0.06 : w.spread);
+      angles.push(p.aim + spreadPos + (this.rand() - 0.5) * (w.pellets > 1 ? 0.06 : w.spread));
+    }
+    // 三向彈：左右各多一發
+    if (this.time < p.tripleUntil) {
+      const side = BRAWL.tripleSpread + (w.pellets > 1 ? w.spread / 2 : 0);
+      angles.push(p.aim - side, p.aim + side);
+    }
+    for (const a of angles) {
       const spd = w.speed * (w.pellets > 1 ? 0.9 + this.rand() * 0.2 : 1);
       this.bullets.push({
         x: p.x + Math.cos(p.aim) * muzzle, y: p.y + Math.sin(p.aim) * muzzle,
@@ -345,18 +362,34 @@ export class Match {
 
   hit(p, b) {
     this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: 1 });
+    this.damage(p, b.dmg, b.owner, b.vx, b.vy);
+  }
+
+  damage(p, amount, ownerId, vx = 0, vy = 0) {
     if (this.isProtected(p)) { this.events.push({ type: 'block', id: p.id }); return; }
-    let dmg = b.dmg;
+    let dmg = amount;
     if (p.shield > 0) {
       const s = Math.min(p.shield, dmg);
       p.shield -= s;
       dmg -= s;
     }
     p.hp -= dmg;
-    p.lastHitBy = b.owner;
+    p.lastHitBy = ownerId;
     p.lastHitAt = this.time;
-    this.events.push({ type: 'hit', id: p.id, by: b.owner, dmg: b.dmg });
-    if (p.hp <= 0) this.knockOut(p, b.owner);
+    this.events.push({ type: 'hit', id: p.id, by: ownerId, dmg: amount, x: p.x, y: p.y, a: Math.atan2(vy, vx) });
+    if (p.hp <= 0) this.knockOut(p, ownerId);
+  }
+
+  // 彩漆炸彈：撿到的人身邊炸開，範圍內的對手受傷（越靠近越痛）
+  explode(p) {
+    this.events.push({ type: 'bomb', id: p.id, x: p.x, y: p.y, color: p.color, r: BRAWL.bombRadius });
+    for (const q of this.players) {
+      if (q === p || !q.alive) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d > BRAWL.bombRadius + BRAWL.radius) continue;
+      const k = 1 - 0.5 * Math.min(1, d / BRAWL.bombRadius);
+      this.damage(q, Math.round(BRAWL.bombDmg * k), p.id, q.x - p.x, q.y - p.y);
+    }
   }
 
   knockOut(p, killerId) {
@@ -367,9 +400,18 @@ export class Match {
     p.respawnAt = this.time + BRAWL.respawn;
     p.vx = p.vy = 0;
     p.dashT = 0;
+    p.rapidUntil = p.speedUntil = p.tripleUntil = 0;     // 被擊倒就失去所有效果
+    const ended = p.streak;
+    p.streak = 0;
     const killer = this.players.find((q) => q.id === killerId);
     if (killer && killer !== p) killer.ko += 1;
     this.events.push({ type: 'ko', id: p.id, by: killerId, x: p.x, y: p.y, color: killer ? killer.color : p.color });
+    if (killer && killer !== p) {
+      killer.streak += 1;
+      killer.best = Math.max(killer.best, killer.streak);
+      if (ended >= 3) this.events.push({ type: 'shutdown', id: killer.id, victim: p.id, n: ended });
+      if (STREAKS[killer.streak]) this.events.push({ type: 'streak', id: killer.id, n: killer.streak, text: STREAKS[killer.streak] });
+    }
   }
 
   // 復活點：選離所有對手最遠的
@@ -411,9 +453,11 @@ export class Match {
         pw.taken = true;
         if (pw.kind === 'heal') p.hp = Math.min(BRAWL.hp, p.hp + 45);
         else if (pw.kind === 'shield') p.shield = 50;
-        else if (pw.kind === 'rapid') p.rapidUntil = this.time + 7;
-        else if (pw.kind === 'speed') p.speedUntil = this.time + 7;
+        else if (pw.kind === 'rapid') p.rapidUntil = this.time + BRAWL.buffTime;
+        else if (pw.kind === 'speed') p.speedUntil = this.time + BRAWL.buffTime;
+        else if (pw.kind === 'triple') p.tripleUntil = this.time + BRAWL.buffTime;
         this.events.push({ type: 'power', id: p.id, kind: pw.kind, x: pw.x, y: pw.y });
+        if (pw.kind === 'bomb') this.explode(p);
       }
     }
     this.powers = this.powers.filter((q) => !q.taken);
@@ -429,7 +473,7 @@ export class Match {
     return this.standings().map((p, i) => {
       if (!prev || p.ko !== prev.ko || p.deaths !== prev.deaths) place = i + 1;
       prev = p;
-      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, place };
+      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, best: p.best, place };
     });
   }
 

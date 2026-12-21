@@ -1,12 +1,13 @@
 // 找臥底：大家的手機拿到同一個詞，只有臥底拿到一個很像但不一樣的詞（臥底自己不知道）。
 // 每一輪輪流用一句話描述自己的詞（不能直接講出來），然後投票，最多票的人出局。
 // 臥底全部出局＝平民贏；臥底人數追上平民（或撐過太多輪）＝臥底贏。
+// 可以加一個「白板」：手機上沒有詞，要靠聽別人描述混過去；白板跟臥底同一隊。
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
 
 export const SPY = {
   dealTime: 12,        // 看詞的時間
   voteTime: 30,
-  revealTime: 6,
+  revealTime: 8,       // 開票：一張一張翻票，再蓋章
   botTalk: [2.5, 4.5], // 電腦描述要想多久
   botVote: [2.5, 9],   // 電腦多久之後投票
 };
@@ -59,16 +60,48 @@ export const WORD_PAIRS = [
   ['刮鬍刀', '剪刀', '很利', ['早上用', '男生必備'], ['剪紙', '有兩片']],
   ['夾娃娃機', '彩券', '花小錢碰運氣', ['夾子', '很難夾'], ['刮的或對號碼', '中了發大財']],
   ['高鐵', '飛機', '出遠門搭的', ['在地上跑', '月台'], ['在天上飛', '要登機']],
+  ['烤肉', '炸物', '香噴噴的', ['要生火', '刷醬'], ['熱油鍋', '酥酥脆脆']],
+  ['火車', '捷運', '有軌道', ['可以坐很遠', '有便當'], ['城市裡', '不能吃東西']],
+  ['黑輪', '關東煮', '泡在湯裡的', ['甜不辣', '夜市小吃'], ['便利商店', '日本來的']],
+  ['雞排', '豬排', '一大片肉', ['比臉還大', '夜市排隊'], ['日式定食', '配高麗菜絲']],
+  ['機場', '火車站', '出發的地方', ['要過安檢', '有免稅店'], ['有月台', '車票']],
+  ['抖音', 'IG', '滑影片看照片', ['短影音', '一滑停不下來'], ['限時動態', '發美照']],
+  ['網咖', '電玩店', '打電動的地方', ['包夜', '電腦一整排'], ['投代幣', '大型機台']],
+  ['棒球', '壘球', '要用球棒', ['投手很快', '中華職棒'], ['球比較大', '低手投球']],
+  ['游泳', '潛水', '在水裡的運動', ['換氣', '自由式'], ['要氧氣瓶', '看魚']],
+  ['牙刷', '牙線', '清牙齒的', ['早晚各一次', '有刷毛'], ['一條細線', '卡在牙縫']],
+  ['廁所', '浴室', '家裡溼溼的地方', ['馬桶', '衛生紙'], ['蓮蓬頭', '洗澡']],
+  ['麻辣鍋', '羊肉爐', '冬天吃的鍋', ['很辣', '鴨血豆腐'], ['米酒', '補身體']],
+  ['可頌', '甜甜圈', '甜甜的麵包', ['彎彎的', '奶油味'], ['中間有洞', '有糖霜']],
+  ['冰淇淋', '剉冰', '冰冰涼涼', ['甜筒', '會融化'], ['刨出來的', '加紅豆']],
+  ['摩天輪', '雲霄飛車', '遊樂園有', ['慢慢轉', '告白聖地'], ['尖叫', '很刺激']],
+  ['外套', '帽T', '冷的時候穿', ['有拉鍊', '防風'], ['有帽子', '休閒']],
+  ['拖鞋', '涼鞋', '露腳趾的鞋', ['在家穿', '藍白的'], ['有綁帶', '出門穿']],
+  ['口香糖', '喉糖', '放嘴裡的小東西', ['一直嚼', '可以吹泡泡'], ['喉嚨痛', '涼涼的']],
+  ['相機', '望遠鏡', '有鏡頭', ['拍照', '底片'], ['看很遠', '賞鳥']],
+  ['夜市', '市場', '攤販很多', ['晚上逛', '小吃'], ['早上買菜', '殺價']],
+  ['畢業典禮', '婚禮', '要穿正式', ['學士帽', '撥穗'], ['新娘', '喜帖']],
+  ['魔術師', '小丑', '表演給人看', ['變不見', '帽子裡有兔子'], ['紅鼻子', '馬戲團']],
+  ['蚊子', '蒼蠅', '討厭的蟲', ['會叮人', '夏天晚上嗡嗡叫'], ['停在食物上', '會搓手']],
+  ['吸塵器', '掃把', '打掃用', ['要插電', '吸起來'], ['配畚斗', '用手掃']],
+  ['蛋餅', '飯糰', '早餐店有', ['薄薄一張', '加醬油膏'], ['糯米', '包油條']],
 ];
 
+// 白板拿不到詞：電腦白板只能講一些不會錯的空話（所以很可疑）
+export const BLANK_LINES = ['生活中很常見', '我最近才碰過', '很多人都喜歡', '跟朋友有關', '有分很多種', '看個人喜好'];
+export const ROLE_NAME = { civ: '平民', spy: '臥底', blank: '白板' };
+export const BLANK_MIN = 6;        // 至少 6 個人才能加白板（壞人 2 個 vs 平民 4 個起跳）
+
 export function spyCount(n) { return n >= 7 ? 2 : 1; }
+// 這場有幾個臥底：有白板時白板頂替第二個臥底，不然壞人太多
+export function spiesFor(n, blank = false) { return blank && n >= BLANK_MIN ? 1 : spyCount(n); }
 
 const pick = (rand, list) => list[Math.floor(rand() * list.length)];
 const range = (rand, [a, b]) => a + rand() * (b - a);
 
 export class SpyGame {
   // entries: [{ id, name, color, chara, bot }]
-  constructor(entries, { rand = Math.random, talkTime = 20, pairIndex = null } = {}) {
+  constructor(entries, { rand = Math.random, talkTime = 20, pairIndex = null, blank = false } = {}) {
     this.rand = rand;
     this.talkTime = talkTime;
     const idx = pairIndex != null ? pairIndex : Math.floor(rand() * WORD_PAIRS.length);
@@ -79,12 +112,17 @@ export class SpyGame {
     this.clues = { [this.civWord]: [shared, ...(swap ? cb : ca)], [this.spyWord]: [shared, ...(swap ? ca : cb)] };
     const n = entries.length;
     const spies = new Set();
-    while (spies.size < Math.min(spyCount(n), Math.max(1, n - 1))) spies.add(Math.floor(rand() * n));
+    while (spies.size < Math.min(spiesFor(n, blank), Math.max(1, n - 1))) spies.add(Math.floor(rand() * n));
+    let blankAt = -1;
+    if (blank && n >= BLANK_MIN) do blankAt = Math.floor(rand() * n); while (spies.has(blankAt));
+    const roleOf = (i) => (spies.has(i) ? 'spy' : i === blankAt ? 'blank' : 'civ');
+    this.hasBlank = blankAt >= 0;
     this.players = entries.map((e, i) => ({
       id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
-      role: spies.has(i) ? 'spy' : 'civ', word: spies.has(i) ? this.spyWord : this.civWord,
+      role: roleOf(i), word: { spy: this.spyWord, civ: this.civWord, blank: '' }[roleOf(i)],
       alive: true, vote: null, said: [], outRound: 0,
     }));
+    this.voteOrder = [];
     this.maxRounds = Math.max(3, n);
     this.round = 0;
     this.log = [];                       // 電腦玩家講過的線索 [{ id, text, round }]
@@ -159,6 +197,7 @@ export class SpyGame {
     this.state = 'vote';
     this.timer = SPY.voteTime;
     for (const p of this.alive()) { p.vote = null; p.voteT = range(this.rand, SPY.botVote); }
+    this.voteOrder = [];
     this.events.push({ type: 'vote' });
   }
 
@@ -185,6 +224,7 @@ export class SpyGame {
 
   castVote(p, targetId) {
     p.vote = targetId;
+    this.voteOrder.push({ from: p.id, to: targetId });
     this.events.push({ type: 'voted', id: p.id });
     if (this.alive().every((q) => q.vote)) this.tally();
   }
@@ -201,7 +241,8 @@ export class SpyGame {
       out.outRound = this.round;
     }
     this.winner = this.check();
-    this.lastReveal = { out: out ? out.id : null, spy: out ? out.role === 'spy' : false, tie: !out, counts };
+    // spy：抓到的是壞人（臥底或白板）；role：出局的人的真實身分；votes：照投票順序，開票動畫用
+    this.lastReveal = { out: out ? out.id : null, spy: out ? out.role !== 'civ' : false, role: out ? out.role : null, tie: !out, counts, votes: [...this.voteOrder] };
     this.state = 'reveal';
     this.timer = SPY.revealTime;
     this.events.push({ type: 'reveal', ...this.lastReveal, winner: this.winner });
@@ -209,7 +250,7 @@ export class SpyGame {
 
   check() {
     const alive = this.alive();
-    const spies = alive.filter((p) => p.role === 'spy').length;
+    const spies = alive.filter((p) => p.role !== 'civ').length;     // 白板跟臥底同一隊
     const civs = alive.length - spies;
     if (spies === 0) return 'civ';
     if (spies >= civs) return 'spy';
@@ -220,6 +261,13 @@ export class SpyGame {
   // ── 電腦玩家 ──
   botSay(p) {
     const used = new Set(this.log.map((l) => l.text));
+    if (p.role === 'blank') {
+      const text = BLANK_LINES.find((c) => !used.has(c)) || pick(this.rand, BLANK_LINES);
+      p.said.push(text);
+      this.log.push({ id: p.id, text, round: this.round });
+      this.events.push({ type: 'say', id: p.id, text });
+      return;
+    }
     const mine = this.clues[p.word];
     // 平民比較敢講明確的線索；臥底先講大家都能用的那句，混在裡面
     const order = p.role === 'spy' ? [mine[0], ...mine.slice(1)] : this.rand() < 0.6 ? [...mine.slice(1), mine[0]] : mine;
@@ -231,6 +279,7 @@ export class SpyGame {
 
   botVote(p) {
     const others = this.alive().filter((q) => q !== p);
+    if (p.role === 'blank') return pick(this.rand, others).id;
     const mine = new Set(this.clues[p.word]);
     // 講出「我的詞對不上」的線索的人，很可疑
     const odd = others.filter((q) => q.said.some((s) => !mine.has(s)));
@@ -246,8 +295,8 @@ export class SpyGame {
   results() {
     return this.players.map((p) => ({
       id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, role: p.role, word: p.word, alive: p.alive,
-      place: p.role === this.winner ? 1 : 2, win: this.winner, civWord: this.civWord, spyWord: this.spyWord,
-    })).sort((a, b) => a.place - b.place || (a.role === 'spy' ? -1 : 1));
+      place: (p.role === 'civ') === (this.winner === 'civ') ? 1 : 2, win: this.winner, civWord: this.civWord, spyWord: this.spyWord,
+    })).sort((a, b) => a.place - b.place || (a.role === 'civ' ? 1 : -1));
   }
 
   drainEvents() {
@@ -258,7 +307,7 @@ export class SpyGame {
 
   finish() {
     if (this.state === 'done') return;
-    if (!this.winner) this.winner = this.alive().some((p) => p.role === 'spy') ? 'spy' : 'civ';
+    if (!this.winner) this.winner = this.alive().some((p) => p.role !== 'civ') ? 'spy' : 'civ';
     this.state = 'done';
     this.events.push({ type: 'done', winner: this.winner });
   }

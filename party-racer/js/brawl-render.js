@@ -618,6 +618,26 @@ export function drawFighter(ctx, p, time, { hitFlash = 0 } = {}) {
     ctx.beginPath(); ctx.arc(p.x, p.y - 18, 40, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
+  // 身上的效果：繞著腳下轉的小球（連射加速、加速鞋、三向彈）
+  const buffs = [];
+  if (time < p.rapidUntil) buffs.push(POWERS.rapid.color);
+  if (time < p.speedUntil) buffs.push(POWERS.speed.color);
+  if (time < p.tripleUntil) buffs.push(POWERS.triple.color);
+  buffs.forEach((c, i) => {
+    const a = time * 4 + (i / buffs.length) * Math.PI * 2;
+    const bx = p.x + Math.cos(a) * 27, by = p.y + FOOT - 1 + Math.sin(a) * 10;
+    ctx.fillStyle = c; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  });
+  // 加速鞋：腳邊的速度線
+  if (time < p.speedUntil && moving) {
+    const sp = Math.hypot(p.vx, p.vy) || 1;
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (const off of [-8, 0, 8]) {
+      const sx = p.x - (p.vx / sp) * 22 - (p.vy / sp) * off, sy = p.y + FOOT - 4 - (p.vy / sp) * 22 + (p.vx / sp) * off * 0.4;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - (p.vx / sp) * 16, sy - (p.vy / sp) * 16); ctx.stroke();
+    }
+  }
 }
 
 // 名牌＋血條（世界座標）：名次圓章（玩家顏色）＋名字，底下是血條
@@ -658,6 +678,27 @@ export function drawFighterTag(ctx, p, rank) {
   ctx.strokeText(p.name, x0 + 19, ly);
   ctx.fillStyle = '#fff';
   ctx.fillText(p.name, x0 + 19, ly);
+  // 連殺中：名字旁邊一團火＋連殺數
+  if (p.streak >= 2) {
+    const fx = x0 + total + 12, fy = ly - 2;
+    const fl = 1 + Math.sin(performance.now() / 70) * 0.08;
+    ctx.save();
+    ctx.translate(fx, fy); ctx.scale(fl, fl);
+    ctx.fillStyle = p.streak >= 5 ? '#a259ff' : '#e23a2c'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -14); ctx.quadraticCurveTo(10, -4, 8, 4); ctx.quadraticCurveTo(6, 10, 0, 10);
+    ctx.quadraticCurveTo(-6, 10, -8, 4); ctx.quadraticCurveTo(-9, -4, -3, -6); ctx.quadraticCurveTo(-2, -10, 0, -14);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcf33';
+    ctx.beginPath(); ctx.moveTo(0, -4); ctx.quadraticCurveTo(5, 2, 3, 6); ctx.quadraticCurveTo(0, 8, -3, 6); ctx.quadraticCurveTo(-4, 1, 0, -4); ctx.fill();
+    ctx.restore();
+    ctx.font = '14px "Bangers", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.lineWidth = 3; ctx.strokeStyle = INK;
+    ctx.strokeText('×' + p.streak, fx + 9, fy + 2);
+    ctx.fillStyle = '#ffcf33';
+    ctx.fillText('×' + p.streak, fx + 9, fy + 2);
+  }
 }
 
 export function drawBullet(ctx, b) {
@@ -693,10 +734,40 @@ export function drawPower(ctx, pw, time) {
     ctx.moveTo(x, y - 11); ctx.lineTo(x + 9, y - 7); ctx.lineTo(x + 8, y + 3); ctx.lineTo(x, y + 11); ctx.lineTo(x - 8, y + 3); ctx.lineTo(x - 9, y - 7); ctx.closePath();
   } else if (pw.kind === 'rapid') {
     for (const dx of [-7, 0, 7]) { ctx.moveTo(x + dx + 3.5, y); ctx.arc(x + dx, y, 3.5, 0, Math.PI * 2); }
+  } else if (pw.kind === 'triple') {
+    // 三支散開的箭頭
+    for (const a of [-0.55, 0, 0.55]) {
+      const ca = Math.cos(a - Math.PI / 2), sa = Math.sin(a - Math.PI / 2);
+      const tx = x + ca * 11, ty = y + 4 + sa * 11;
+      ctx.moveTo(x - ca * 2, y + 6 - sa * 2); ctx.lineTo(tx, ty);
+      ctx.moveTo(tx + 0.01, ty); ctx.arc(tx, ty, 3, 0, Math.PI * 2);
+    }
+  } else if (pw.kind === 'bomb') {
+    // 圓滾滾的炸彈＋引信
+    ctx.moveTo(x + 8, y + 2); ctx.arc(x, y + 2, 8, 0, Math.PI * 2);
   } else {
     ctx.moveTo(x + 3, y - 12); ctx.lineTo(x - 7, y + 2); ctx.lineTo(x, y + 2); ctx.lineTo(x - 3, y + 12); ctx.lineTo(x + 7, y - 2); ctx.lineTo(x, y - 2); ctx.closePath();
   }
   ctx.fill(); ctx.stroke();
+  if (pw.kind === 'triple') {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const a of [-0.55, 0, 0.55]) {
+      const ca = Math.cos(a - Math.PI / 2), sa = Math.sin(a - Math.PI / 2);
+      ctx.moveTo(x - ca * 2, y + 6 - sa * 2); ctx.lineTo(x + ca * 11, y + 4 + sa * 11);
+    }
+    ctx.stroke();
+  } else if (pw.kind === 'bomb') {
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.arc(x, y + 2, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x - 2, y, 3, Math.PI, Math.PI * 1.5); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + 4, y - 4); ctx.quadraticCurveTo(x + 8, y - 12, x + 12, y - 9); ctx.stroke();
+    const sp = 2.5 + Math.sin(time * 20) * 1.2;
+    ctx.fillStyle = '#ffcf33';
+    ctx.beginPath(); ctx.arc(x + 12, y - 9, sp, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 // 武器小圖（手機武器庫的縮圖）

@@ -1,10 +1,11 @@
 // 相撲擂台、三對三足球、吹牛骰、找臥底的規則測試：node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SumoMatch, STAGES, SUMO, CENTER } from '../js/sumo.js';
-import { SoccerMatch, SOC, FIELD, GOAL, MID, assignTeams } from '../js/soccer.js';
+import { SumoMatch, STAGES, SUMO, SUMO_ITEMS, CENTER, stageById } from '../js/sumo.js';
+import { SoccerMatch, SOC, FIELD, GOAL, MID, PITCHES, assignTeams, pitchById } from '../js/soccer.js';
 import { DiceGame, bidHigher, countFace, minQtyFor, diceBot, dieHTML, DICE } from '../js/dice.js';
-import { SpyGame, WORD_PAIRS, SPY, spyCount } from '../js/spy.js';
+import { CARDS, PUNISH_KINDS } from '../js/dice-cards.js';
+import { SpyGame, WORD_PAIRS, SPY, spyCount, BLANK_LINES, BLANK_MIN } from '../js/spy.js';
 
 function rng(seed) {
   return () => {
@@ -18,7 +19,7 @@ const steps = (g, seconds, dt = 1 / 60) => { for (let i = 0; i < Math.round(seco
 // ── 相撲擂台 ─────────────────────────────────────────
 
 test('相撲：倒數後才能動，衝撞把人撞出擂台，最後站著的人拿下回合', () => {
-  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(1) });
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(1), items: false });
   const [a, b] = m.players;
   m.setInput('p0', { mx: 1, my: 0 });
   steps(m, 1);
@@ -59,7 +60,68 @@ test('相撲：擂台會縮小，最小不低於設定比例', () => {
   assert.ok(Math.abs(m.ringRadius(999) - R0 * SUMO.minScale) < 0.001);
 });
 
-test('相撲：電腦玩家打完整場（兩種擂台），名次照回合數排', () => {
+test('相撲：颱風擂台會先警告再起風，風把站著的人往同一邊吹', () => {
+  const st = stageById('typhoon');
+  const m = new SumoMatch(st, people(2), 3, { rand: rng(3), items: false });
+  steps(m, SUMO.countdown + 0.05);
+  const [a, b] = m.players;
+  const seen = [];
+  let blowAt = null;
+  for (let i = 0; i < 60 * 12 && !blowAt; i++) {
+    a.x = CENTER.x - 80; a.y = CENTER.y; b.x = CENTER.x + 80; b.y = CENTER.y;
+    a.vx = a.vy = b.vx = b.vy = 0;
+    m.step(1 / 60);
+    for (const e of m.drainEvents()) { seen.push(e.type); if (e.type === 'wind') blowAt = e; }
+  }
+  assert.ok(blowAt, '開打後幾秒內要起風');
+  assert.ok(seen.indexOf('windWarn') >= 0 && seen.indexOf('windWarn') < seen.indexOf('wind'), '先警告再吹');
+  assert.equal(m.wind.phase, 'blow');
+  a.vx = a.vy = b.vx = b.vy = 0;
+  m.step(1 / 60);
+  const ux = Math.cos(m.wind.a), uy = Math.sin(m.wind.a);
+  assert.ok(a.vx * ux + a.vy * uy > 0 && b.vx * ux + b.vy * uy > 0, '兩個人都被往風的方向推');
+  steps(m, st.wind.blow + 0.1);
+  assert.equal(m.wind.phase, 'calm', '吹一陣子就停');
+});
+
+test('相撲：道具會冒出來；大飯糰變大變重、辣椒縮短衝撞冷卻、香蕉皮讓人滑走不能控制', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(4) });
+  steps(m, SUMO.countdown + SUMO.itemFirst + 0.1);
+  assert.ok(m.items.length >= 1, '開打幾秒後台上有道具');
+  const [a, b] = m.players;
+  const place = (kind) => { m.items = [{ id: 99, kind, x: a.x, y: a.y, born: m.time }]; m.step(1 / 60); };
+  place('giant');
+  assert.ok(m.time < a.giantUntil, '吃到大飯糰');
+  assert.ok(m.radiusOf(a) > SUMO.radius, '變大');
+  // 大飯糰撞小的：小的飛得比較遠
+  a.x = CENTER.x - 60; a.y = CENTER.y; b.x = CENTER.x + 10; b.y = CENTER.y;
+  a.vx = 300; a.vy = 0; b.vx = -300; b.vy = 0;
+  m.items = [];
+  m.collide();
+  assert.ok(b.vx > 0 && Math.abs(b.vx) > Math.abs(a.vx), '大的把小的撞回去');
+  place('chili');
+  m.setInput('p0', { mx: 1, my: 0, d: 1 });
+  m.step(1 / 60);
+  assert.ok(a.dashCd <= SUMO.chiliCd + 1e-9, '辣椒：衝撞冷卻變短');
+  m.setInput('p0', { mx: 0, my: 0, d: 0 });
+  steps(m, 0.5);
+  place('banana');
+  assert.ok(a.slipT > 0, '踩到香蕉皮');
+  const v0 = Math.hypot(a.vx, a.vy);
+  assert.ok(v0 >= 240, '滑出去');
+  m.setInput('p0', { mx: -1, my: 0, d: 1 });
+  m.step(1 / 60);
+  assert.equal(a.dashT, 0, '滑行中不能衝撞');
+  assert.ok(Object.keys(SUMO_ITEMS).every((k) => SUMO_ITEMS[k].name));
+});
+
+test('相撲：關掉道具就不會冒道具', () => {
+  const m = new SumoMatch(STAGES[0], people(3, true), 3, { rand: rng(5), items: false });
+  steps(m, SUMO.countdown + 20);
+  assert.equal(m.items.length, 0);
+});
+
+test('相撲：電腦玩家打完整場（每種擂台），名次照回合數排', () => {
   for (const st of STAGES) {
     const m = new SumoMatch(st, people(5, true), 3, { rand: rng(7) });
     steps(m, 400);
@@ -136,13 +198,58 @@ test('足球：踢得到球才踢得出去；衝刺撞到對手會讓他暈', ()
 
 test('足球：電腦打完整場 3 對 3，會進球，時間到結束', () => {
   const m = new SoccerMatch(people(6, true), 2, { rand: rng(9) });
-  steps(m, 2 * 60 + 30);
+  steps(m, 2 * 60 + 120);  // 每次進球會暫停約 4 秒（不算比賽時間）
   assert.equal(m.state, 'done');
   assert.ok(m.score.red + m.score.blue > 0, '電腦要會進球');
   const res = m.results();
   assert.equal(res.length, 6);
   const w = m.winner();
   if (w) assert.ok(res.filter((r) => r.place === 1).every((r) => r.team === w));
+});
+
+test('足球：三種球場的球滾的距離不一樣（沙灘最短、冰面最長）', () => {
+  const roll = (id) => {
+    const m = new SoccerMatch(people(2), 3, { rand: rng(8), pitch: pitchById(id) });
+    m.state = 'play';
+    for (const p of m.players) { p.x = MID.x; p.y = FIELD.t + 40; }
+    Object.assign(m.ball, { x: 300, y: MID.y, vx: 600, vy: 0 });
+    for (let i = 0; i < 60; i++) m.step(1 / 60);
+    return m.ball.x - 300;
+  };
+  const [g, b, i] = ['grass', 'beach', 'ice'].map(roll);
+  assert.ok(b < g && g < i, `沙灘 ${b.toFixed(0)} < 草地 ${g.toFixed(0)} < 冰面 ${i.toFixed(0)}`);
+  assert.equal(PITCHES.length, 3);
+});
+
+test('足球：衝刺接射門是火焰射門，球比較快，打到對手會讓他暈', () => {
+  const m = new SoccerMatch(people(2), 3, { rand: rng(9), teams: new Map([['p0', 'red'], ['p1', 'blue']]) });
+  m.state = 'play';
+  const [a, v] = m.players;
+  // 普通射門
+  a.x = 600; a.y = MID.y; Object.assign(m.ball, { x: 600 + SOC.pr + SOC.br + 2, y: MID.y, vx: 0, vy: 0 });
+  v.x = 200; v.y = 200;
+  m.setInput('p0', { mx: 1, my: 0, k: 1 });
+  m.step(1 / 60);
+  const normal = Math.hypot(m.ball.vx, m.ball.vy);
+  assert.equal(m.ball.fire, 0, '普通射門不會著火');
+  // 衝刺＋射門
+  m.setInput('p0', { mx: 0, my: 0, k: 0, d: 0 });
+  for (let i = 0; i < 30; i++) m.step(1 / 60);
+  a.x = 600; a.y = MID.y; a.vx = a.vy = 0; a.kickCd = 0; a.dashCd = 0;
+  Object.assign(m.ball, { x: 600 + SOC.pr + SOC.br + 2, y: MID.y, vx: 0, vy: 0 });
+  m.setInput('p0', { mx: 1, my: 0, k: 1, d: 1 });
+  m.step(1 / 60);
+  assert.ok(m.ball.fire > 0, '火焰射門');
+  assert.ok(Math.hypot(m.ball.vx, m.ball.vy) > normal * 1.2, '比普通射門快');
+  // 對手站在球路上
+  m.setInput('p0', { mx: 0, my: 0, k: 0, d: 0 });
+  v.x = m.ball.x + 120; v.y = MID.y; v.vx = v.vy = 0;
+  let burn = null;
+  for (let i = 0; i < 20 && !burn; i++) { m.step(1 / 60); for (const e of m.drainEvents()) if (e.type === 'burn') burn = e; }
+  assert.ok(burn, '火焰球打到對手');
+  assert.equal(burn.id, 'p1');
+  assert.ok(v.stunT > 0, '對手暈了');
+  assert.equal(m.ball.fire, 0, '火熄掉');
 });
 
 // ── 吹牛骰 ───────────────────────────────────────────
@@ -221,7 +328,100 @@ test('吹牛骰：電腦一定給合法的動作', () => {
   }
 });
 
+test('吹牛骰：真心話大冒險——輸的人選一種抽卡，別人不能代選；整疊抽完才會重複', () => {
+  assert.ok(CARDS.truth.length >= 20 && CARDS.dare.length >= 20);
+  for (const k of Object.keys(CARDS)) assert.equal(new Set(CARDS[k]).size, CARDS[k].length, `${k} 有重複的卡`);
+  const g = new DiceGame(people(3), 5, { rand: rng(31), punish: true });
+  steps(g, DICE.rollTime + 0.1, 0.1);
+  const a = g.current;
+  g.act(a.id, { a: 'bid', q: 15, f: 6 });   // 一定不成立
+  const b = g.current;
+  g.act(b.id, { a: 'call' });
+  assert.equal(g.reveal.loser, a.id);
+  assert.ok(g.act(a.id, { a: 'pick', k: 'truth' }), '開骰動畫還沒結束不能選');
+  steps(g, DICE.revealTime + 0.1, 0.1);
+  assert.equal(g.state, 'punish');
+  assert.ok(g.drainEvents().some((e) => e.type === 'punish' && e.id === a.id));
+  assert.ok(g.act(b.id, { a: 'pick', k: 'dare' }), '不是輸的人不能選');
+  assert.ok(g.act(a.id, { a: 'pick', k: 'nope' }));
+  assert.equal(g.act(a.id, { a: 'pick', k: 'dare' }), null);
+  assert.equal(g.card.kind, 'dare');
+  assert.ok(CARDS.dare.includes(g.card.text));
+  assert.ok(g.act(a.id, { a: 'pick', k: 'truth' }), '只能選一次');
+  assert.ok(g.drainEvents().some((e) => e.type === 'card' && e.id === a.id && e.kind === 'dare'));
+  steps(g, DICE.cardTime + 0.1, 0.1);
+  assert.equal(g.round, 2, '看完卡進下一局');
+  // 同一疊連抽 N 張不會重複
+  const seen = new Set();
+  for (let i = 0; i < CARDS.truth.length; i++) { g.drawCard(g.players[0], 'truth'); seen.add(g.card.idx); }
+  assert.equal(seen.size, CARDS.truth.length);
+});
+
+test('吹牛骰：真心話大冒險——真人時間到自動抽、電腦自己選，罰杯照算', () => {
+  const g = new DiceGame([...people(1), ...people(3, true).map((p, i) => ({ ...p, id: 'b' + i }))], 4, { rand: rng(37), turnTime: 5, punish: true });
+  let cards = 0, autos = 0;
+  for (let t = 0; t < 1500 && g.state !== 'done'; t += 0.1) {
+    g.step(0.1);
+    for (const e of g.drainEvents()) if (e.type === 'card') { cards++; if (e.auto) autos++; assert.ok(PUNISH_KINDS[e.kind]); }
+  }
+  assert.equal(g.state, 'done');
+  assert.equal(cards, 4, '每局都有人抽卡');
+  assert.equal(g.players.reduce((s, p) => s + p.pen, 0), 4);
+  assert.equal(g.players.reduce((s, p) => s + p.cards, 0), 4);
+  assert.ok(autos <= 4);
+});
+
 // ── 找臥底 ───────────────────────────────────────────
+
+test('找臥底：白板——5 人以上才有、沒有詞、跟臥底同一隊；開票紀錄照投票順序', () => {
+  const small = new SpyGame(people(5), { rand: rng(41), blank: true });
+  assert.ok(!small.players.some((p) => p.role === 'blank'), `${BLANK_MIN} 人以下不會有白板`);
+  const g = new SpyGame(people(6), { rand: rng(43), blank: true, pairIndex: 0 });
+  const blanks = g.players.filter((p) => p.role === 'blank');
+  assert.equal(blanks.length, 1);
+  assert.equal(blanks[0].word, '');
+  assert.equal(g.players.filter((p) => p.role === 'spy').length, 1);
+  assert.ok(g.hasBlank);
+  const g8 = new SpyGame(people(8), { rand: rng(45), blank: true });
+  assert.deepEqual(['spy', 'blank'].map((r) => g8.players.filter((p) => p.role === r).length), [1, 1], '8 人有白板時只有 1 個臥底');
+  const blank = blanks[0], spy = g.players.find((p) => p.role === 'spy');
+  const civs = g.players.filter((p) => p.role === 'civ');
+  g.skip();
+  while (g.state === 'talk') g.skip();
+  assert.equal(g.state, 'vote');
+  // 大家投白板出局：還沒贏，臥底還在
+  const order = [civs[0], civs[1], spy, civs[2], blank, civs[3]];
+  for (const p of order) g.act(p.id, { a: 'vote', id: p === blank ? civs[0].id : blank.id });
+  assert.equal(g.lastReveal.out, blank.id);
+  assert.equal(g.lastReveal.role, 'blank');
+  assert.equal(g.lastReveal.spy, true, '抓到白板也算抓到壞人');
+  assert.deepEqual(g.lastReveal.votes.map((v) => v.from), order.map((p) => p.id));
+  assert.equal(g.winner, null, '臥底還在，遊戲繼續');
+  // 白板 + 臥底 都出局才算平民贏；白板算在臥底隊
+  for (let t = 0; t < SPY.revealTime + 1; t += 0.5) g.step(0.5);
+  while (g.state === 'talk') g.skip();
+  for (const p of g.alive()) g.act(p.id, { a: 'vote', id: p === spy ? civs[0].id : spy.id });
+  assert.equal(g.winner, 'civ');
+  const res = g.results();
+  assert.equal(res.find((r) => r.id === blank.id).place, 2);
+  assert.ok(res.filter((r) => r.role === 'civ').every((r) => r.place === 1));
+});
+
+test('找臥底：電腦白板只講空話，壞人人數（臥底＋白板）追上平民就臥底贏', () => {
+  const g = new SpyGame(people(6, true), { rand: rng(47), blank: true });
+  const blank = g.players.find((p) => p.role === 'blank');
+  g.skip();
+  let said = null;
+  for (let t = 0; t < 120 && g.state === 'talk'; t += 0.1) {
+    g.step(0.1);
+    for (const e of g.drainEvents()) if (e.type === 'say' && e.id === blank.id) said = e.text;
+  }
+  assert.ok(BLANK_LINES.includes(said), said);
+  // 手動：剩 2 平民 + 臥底 + 白板 → 臥底贏
+  const civs = g.players.filter((p) => p.role === 'civ');
+  for (const c of civs.slice(2)) c.alive = false;
+  assert.equal(g.check(), 'spy');
+});
 
 test('找臥底：詞庫的線索不會直接說出詞', () => {
   assert.ok(WORD_PAIRS.length >= 30);

@@ -1,7 +1,7 @@
 // 彩彈大亂鬥規則測試：node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS, WEAPONS, BRAWL, ARENA_W, ARENA_H, Match, pointBlocked, lineOfSight, weaponById } from '../js/brawl.js';
+import { ARENAS, WEAPONS, BRAWL, POWERS, STREAKS, ARENA_W, ARENA_H, Match, pointBlocked, lineOfSight, weaponById } from '../js/brawl.js';
 import { brawlBotInput } from '../js/brawl-ai.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaCard } from '../js/characters.js';
@@ -123,6 +123,60 @@ test('障礙物會擋子彈和視線', () => {
   a.x = box.x - 40; a.y = y; b.x = box.x + box.w + 40; b.y = y;
   run(m, 1, () => { m.setInput('a', { ax: 1 }); b.x = box.x + box.w + 40; b.y = y; });
   assert.equal(b.hp, BRAWL.hp);
+});
+
+test('三向彈：一次多射兩發；被擊倒就失去效果', () => {
+  const m = new Match(ARENAS[0], two(), 60, { rand: rng(11) });
+  const [a, b] = faceOff(m);
+  b.x = 1400; b.y = 820;
+  m.setInput('a', { ax: 1, ay: 0 });
+  m.step(1 / 60);
+  const normal = m.bullets.filter((x) => x.owner === 'a').length;
+  m.bullets = [];
+  a.tripleUntil = m.time + 5; a.cd = 0;
+  m.step(1 / 60);
+  const triple = m.bullets.filter((x) => x.owner === 'a').length;
+  assert.equal(triple, normal + 2);
+  a.hp = 1; m.damage(a, 50, 'b');
+  assert.ok(!a.alive);
+  assert.equal(a.tripleUntil, 0, '效果消失');
+});
+
+test('彩漆炸彈：撿到就在身邊炸開，越近越痛、不會炸到自己', () => {
+  const m = new Match(ARENAS[0], [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }], 60, { rand: rng(12) });
+  const [a, b] = faceOff(m);
+  const c = m.players[2];
+  c.protectUntil = 0;
+  a.x = 400; a.y = 450; b.x = 460; b.y = 450; c.x = 400 + BRAWL.bombRadius - 10; c.y = 520;
+  m.powers = [{ id: 1, kind: 'bomb', x: a.x, y: a.y, born: m.time }];
+  m.setInput('a', {});
+  m.step(1 / 60);
+  assert.equal(a.hp, BRAWL.hp, '自己不受傷');
+  assert.ok(b.hp < BRAWL.hp && c.hp < BRAWL.hp, '旁邊的人受傷');
+  assert.ok(BRAWL.hp - b.hp > BRAWL.hp - c.hp, '越近越痛');
+  assert.equal(b.lastHitBy, 'a');
+  assert.ok(POWERS.bomb && POWERS.triple);
+});
+
+test('連殺：連續擊倒會播報，被擊倒就歸零；終結 3 連殺以上會另外播報', () => {
+  const m = new Match(ARENAS[0], [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }, { id: 'd', name: 'D', color: '#ff0', weapon: 'blaster' }], 60, { rand: rng(13) });
+  run(m, BRAWL.countdown + 0.05);
+  const [a, b, c, d] = m.players;
+  for (const q of m.players) q.protectUntil = 0;
+  const kill = (v, by) => { v.protectUntil = 0; v.hp = 1; m.damage(v, 10, by.id); };
+  kill(b, a); kill(c, a); kill(d, a);
+  const ev = m.drainEvents();
+  const st = ev.filter((e) => e.type === 'streak');
+  assert.deepEqual(st.map((e) => e.n), [2, 3]);
+  assert.equal(st[0].text, STREAKS[2]);
+  assert.equal(a.streak, 3);
+  // B 復活後擊倒 A：A 歸零、B 終結連殺
+  b.alive = true; b.hp = BRAWL.hp;
+  kill(a, b);
+  const ev2 = m.drainEvents();
+  assert.equal(a.streak, 0);
+  assert.ok(ev2.some((e) => e.type === 'shutdown' && e.id === 'b' && e.n === 3));
+  assert.equal(m.results().find((r) => r.id === 'a').best, 3);
 });
 
 test('時間到比賽結束；名次依擊倒數、同分同名次', () => {

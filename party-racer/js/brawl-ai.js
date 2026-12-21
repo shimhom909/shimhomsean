@@ -58,7 +58,11 @@ export function brawlBotInput(match, p, dt) {
   const range = p.weapon.prefRange;
   let moveA;
   const heal = p.hp < 50 && match.powers.find((pw) => (pw.kind === 'heal' || pw.kind === 'shield') && Math.hypot(pw.x - p.x, pw.y - p.y) < 520);
+  // 附近的攻擊道具也會去撿（炸彈要旁邊有人才有用）
+  const grab = !heal && match.powers.find((pw) => Math.hypot(pw.x - p.x, pw.y - p.y) < 300 &&
+    (pw.kind === 'triple' || pw.kind === 'rapid' || (pw.kind === 'bomb' && foes.some((q) => Math.hypot(q.x - pw.x, q.y - pw.y) < 200))));
   if (heal) moveA = Math.atan2(heal.y - p.y, heal.x - p.x);
+  else if (grab) moveA = Math.atan2(grab.y - p.y, grab.x - p.x);
   else if (!los || dist > range * 1.2) moveA = toT + b.strafe * 0.35;
   else if (dist < range * 0.6) moveA = toT + Math.PI + b.strafe * 0.5;
   else moveA = toT + b.strafe * Math.PI / 2;

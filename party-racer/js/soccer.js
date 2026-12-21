@@ -25,7 +25,20 @@ export const SOC = {
   countdown: 3,
   goalPause: 2.6,      // 進球後停多久
   kickoff: 1.4,        // 重新開球前的準備時間
+  fireWindow: 0.35,    // 衝刺後幾秒內射門＝火焰射門
+  firePower: 1.38,     // 火焰射門的力道倍率
+  fireTime: 1.1,       // 球著火幾秒
+  fireStun: 0.55,      // 被火焰球打到暈幾秒
 };
+
+// ── 球場 ─────────────────────────────────────────────
+// ballDrag：球的滾動阻力  grip：球員抓地（越低越滑）  speedMul：跑速倍率  bounce：球撞牆反彈
+export const PITCHES = [
+  { id: 'grass', name: '標準草地', desc: '一般草地球場，球滾得剛剛好', ballDrag: 0.95, grip: 11, speedMul: 1, bounce: 0.72, theme: 'grass' },
+  { id: 'beach', name: '沙灘球場', desc: '沙子讓球滾不遠、人跑得比較慢，要多帶球', ballDrag: 1.75, grip: 9, speedMul: 0.9, bounce: 0.55, theme: 'beach' },
+  { id: 'ice', name: '冰上球場', desc: '球一踢滑好遠，人也煞不住車', ballDrag: 0.42, grip: 2.8, speedMul: 1.05, bounce: 0.88, theme: 'ice' },
+];
+export function pitchById(id) { return PITCHES.find((p) => p.id === id) || PITCHES[0]; }
 export const TIME_OPTIONS = [2, 3, 5];
 export const TEAMS = {
   red: { name: '紅隊', color: '#e23a2c' },
@@ -94,8 +107,9 @@ function keepIn(o, r, box, bounce, goalOpen) {
 
 export class SoccerMatch {
   // entries: [{ id, name, color, chara, bot }]；teams：Map(id → 'red' | 'blue')
-  constructor(entries, minutes, { rand = Math.random, botInput = soccerBot, teams = null } = {}) {
+  constructor(entries, minutes, { rand = Math.random, botInput = soccerBot, teams = null, pitch = PITCHES[0] } = {}) {
     this.rand = rand;
+    this.pitch = pitch;
     this.botInput = botInput;
     this.duration = minutes * 60;
     this.clock = 0;                      // 已經踢了幾秒（只在比賽進行時走）
@@ -105,7 +119,7 @@ export class SoccerMatch {
     this.players = entries.map((e) => ({
       id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, team: tm.get(e.id) || 'red',
       x: MID.x, y: MID.y, vx: 0, vy: 0, face: 0,
-      dashT: 0, dashCd: 0, dashHeld: false, kickCd: 0, kickHeld: false, stunT: 0,
+      dashT: 0, dashCd: 0, dashHeld: false, dashAge: 9, kickCd: 0, kickHeld: false, stunT: 0,
       goals: 0, own: 0, tackles: 0, slot: 0,
       input: { mx: 0, my: 0, k: 0, d: 0 }, brain: null,
     }));
@@ -113,7 +127,7 @@ export class SoccerMatch {
       const list = this.players.filter((p) => p.team === team);
       list.forEach((p, i) => { p.slot = i; p.teamSize = list.length; });
     }
-    this.ball = { x: MID.x, y: MID.y, vx: 0, vy: 0, spin: 0, lastTouch: null, lastTeam: null };
+    this.ball = { x: MID.x, y: MID.y, vx: 0, vy: 0, spin: 0, lastTouch: null, lastTeam: null, fire: 0 };
     this.state = 'countdown';
     this.stateT = SOC.countdown;
     this.lastCount = SOC.countdown + 1;
@@ -128,7 +142,7 @@ export class SoccerMatch {
       p.dashT = 0; p.stunT = 0; p.kickHeld = false; p.dashHeld = false;
       p.brain = null;
     }
-    Object.assign(this.ball, { x: MID.x, y: MID.y, vx: 0, vy: 0, lastTouch: null, lastTeam: null });
+    Object.assign(this.ball, { x: MID.x, y: MID.y, vx: 0, vy: 0, lastTouch: null, lastTeam: null, fire: 0 });
   }
 
   setInput(id, inp) {
@@ -188,6 +202,7 @@ export class SoccerMatch {
   movePlayer(p, inp, dt, live) {
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.kickCd = Math.max(0, p.kickCd - dt);
+    p.dashAge += dt;
     let mx = inp.mx, my = inp.my;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
@@ -201,8 +216,8 @@ export class SoccerMatch {
         const a = ml > 0.2 ? Math.atan2(my, mx) : p.face;
         p.face = a;
         p.vx = Math.cos(a) * SOC.dashSpeed; p.vy = Math.sin(a) * SOC.dashSpeed;
-        p.dashT = SOC.dashTime; p.dashCd = SOC.dashCd;
-        this.events.push({ type: 'dash', id: p.id });
+        p.dashT = SOC.dashTime; p.dashCd = SOC.dashCd; p.dashAge = 0;
+        this.events.push({ type: 'dash', id: p.id, x: p.x, y: p.y, a });
       }
       // 射門
       if (inp.k && !p.kickHeld && p.kickCd <= 0) this.tryKick(p, mx, my, ml);
@@ -211,9 +226,10 @@ export class SoccerMatch {
     p.kickHeld = !!inp.k;
     if (p.dashT > 0) p.dashT -= dt;
     else {
-      const k = Math.min(1, dt * 11);
-      p.vx += (mx * SOC.speed - p.vx) * k;
-      p.vy += (my * SOC.speed - p.vy) * k;
+      const k = Math.min(1, dt * this.pitch.grip);
+      const sp = SOC.speed * this.pitch.speedMul;
+      p.vx += (mx * sp - p.vx) * k;
+      p.vy += (my * sp - p.vy) * k;
     }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -231,11 +247,15 @@ export class SoccerMatch {
     const toBall = Math.atan2(dy, dx);
     let diff = Math.atan2(Math.sin(a - toBall), Math.cos(a - toBall));
     if (Math.abs(diff) > 1.3) a = toBall + Math.sign(diff) * 1.3;
-    b.vx = Math.cos(a) * SOC.kickPower + p.vx * 0.25;
-    b.vy = Math.sin(a) * SOC.kickPower + p.vy * 0.25;
+    // 衝刺中（或剛衝完）射門＝火焰射門：更快，打到對手會讓他暈
+    const fire = p.dashAge < SOC.fireWindow;
+    const pow = SOC.kickPower * (fire ? SOC.firePower : 1);
+    b.vx = Math.cos(a) * pow + p.vx * 0.25;
+    b.vy = Math.sin(a) * pow + p.vy * 0.25;
+    b.fire = fire ? SOC.fireTime : 0;
     b.lastTouch = p.id; b.lastTeam = p.team;
     p.kickCd = SOC.kickCd;
-    this.events.push({ type: 'kick', id: p.id, x: b.x, y: b.y });
+    this.events.push({ type: 'kick', id: p.id, x: b.x, y: b.y, fire, a });
     return true;
   }
 
@@ -276,6 +296,16 @@ export class SoccerMatch {
       const d = Math.hypot(dx, dy);
       if (d >= pr + br || d < 0.001) continue;
       const nx = dx / d, ny = dy / d;
+      // 火焰球打到對手：對手被撞開、暈一下，球減速、火熄掉
+      const bsp = Math.hypot(b.vx, b.vy);
+      if (b.fire > 0 && bsp > 650 && p.team !== b.lastTeam && live) {
+        p.vx = (b.vx / bsp) * SOC.tackleKnock; p.vy = (b.vy / bsp) * SOC.tackleKnock;
+        p.stunT = Math.max(p.stunT, SOC.fireStun);
+        p.dashT = 0;
+        b.vx *= 0.45; b.vy *= 0.45;
+        b.fire = 0;
+        this.events.push({ type: 'burn', id: p.id, by: b.lastTouch, x: p.x, y: p.y });
+      }
       b.x = p.x + nx * (pr + br);
       b.y = p.y + ny * (pr + br);
       const pn = p.vx * nx + p.vy * ny;
@@ -284,10 +314,12 @@ export class SoccerMatch {
       if (bn < want) { b.vx += (want - bn) * nx; b.vy += (want - bn) * ny; }
       if (live) { b.lastTouch = p.id; b.lastTeam = p.team; }
     }
-    const drag = Math.exp(-SOC.ballDrag * dt);
+    const drag = Math.exp(-this.pitch.ballDrag * dt);
     b.vx *= drag; b.vy *= drag;
     const sp = Math.hypot(b.vx, b.vy);
-    if (sp > 1300) { b.vx *= 1300 / sp; b.vy *= 1300 / sp; }
+    const cap = b.fire > 0 ? 1500 : 1300;
+    if (sp > cap) { b.vx *= cap / sp; b.vy *= cap / sp; }
+    if (b.fire > 0) b.fire = sp < 420 ? 0 : Math.max(0, b.fire - dt);
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.spin += sp * dt / br;
@@ -302,7 +334,7 @@ export class SoccerMatch {
         this.events.push({ type: 'post', x: px, y: py });
       }
     }
-    if (keepIn(b, br, FIELD, SOC.bounce, true) && sp > 300) this.events.push({ type: 'wall' });
+    if (keepIn(b, br, FIELD, this.pitch.bounce, true) && sp > 300) this.events.push({ type: 'wall', x: b.x, y: b.y, p: sp });
     // 球門裡面：上下與後方的網子
     if (b.x < FIELD.l || b.x > FIELD.r) {
       b.y = clamp(b.y, GOAL.t + br, GOAL.b - br);
@@ -404,7 +436,11 @@ export function soccerBot(m, p, dt) {
     if (tb < reach + SOC.kickReach * 0.8 && (behind > 0.55 || (behind > -0.25 && (pressured || wall)))) {
       out.mx = ux; out.my = uy;
       const far = Math.abs(goalX - b.x);
-      if (far < 700 * br.skill + 200 || behind > 0.9 || pressured || wall) { out.k = 1; br.pressK = true; }
+      if (far < 700 * br.skill + 200 || behind > 0.9 || pressured || wall) {
+        out.k = 1; br.pressK = true;
+        // 偶爾衝刺接射門（火焰射門）
+        if (p.dashCd <= 0 && behind > 0.8 && far < 650 && m.rand() < 0.1 * br.skill) out.d = 1;
+      }
       return;
     }
     if (behind < 0.3) {

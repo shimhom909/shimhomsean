@@ -9,7 +9,9 @@ import { drawFighter, drawWeaponIcon } from './brawl-render.js';
 import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaImage } from './characters.js';
 import { dieHTML, minQtyFor, bidHigher } from './dice.js';
 import { stageById } from './sumo.js';
-import { TEAMS } from './soccer.js';
+import { TEAMS, pitchById } from './soccer.js';
+import { ITEMS, ITEM_KINDS } from './items.js';
+import { PUNISH_KINDS } from './dice-cards.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -607,7 +609,7 @@ function renderWait() {
     wt.innerHTML = `下一場　<b>${escapeHtml(arenaById(lobby.arena).name)}</b>・${lobby.minutes} 分鐘`;
     wt.classList.remove('hidden');
   } else if (lobby && lobby.track) {
-    wt.innerHTML = `下一場　<b>${escapeHtml(trackById(lobby.track).name)}</b>・${lobby.laps} 圈`;
+    wt.innerHTML = `下一場　<b>${escapeHtml(trackById(lobby.track).name)}</b>・${lobby.laps} 圈${lobby.items ? '・道具賽' : ''}`;
     wt.classList.remove('hidden');
   }
   const racing = lobby && lobby.phase !== 'lobby' && !lobby.racers.includes(cid);
@@ -700,7 +702,7 @@ function flashMsg(text, id = 'pad-msg') {
 
 // ── 賽車搖桿 ─────────────────────────────────────────
 
-const input = { s: 0, g: 0, b: 0, n: 0 };
+const input = { s: 0, g: 0, b: 0, n: 0, it: 0 };
 
 function setInput(k, v) {
   if (input[k] === v) return;
@@ -710,7 +712,7 @@ function setInput(k, v) {
 
 function flushInput() {
   lastSent = performance.now();
-  send({ t: 'in', s: input.s, g: input.g, b: input.b, n: input.n });
+  send({ t: 'in', s: input.s, g: input.g, b: input.b, n: input.n, it: input.it });
 }
 
 // 方向區：手指在左半邊=左轉、右半邊=右轉，可以直接滑過去換邊
@@ -764,6 +766,7 @@ function bindHold(el, onChange) {
 bindHold($('btn-gas'), (v) => setInput('g', v));
 bindHold($('btn-brake'), (v) => setInput('b', v));
 bindHold($('btn-nitro'), (v) => setInput('n', v));
+bindHold($('btn-item'), (v) => setInput('it', v));
 
 function onRaceStatus(m) {
   if (current !== 'c-pad') return;
@@ -778,6 +781,21 @@ function onRaceStatus(m) {
   nb.style.setProperty('--charge', m.ni);
   nb.classList.toggle('full', m.ni >= 0.99 && !m.bo);
   nb.classList.toggle('boosting', !!m.bo);
+  // 道具賽：道具按鈕（抽道具時圖示快速切換）
+  const pedals = document.querySelector('#c-pad .pedals');
+  pedals.classList.toggle('items', !!m.im);
+  if (m.im) {
+    const ib = $('btn-item');
+    const kind = m.it || '';
+    const icon = m.ir ? ITEMS[ITEM_KINDS[Math.floor(Math.random() * ITEM_KINDS.length)]].icon : kind ? ITEMS[kind].icon : '？';
+    $('item-icon').textContent = icon;
+    $('item-name').textContent = m.ir ? '抽道具…' : kind ? ITEMS[kind].name : '道具';
+    ib.classList.toggle('empty', !kind);
+    ib.classList.toggle('rolling', !!m.ir);
+    ib.classList.toggle('ready', !!kind && !m.ir);
+  }
+  $('c-pad').classList.toggle('shielded', !!m.sh);
+  $('c-pad').classList.toggle('spinning', !!m.sn);
   const msg = $('pad-msg');
   if (m.ph === 'count') { msg.textContent = m.c > 0 ? String(m.c) : ''; msg.className = 'pad-msg count'; }
   else if (m.f) { msg.textContent = `🏁 第 ${m.f} 名`; msg.className = 'pad-msg done'; }
@@ -869,7 +887,8 @@ function onBrawlStatus(m) {
   $('btn-dash').style.setProperty('--charge', 1 - m.dash);
   $('btn-dash').classList.toggle('full', m.dash <= 0);
   $('b-buffs').innerHTML = (m.rapid ? `<span style="--pc:${POWERS.rapid.color}">連射加速</span>` : '') + (m.speed ? `<span style="--pc:${POWERS.speed.color}">加速鞋</span>` : '') +
-    (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '');
+    (m.tri ? `<span style="--pc:${POWERS.triple.color}">三向彈</span>` : '') +
+    (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '') + (m.stk >= 2 ? `<span style="--pc:#e23a2c">🔥 ${m.stk} 連殺</span>` : '');
   const dead = $('b-dead');
   dead.classList.toggle('hidden', !m.dead);
   if (m.dead) $('b-dead-num').textContent = m.dead;
@@ -889,6 +908,7 @@ function applyKeys() {
     setInput('g', k('ArrowUp', 'KeyW') ? 1 : 0);
     setInput('b', k('ArrowDown', 'KeyS') ? 1 : 0);
     setInput('n', k('Space', 'ShiftLeft') ? 1 : 0);
+    setInput('it', k('KeyE', 'KeyQ', 'Enter') ? 1 : 0);
   } else if (current === 'c-stick') {
     bin.mx = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
     bin.my = (k('KeyS', 'ArrowDown') ? 1 : 0) - (k('KeyW', 'ArrowUp') ? 1 : 0);
@@ -904,7 +924,7 @@ function applyKeys() {
     queueBrawl(true);
   }
 }
-const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'KeyJ', 'KeyK', 'Enter']);
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'KeyJ', 'KeyK', 'Enter', 'KeyE', 'KeyQ']);
 addEventListener('keydown', (e) => {
   if (!LIVE_PADS.includes(current) || !KEYS.has(e.code)) return;
   e.preventDefault();
@@ -945,7 +965,9 @@ function onStickStatus(m) {
   const msg = $('k-msg');
   if (m.g === 'sumo') {
     $('k-stat').textContent = `ROUND ${m.rd}/${m.R}`;
-    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>撞下 ${m.ko} 人</span><span>台上 ${m.left} 人</span>`;
+    const pw = { giant: '🍙 變大中', chili: '🌶️ 連續衝撞', banana: '🍌 滑倒了' }[m.pw];
+    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>撞下 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
+      (pw ? `<span class="ks-pw ${m.pw}">${pw}</span>` : '') + (m.wd ? `<span class="ks-wind">強風 ${m.wd}</span>` : '');
     const out = $('k-out');
     out.classList.toggle('hidden', !!m.up || m.ph === 'count');
     if (m.ph === 'end' && m.up) { msg.textContent = '你撐到最後！'; msg.className = 'pad-msg done'; }
@@ -1007,6 +1029,20 @@ function onDiceStatus(m) {
     turn.className = 'd-turn';
   }
   ctr.classList.toggle('off', !m.my);
+  // 真心話大冒險：輸的人選；抽到的卡大家的手機都看得到
+  const picking = !!m.pu && !m.cd && m.rv && m.rv.me;
+  $('d-punish').classList.toggle('hidden', !picking);
+  ctr.classList.toggle('hidden', !!m.pu);
+  const dc = $('d-card');
+  dc.classList.toggle('hidden', !m.cd);
+  if (m.cd) {
+    const kd = PUNISH_KINDS[m.cd.k];
+    dc.style.setProperty('--kc', kd.color);
+    dc.querySelector('small').textContent = `${kd.icon} ${m.rv && m.rv.me ? '你' : m.rv ? m.rv.lo : ''}的${kd.name}`;
+    dc.querySelector('p').textContent = m.cd.t;
+  } else if (m.pu && m.rv && !m.rv.me) {
+    turn.innerHTML = `<b>${escapeHtml(m.rv.lo)}</b> 正在選真心話還是大冒險…`;
+  }
   // 輪到我的時候，預設選手上最多的點數、剛好合法的數量
   const key = m.my ? `${m.rd}-${m.bid ? m.bid.q + 'x' + m.bid.f : '-'}` : '';
   if (key && key !== dz.key) {
@@ -1051,6 +1087,13 @@ $('d-faces').addEventListener('click', (e) => {
   renderDiceControls();
 });
 $('d-minus').onclick = () => { dz.q--; renderDiceControls(); };
+$('d-punish').addEventListener('click', (e) => {
+  const b = e.target.closest('.dp-btn');
+  if (!b) return;
+  vibrate(30);
+  send({ t: 'in', a: 'pick', k: b.dataset.k });
+  $('d-punish').classList.add('hidden');
+});
 $('d-plus').onclick = () => { dz.q++; renderDiceControls(); };
 $('d-say').onclick = () => { if (!$('d-say').disabled) { send({ t: 'in', a: 'bid', q: dz.q, f: dz.f }); vibrate(20); } };
 $('d-call').onclick = () => { if (!$('d-call').disabled) { send({ t: 'in', a: 'call' }); vibrate([30, 30, 30]); } };
@@ -1078,7 +1121,8 @@ function enterSpy(name) {
 const card = $('s-card');
 const peek = (on) => {
   card.classList.toggle('open', on);
-  $('s-word').textContent = on && sz.st ? sz.st.word : '● ● ●';
+  $('s-word').textContent = on && sz.st ? sz.st.word || '⬜ 白板' : '● ● ●';
+  card.classList.toggle('blank', on && !!sz.st && !sz.st.word);
 };
 card.addEventListener('pointerdown', (e) => { e.preventDefault(); try { card.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } peek(true); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) card.addEventListener(ev, () => peek(false));
@@ -1087,7 +1131,7 @@ card.addEventListener('contextmenu', (e) => e.preventDefault());
 function onSpyStatus(m) {
   if (current !== 'c-spy') return;
   sz.st = m;
-  if (card.classList.contains('open')) $('s-word').textContent = m.word;
+  if (card.classList.contains('open')) $('s-word').textContent = m.word || '⬜ 白板';
   $('s-round').textContent = m.rd ? `第 ${m.rd} 輪` : '發詞';
   $('s-left').textContent = `還有 ${m.left} 人${m.up ? '' : '・你已出局'}`;
   const ph = $('s-phase');
@@ -1104,8 +1148,11 @@ function onSpyStatus(m) {
     if (!m.up) ph.innerHTML = '你已出局，看大家投票吧';
     else if (m.voted) ph.innerHTML = `已投票 ✓<small>等其他人…${m.tl} 秒</small>`;
     else { ph.innerHTML = `<b>投出你覺得的臥底！</b><small>${m.tl} 秒</small>`; ph.className = 's-phase mine'; }
+  } else if (m.ph === 'reveal' && !m.rv) {
+    ph.innerHTML = '🗳️ 開票中…<small>看主畫面</small>';
   } else if (m.ph === 'reveal' && m.rv) {
-    ph.innerHTML = m.rv.tie ? '平手，這輪沒人出局' : m.rv.me ? `<b>你出局了</b>　你是${m.rv.spy ? '臥底！' : '平民…'}` : `<b>${escapeHtml(m.rv.name)}</b> 出局　${m.rv.spy ? '是臥底！' : '是平民…'}`;
+    const who = `${{ spy: '臥底', blank: '白板', civ: '平民' }[m.rv.role] || (m.rv.spy ? '臥底' : '平民')}${m.rv.spy ? '！' : '…'}`;
+    ph.innerHTML = m.rv.tie ? '平手，這輪沒人出局' : m.rv.me ? `<b>你出局了</b>　你是${who}` : `<b>${escapeHtml(m.rv.name)}</b> 出局　是${who}`;
   } else if (m.ph === 'done') ph.innerHTML = '結果出爐！看主畫面';
   if (m.ph === 'vote' && m.cands) {
     const key = m.cands.map((c) => c.id).join(',') + '|' + (m.voted || '');
@@ -1139,13 +1186,20 @@ function onPartyFx(m, msgId) {
       vibrate(m.mine ? [80, 50, 160] : 200);
       flashMsg(m.me && !m.own ? '你進球了！' : m.mine ? 'GOAL!' : m.own ? '烏龍球…' : '被進球了…', msgId);
       return true;
-    case 'kick': vibrate(15); return true;
+    case 'streak': vibrate([40, 30, 40, 30, 80]); flashMsg(m.text, msgId); return true;
+    case 'kick': vibrate(m.fire ? [30, 20, 60] : 15); if (m.fire) flashMsg('火焰射門！🔥', msgId); return true;
+    case 'item':
+      vibrate(m.kind === 'banana' ? [120, 60, 120] : [30, 30, 30]);
+      flashMsg({ giant: '大飯糰！變大變重', chili: '辣椒！衝撞冷卻變短', banana: '踩到香蕉皮！' }[m.kind] || '', msgId);
+      return true;
+    case 'wind': vibrate([40, 40, 40]); flashMsg(`強風要來了 ${m.a}`, msgId); return true;
     case 'tackle': vibrate([20, 20, 40]); flashMsg(`鏟到 ${m.name}！`, msgId); return true;
     case 'tackled': vibrate(150); return true;
     case 'err': vibrate([40, 40, 40]); flashMsg(m.msg, msgId); return true;
     case 'turn': vibrate([60, 60, 60]); flashMsg('輪到你！', msgId); return true;
     case 'roll': vibrate(80); dz.key = ''; return true;
     case 'call': vibrate(60); flashMsg(`${m.name}：抓！`, msgId); return true;
+    case 'card': vibrate([30, 30, 30]); return true;
     case 'reveal':
       if (game === 'dice') { vibrate(m.lose ? [200, 80, 200] : 40); flashMsg(m.lose ? '罰一杯！🍺' : '安全！', msgId); }
       else { vibrate(m.me ? [200, 80, 200] : 50); }
@@ -1160,7 +1214,7 @@ function partyResultSub(r) {
   if (game === 'sumo') return `拿下 ${r.pts} 回合・撞下 ${r.ko} 人`;
   if (game === 'soccer') return `紅隊 ${r.red} : ${r.blue} 藍隊・你進了 ${r.goals} 球`;
   if (game === 'dice') return `罰了 ${r.pen} 杯・被抓包 ${r.caught} 次`;
-  if (game === 'spy') return `你是<b>${r.role === 'spy' ? '臥底' : '平民'}</b>・你的詞「${escapeHtml(r.word)}」<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
+  if (game === 'spy') return `你是<b>${{ spy: '臥底', blank: '白板', civ: '平民' }[r.role]}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
   return '';
 }
 
@@ -1168,17 +1222,17 @@ function partyTail(r) {
   if (game === 'sumo') return `★ ${r.pts}`;
   if (game === 'soccer') return `${TEAMS[r.team].name}・⚽ ${r.goals}`;
   if (game === 'dice') return `🍺 ${r.pen}`;
-  if (game === 'spy') return r.role === 'spy' ? '臥底' : '平民';
+  if (game === 'spy') return { spy: '臥底', blank: '白板', civ: '平民' }[r.role] || '平民';
   return '';
 }
 
 // 等待畫面：下一場的設定
 function waitInfo() {
   if (!lobby) return '';
-  if (game === 'sumo' && lobby.stage) return `下一場　<b>${escapeHtml(stageById(lobby.stage).name)}</b>・${lobby.rounds} 回合`;
-  if (game === 'soccer' && lobby.minutes) return `下一場　<b>三對三足球</b>・${lobby.minutes} 分鐘`;
-  if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局`;
-  if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒`;
+  if (game === 'sumo' && lobby.stage) return `下一場　<b>${escapeHtml(stageById(lobby.stage).name)}</b>・${lobby.rounds} 回合${lobby.items ? '・有道具' : ''}`;
+  if (game === 'soccer' && lobby.minutes) return `下一場　<b>${escapeHtml(pitchById(lobby.pitch).name)}</b>・${lobby.minutes} 分鐘`;
+  if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局${lobby.punish ? '・真心話大冒險' : ''}`;
+  if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? '・有白板' : ''}`;
   return '';
 }
 
@@ -1199,6 +1253,15 @@ function onFx(m) {
       if (current === 'c-pad' && !$('pad-msg').classList.contains('warn')) flashMsg(m.final ? '最後一圈！' : `LAP ${m.lap}`);
       break;
     case 'finish': vibrate([100, 60, 100, 60, 200]); break;
+    // 道具賽
+    case 'box': vibrate(20); break;
+    case 'itemReady': vibrate([20, 30, 20]); break;
+    case 'spin':
+      vibrate([60, 40, 60, 40, 60]);
+      if (current === 'c-pad') flashMsg(m.cause === 'oil' ? '💫 踩到油了！' : '💫 被彩彈打中！');
+      break;
+    case 'itemHit': vibrate([30, 30, 50]); if (current === 'c-pad') flashMsg(`命中 ${m.name}！`); break;
+    case 'block': vibrate(40); if (current === 'c-pad') flashMsg('🛡️ 擋下了！'); break;
     case 'hit':
       vibrate(25);
       if (current === 'c-brawl') { const bar = $('c-brawl'); bar.classList.remove('hurt'); void bar.offsetWidth; bar.classList.add('hurt'); }

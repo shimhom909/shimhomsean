@@ -13,7 +13,7 @@ export function unlockAudio() {
 export function setMuted(v) { muted = v; }
 export function isMuted() { return muted; }
 
-function tone(freq, dur, { type = 'square', vol = 0.12, at = 0, slide = 0 } = {}) {
+export function tone(freq, dur, { type = 'square', vol = 0.12, at = 0, slide = 0 } = {}) {
   if (!ctx || muted) return;
   const t = ctx.currentTime + at;
   const o = ctx.createOscillator();
@@ -36,4 +36,7 @@ export const sfx = {
   bump: () => tone(120, 0.12, { type: 'sawtooth', vol: 0.08, slide: 0.5 }),
   join: () => { tone(520, 0.08, { type: 'triangle' }); tone(780, 0.12, { type: 'triangle', at: 0.08 }); },
   shot: () => tone(260 + Math.random() * 80, 0.06, { type: 'square', vol: 0.035, slide: 0.55 }),
+  pickup: () => [880, 1175, 1568].forEach((f, i) => tone(f, 0.07, { type: 'triangle', vol: 0.08, at: i * 0.05 })),
+  whoosh: () => tone(180, 0.45, { type: 'sawtooth', vol: 0.06, slide: 3 }),
+  spin: () => tone(720, 0.5, { type: 'triangle', vol: 0.1, slide: 0.3 }),
 };

@@ -11,6 +11,8 @@ export const PHYS = {
   nitroDuration: 2.2,     // 滿槽可噴幾秒
   nitroRecharge: 9,       // 從空到滿需要幾秒
   carRadius: 14,          // 碰撞半徑
+  turboSpeed: 1.36,       // 道具「渦輪」的極速倍率（不耗氮氣）
+  turboAccel: 2.1,
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -30,7 +32,8 @@ export function speedOf(car) {
 
 export function stepCar(car, inp, dt) {
   const d = car.def;
-  const gas = !!inp.g && !inp.b;
+  const turbo = car.turboT > 0;
+  const gas = turbo || (!!inp.g && !inp.b);
 
   // 1. 轉向：輸入做平滑化，速度太低轉不動，高速時稍微遲鈍
   car.steer += (clamp(inp.s || 0, -1, 1) - car.steer) * Math.min(1, dt * 14);
@@ -53,7 +56,12 @@ export function stepCar(car, inp, dt) {
 
   // 3. 氮氣：按住油門＋氮氣時消耗；要至少有一點存量才能啟動，避免一直閃爍
   const wantNitro = !!inp.n && gas;
-  if (wantNitro && car.nitro > (car.boosting ? 0 : 0.1)) {
+  if (turbo) {
+    car.boosting = true;
+    maxV *= PHYS.turboSpeed;
+    acc *= PHYS.turboAccel;
+    car.nitro = Math.min(1, car.nitro + dt / PHYS.nitroRecharge);
+  } else if (wantNitro && car.nitro > (car.boosting ? 0 : 0.1)) {
     car.boosting = true;
     maxV *= PHYS.nitroSpeed;
     acc *= PHYS.nitroAccel;
@@ -66,7 +74,7 @@ export function stepCar(car, inp, dt) {
   // 4. 油門／煞車／倒車／滑行
   if (gas) {
     if (vf < maxV) vf = Math.min(maxV, vf + acc * (1 - 0.5 * Math.max(0, vf) / maxV) * dt);
-  } else if (inp.b) {
+  } else if (inp.b) {   // 渦輪時 gas 一定成立，不會進到這裡
     if (vf > 0) vf = Math.max(0, vf - PHYS.brake * dt);
     else vf = Math.max(-d.maxSpeed * PHYS.reverseMaxRatio, vf - PHYS.reverse * dt);
   } else {

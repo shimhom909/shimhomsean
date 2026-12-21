@@ -312,6 +312,9 @@ input { font: inherit; }
 .track-info { margin-top: 10px; font-size: 13px; color: var(--ink-soft); font-weight: 800; }
 .track-info b { color: var(--ink); }
 .track-info .theme-tag { display: inline-block; font-size: 11px; color: var(--yellow); background: var(--ink); border-radius: 2px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
+.item-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; color: var(--ink); }
+.item-legend span { background: var(--yellow); border: 2px solid var(--ink); border-radius: 3px; padding: 0 6px; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.item-legend small { flex-basis: 100%; color: var(--ink-soft); font-weight: 700; }
 
 .start-panel { grid-area: start; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
 .start-panel .btn.mega { width: 100%; max-width: none; min-height: 96px; }
@@ -709,6 +712,21 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .pbtn.nitro.boosting .charge { background: var(--yellow); }
 @keyframes boost-ready { 50% { filter: brightness(1.15); transform: rotate(-1.5deg); } }
 
+/* 道具賽：道具按鈕（只有道具賽才出現，放在油門旁邊最上面） */
+.pbtn.item { display: none; grid-area: item; --fill: var(--yellow); gap: 0; }
+.pedals.items { grid-template-rows: 1.15fr 1fr 1fr; grid-template-areas: "item gas" "nitro gas" "brake gas"; }
+.pedals.items .pbtn.item { display: flex; }
+.pedals.items .pbtn.brake small { display: none; }
+.pbtn.item .it-icon { font-size: clamp(26px, 8vmin, 44px); line-height: 1.05; position: relative; z-index: 1; filter: drop-shadow(0 2px 0 var(--ink)); }
+.pbtn.item > span { font-size: clamp(14px, 4vmin, 20px); }
+.pbtn.item.empty { --fill: #d9cfb8; }
+.pbtn.item.empty .it-icon { opacity: .55; font-family: var(--comic); color: #fff; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); filter: none; }
+.pbtn.item.rolling { animation: item-roll .18s linear infinite; }
+.pbtn.item.ready { animation: boost-ready .9s ease-in-out infinite; }
+@keyframes item-roll { 50% { transform: rotate(2deg) scale(1.03); } }
+#c-pad.shielded .pedals { filter: drop-shadow(0 0 6px #7fd6ff); }
+#c-pad.spinning .steer, #c-pad.spinning .pedals { opacity: .55; }
+
 .pad-info { grid-area: info; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; pointer-events: none; min-width: 0; }
 .pad-name {
   max-width: 100%; background: var(--me); border: 3px solid var(--ink); border-radius: 3px; padding: 1px 12px; font-size: 14px; font-weight: 900; box-shadow: 2px 2px 0 var(--ink); transform: rotate(-2deg);
@@ -754,6 +772,7 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 /* 很窄的直向螢幕：油門放下面整排，氮氣、煞車並排在上面，按鈕才不會太細 */
 @media (orientation: portrait) and (max-width: 340px) {
   .pedals { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1.3fr; grid-template-areas: "nitro brake" "gas gas"; gap: 8px; }
+  .pedals.items { grid-template-rows: .9fr 1fr 1.3fr; grid-template-areas: "item item" "nitro brake" "gas gas"; }
   .pad { gap: 8px; padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
 }
 
@@ -1184,18 +1203,62 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .hb b { font-family: var(--comic); font-weight: 400; font-size: 18px; }
 .hb .die { font-size: 15px; border-width: 2px; }
 .dice-reveal {
-  position: absolute; inset: 4% 10%; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  position: absolute; inset: 2% 6%; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; overflow: hidden;
   background: var(--paper); border: 5px solid var(--ink); border-radius: var(--wob); box-shadow: 10px 11px 0 rgba(0, 0, 0, .45); animation: pop-in .35s cubic-bezier(.3, 1.6, .5, 1);
   font-size: clamp(18px, 2.4vw, 30px); font-weight: 900; text-align: center; padding: 16px;
 }
 .rv-count b, .rv-bid b { font-family: var(--comic); font-weight: 400; font-size: 1.8em; color: var(--red); text-shadow: 2px 2px 0 var(--ink); }
 .rv-count small { font-size: .55em; color: var(--muted); }
-.rv-verdict { font-family: var(--comic); font-size: 2.2em; padding: 6px 28px; border: 4px solid var(--ink); transform: rotate(-3deg); box-shadow: 5px 6px 0 var(--ink); color: #fff; text-shadow: 2px 2px 0 var(--ink); }
+.rv-end { display: flex; align-items: center; justify-content: center; gap: 18px 24px; flex-wrap: wrap; }
+.rv-verdict { font-family: var(--comic); font-size: 1.9em; padding: 6px 28px; border: 4px solid var(--ink); transform: rotate(-3deg); box-shadow: 5px 6px 0 var(--ink); color: #fff; text-shadow: 2px 2px 0 var(--ink); }
 .rv-verdict.ok { background: var(--green); }
 .rv-verdict.bust { background: var(--red); }
 .rv-loser { display: flex; align-items: center; gap: 10px; background: var(--yellow); border: 3px solid var(--ink); border-left: 12px solid var(--pc); padding: 6px 16px; box-shadow: 4px 4px 0 var(--ink); }
 .rv-loser img { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--ink); background: #fbf3df; }
 .rv-loser em { font-style: normal; font-size: 1.6em; animation: bob .6s ease-in-out infinite; }
+/* 開骰動畫：符合的骰子一顆顆掉進盤子、數字往上跳，數完才蓋章 */
+.rv-tray { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 1.7em; max-width: 90%; padding: 6px 12px; background: #2d6b3c; border: 4px solid var(--ink); border-radius: 14px; box-shadow: inset 0 4px 0 rgba(0, 0, 0, .3), 4px 4px 0 var(--ink); font-size: .95em; }
+.rv-tray .die { font-size: .95em; }
+.die.drop { animation: die-drop .32s cubic-bezier(.3, 1.7, .5, 1) both; background: var(--yellow); }
+@keyframes die-drop { from { transform: translateY(-40px) rotate(-120deg) scale(.6); opacity: 0; } to { transform: rotate(-4deg); opacity: 1; } }
+.rv-n { display: inline-block; min-width: 1.2ch; }
+.rv-n.tick { animation: n-tick .18s ease-out; }
+@keyframes n-tick { 40% { transform: scale(1.45) rotate(-6deg); } }
+.rv-of { font-family: var(--comic); font-weight: 400; color: var(--muted); font-size: 1.1em; margin: 0 4px 0 2px; }
+.dice-reveal.reached .rv-n { color: var(--green); }
+.dice-reveal .rv-verdict, .dice-reveal .rv-loser { visibility: hidden; }
+.dice-reveal.verdict .rv-verdict { visibility: visible; animation: stamp-in .4s cubic-bezier(.3, 1.8, .5, 1) both; }
+.dice-reveal.verdict .rv-loser { visibility: visible; animation: pop-in .35s .35s both; }
+@keyframes stamp-in { from { transform: scale(2.6) rotate(-14deg); opacity: 0; } to { transform: rotate(-3deg); opacity: 1; } }
+.seat-cup { position: relative; }
+.seat-cup .cup.lift { position: absolute; left: 50%; top: -4px; margin-left: -1.2em; pointer-events: none; animation: cup-lift .7s ease-in both; }
+@keyframes cup-lift { 0% { transform: none; } 30% { transform: translateY(4px) rotate(-6deg); } 100% { transform: translateY(-90px) rotate(18deg); opacity: 0; } }
+.seat-cup .die { transition: transform .15s, opacity .3s, background .15s; }
+
+/* 真心話大冒險：兩張蓋著的卡，選了就翻面 */
+.dice-reveal.punish > :not(.rv-pick) { display: none; }
+.rv-pick { display: none; }
+.dice-reveal.punish .rv-pick { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.pk-title { display: flex; align-items: center; gap: 10px; background: var(--yellow); border: 3px solid var(--ink); border-left: 12px solid var(--pc); padding: 6px 16px; box-shadow: 4px 4px 0 var(--ink); }
+.pk-title img { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fbf3df; }
+.pk-time { font-style: normal; font-family: var(--comic); color: var(--red); font-size: 1.3em; min-width: 1.2em; }
+.pk-cards { display: flex; gap: clamp(14px, 3vw, 40px); justify-content: center; perspective: 900px; }
+.pk-card { height: clamp(150px, 30vh, 320px); aspect-ratio: 4 / 5; transition: opacity .4s, transform .4s; }
+.pk-card:nth-child(1) { transform: rotate(-4deg); animation: pk-wobble 1.6s ease-in-out infinite; }
+.pk-card:nth-child(2) { transform: rotate(4deg); animation: pk-wobble 1.6s .8s ease-in-out infinite; }
+@keyframes pk-wobble { 50% { translate: 0 -8px; } }
+.pk-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1); }
+.pk-back, .pk-front { position: absolute; inset: 0; backface-visibility: hidden; border: 4px solid var(--ink); border-radius: 14px; box-shadow: 6px 7px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; }
+.pk-back { background: radial-gradient(circle, rgba(27, 26, 31, .22) 28%, transparent 32%) 0 0 / 10px 10px, var(--kc); color: #fff; }
+.pk-back em { font-style: normal; font-size: 2.4em; filter: drop-shadow(2px 2px 0 var(--ink)); }
+.pk-back b { font-family: var(--comic); font-weight: 400; font-size: 1.5em; letter-spacing: 2px; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 4px 0 var(--ink); }
+.pk-front { background: var(--paper); transform: rotateY(180deg); border-top: 14px solid var(--kc); }
+.pk-front small { font-size: .7em; color: var(--ink-soft); }
+.pk-front p { margin: 0; font-size: clamp(15px, 2.6vh, 26px); line-height: 1.35; }
+.dice-reveal.carded .pk-card { animation: none; }
+.dice-reveal.carded .pk-card:not(.chosen) { opacity: .25; transform: scale(.85) rotate(-4deg); }
+.dice-reveal.carded .pk-card.chosen { transform: scale(1.06); z-index: 1; }
+.pk-card.chosen .pk-inner { transform: rotateY(180deg); }
 
 .seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
 .seat {
@@ -1246,6 +1309,25 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 }
 .stamp.spy { color: var(--red); }
 .stamp.civ { color: var(--blue); }
+.stamp.blank { color: #7a4fd6; }
+/* 開票：每張票是投票人的頭像，照順序掉進票箱；開完才亮票數、翻出局的人 */
+.vote-reveal { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 3vw, 44px); width: 100%; flex-wrap: wrap; }
+.ballot { display: flex; flex-direction: column; gap: 8px; min-width: min(420px, 46vw); background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: var(--wob-s); box-shadow: 6px 7px 0 rgba(0, 0, 0, .5); padding: 10px 14px; }
+.bl-title { font-family: var(--comic); font-size: 24px; letter-spacing: 1px; text-align: left; }
+.bl-none { font-weight: 900; color: var(--muted); }
+.bl-row { display: grid; grid-template-columns: minmax(90px, 9em) 1fr 2.4em; align-items: center; gap: 8px; padding: 4px 6px; border: 2.5px solid var(--ink); border-left: 10px solid var(--pc); border-radius: 3px; background: var(--panel2); }
+.bl-row.top { animation: bl-top .5s var(--end) both; }
+@keyframes bl-top { to { background: var(--yellow); transform: scale(1.04) rotate(-1deg); box-shadow: 4px 4px 0 var(--ink); } }
+.bl-who { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; }
+.bl-who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-who img, .bl img { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid var(--ink); background: #fbf3df; object-fit: cover; display: block; }
+.bl-box { display: flex; flex-wrap: wrap; gap: 4px; min-height: 34px; align-items: center; }
+.bl { display: inline-block; border-radius: 50%; box-shadow: 0 0 0 3px var(--vc), 2px 3px 0 3px var(--ink); animation: bl-drop .35s cubic-bezier(.3, 1.7, .5, 1) both; }
+@keyframes bl-drop { from { transform: translateY(-30px) scale(.3) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.bl-n { font-style: normal; font-family: var(--comic); font-size: 28px; color: var(--red); text-shadow: 2px 2px 0 var(--ink); text-align: center; animation: pop-in .3s var(--end) both; }
+.late { animation: pop-in .45s var(--d) cubic-bezier(.3, 1.6, .5, 1) both; }
+.spotlight.out .stamp { animation-name: stamp-spy; animation-duration: .45s; animation-fill-mode: both; animation-timing-function: cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes stamp-spy { from { transform: translate(-50%, -50%) scale(2.6) rotate(-30deg); opacity: 0; } to { transform: translate(-50%, -50%) rotate(-14deg); opacity: 1; } }
 .clue-log { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 90%; }
 .clue-log span { background: var(--panel2); color: var(--ink); border: 2.5px solid var(--ink); border-left: 8px solid var(--pc); border-radius: 3px; padding: 3px 10px; font-size: 15px; box-shadow: 2px 2px 0 rgba(0, 0, 0, .4); }
 .tallies { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
@@ -1296,6 +1378,10 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .k-score > b { font-family: var(--comic); font-size: 22px; }
 .k-score .ks-time { font-family: var(--comic); font-weight: 400; font-size: 18px; }
 .k-score .ks-time.urgent { background: var(--red); color: #fff; animation: pulse .5s infinite; }
+.k-score .ks-pw { background: var(--yellow); transform: rotate(-2deg); }
+.k-score .ks-pw.chili { background: #ff8a4c; }
+.k-score .ks-pw.banana { background: #ffe680; animation: pulse .4s infinite; }
+.k-score .ks-wind { background: #cfe8f3; animation: pulse .6s infinite; }
 .team-tag { display: inline-block; color: #fff; padding: 0 8px; border: 2px solid var(--ink); border-radius: 2px; text-shadow: 1px 1px 0 var(--ink); }
 .team-tag.red { background: var(--red); }
 .team-tag.blue { background: var(--blue); }
@@ -1344,6 +1430,19 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .d-turn .die { font-size: 18px; }
 .d-controls { display: flex; flex-direction: column; gap: 10px; transition: opacity .2s; }
 .d-controls.off { opacity: .45; pointer-events: none; }
+.d-punish { display: flex; flex-direction: column; gap: 10px; animation: pop-in .3s; }
+.dp-title { text-align: center; font-weight: 900; font-size: 18px; color: #fff; background: var(--red); border: 3px solid var(--ink); padding: 4px; transform: rotate(-1deg); box-shadow: 3px 3px 0 var(--ink); }
+.dp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dp-btn { min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; border: 4px solid var(--ink); border-radius: 14px; box-shadow: 5px 6px 0 var(--ink); cursor: pointer; font: inherit;
+  background: radial-gradient(circle, rgba(27, 26, 31, .2) 28%, transparent 32%) 0 0 / 9px 9px, var(--kc); }
+.dp-btn.truth { --kc: #4fc3f7; transform: rotate(-2deg); }
+.dp-btn.dare { --kc: #ff6b4a; transform: rotate(2deg); }
+.dp-btn:active { transform: translate(3px, 4px); box-shadow: 1px 1px 0 var(--ink); }
+.dp-btn em { font-style: normal; font-size: 34px; }
+.dp-btn b { font-family: var(--comic); font-weight: 400; font-size: 24px; letter-spacing: 1px; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 3px 0 var(--ink); }
+.d-card { background: var(--paper); border: 4px solid var(--ink); border-top: 12px solid var(--kc, var(--yellow)); border-radius: 12px; box-shadow: 5px 6px 0 var(--ink); padding: 10px 14px; text-align: center; animation: pop-in .35s cubic-bezier(.3, 1.6, .5, 1); }
+.d-card small { font-size: 13px; color: var(--ink-soft); font-weight: 900; }
+.d-card p { margin: 4px 0 0; font-size: 19px; font-weight: 900; line-height: 1.35; }
 .d-qty { display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 900; font-size: 18px; }
 .d-qty .arrow-btn { width: 52px; height: 46px; font-size: 26px; }
 .d-qty b { font-family: var(--comic); font-weight: 400; font-size: 42px; min-width: 1.4em; text-align: center; line-height: 1; }
@@ -1366,6 +1465,8 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .word-card b { font-size: clamp(30px, 10vw, 52px); letter-spacing: 4px; line-height: 1.1; }
 .word-card span { font-size: 12px; color: var(--muted); }
 .word-card.open { background: var(--yellow); transform: rotate(-1deg); }
+.word-card.open.blank { background: #e9e6df; }
+.word-card.open.blank span::before { content: '你沒有詞！聽別人怎麼講，再假裝你也知道　'; display: block; color: var(--ink); font-weight: 900; font-size: 13px; }
 .s-phase { text-align: center; font-size: 16px; line-height: 1.5; background: var(--panel2); border: 3px solid var(--ink); border-radius: 3px; padding: 8px 10px; box-shadow: 3px 3px 0 var(--ink); }
 .s-phase small { display: block; color: var(--muted); font-size: 13px; }
 .s-phase.mine { background: var(--yellow); }
@@ -1390,6 +1491,9 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   .dpad > .d-top { grid-column: 1; }
   #c-dice .d-cup, #c-dice .d-bid, #c-dice .d-turn { grid-column: 1; align-self: start; }
   #c-dice .d-controls { grid-column: 2; grid-row: 1 / span 4; justify-content: center; }
+  #c-dice .d-punish, #c-dice .d-card { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+  .dp-btn { min-height: min(120px, 32vh); }
+  .dp-btn em { font-size: 26px; }
   #c-dice .pad-msg { grid-column: 1; }
   #c-spy .word-card { grid-column: 1; grid-row: 2 / span 3; min-height: 0; }
   #c-spy .s-phase, #c-spy #s-done, #c-spy .s-vote, #c-spy .pad-msg { grid-column: 2; }

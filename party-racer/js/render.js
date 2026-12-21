@@ -113,14 +113,15 @@ export function drawCar(ctx, shape, color, fx = {}) {
 
   // 氮氣：中央排氣管噴火
   if (fx.boost) {
-    const fl = 9 + Math.random() * 8;
+    const big = fx.boost > 1 ? 2.1 : 1;           // 道具「渦輪」的火更大
+    const fl = (9 + Math.random() * 8) * big;
     const gx = -sp.len / 2 + 1;
     const grad = ctx.createLinearGradient(gx, 0, gx - fl, 0);
     grad.addColorStop(0, 'rgba(120,200,255,0.95)');
     grad.addColorStop(0.4, 'rgba(255,200,60,0.9)');
     grad.addColorStop(1, 'rgba(255,80,0,0)');
     ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.moveTo(gx, -2.2); ctx.lineTo(gx - fl, 0); ctx.lineTo(gx, 2.2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(gx, -2.2 * big); ctx.lineTo(gx - fl, 0); ctx.lineTo(gx, 2.2 * big); ctx.fill();
   }
 
   ctx.scale(sx, sy);

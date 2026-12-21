@@ -44,7 +44,7 @@ GAMES = [
     dict(
         file='sumo.html', title='相撲擂台', cls='host sumo', flag='flag sumo', start='開打！', script='sumo-host.js',
         settings='      <div id="track-list" class="track-list arena-list"></div>\n      <div id="track-info" class="track-info"></div>\n'
-        + setting('回合數', 'round-chips', '回合數') + BOTS,
+        + setting('回合數', 'round-chips', '回合數') + setting('道具', 'item-chips', '擂台道具') + BOTS,
         stage="""  <canvas id="game"></canvas>
   <div class="hud-clock"><div id="hud-timer" class="clock">ROUND 1/5</div></div>
   <div id="hud-standings" class="hud-rank brawl-rank"></div>
@@ -52,7 +52,7 @@ GAMES = [
     ),
     dict(
         file='soccer.html', title='三對三足球', cls='host soccer', flag='flag ball', start='開球！', script='soccer-host.js',
-        settings='      <div id="track-info" class="track-info"></div>\n      <div id="team-preview" class="team-preview"></div>\n'
+        settings='      <div id="track-list" class="track-list arena-list"></div>\n      <div id="track-info" class="track-info"></div>\n      <div id="team-preview" class="team-preview"></div>\n'
         + setting('比賽時間', 'time-chips', '比賽時間') + BOTS,
         stage="""  <canvas id="game"></canvas>
   <div class="hud-score">
@@ -65,7 +65,7 @@ GAMES = [
     dict(
         file='dice.html', title='吹牛骰', cls='host dice', flag='flag die', start='開骰！', script='dice-host.js',
         settings='      <div id="track-info" class="track-info"></div>\n'
-        + setting('局數', 'round-chips', '局數') + setting('思考時間', 'turn-chips', '每回合思考時間') + BOTS,
+        + setting('局數', 'round-chips', '局數') + setting('思考時間', 'turn-chips', '每回合思考時間') + setting('懲罰', 'punish-chips', '懲罰方式') + BOTS,
         stage="""  <div id="dice-stage" class="table-stage">
     <div class="dice-top">
       <div id="dice-round" class="clock">第 1 局</div>
@@ -83,7 +83,7 @@ GAMES = [
     dict(
         file='spy.html', title='找臥底', cls='host spy', flag='flag spy', start='發詞！', script='spy-host.js',
         settings='      <div id="track-info" class="track-info"></div>\n'
-        + setting('描述時間', 'talk-chips', '每人描述時間') + BOTS,
+        + setting('描述時間', 'talk-chips', '每人描述時間') + setting('白板', 'blank-chips', '白板') + BOTS,
         stage="""  <div id="spy-stage" class="table-stage">
     <div class="dice-top">
       <div id="spy-round" class="clock">第 1 輪</div>

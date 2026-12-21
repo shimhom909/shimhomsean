@@ -10,6 +10,10 @@ import { charaImg, charaImage } from './characters.js';
 import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtTime } from './hud.js';
+import { chipRow, markChips } from './host-kit.js';
+import { FX } from './fx.js';
+import { ITEMS } from './items.js';
+import { drawItemBox, drawSlick, drawShot, drawShield, drawDizzy, itemIcon } from './items-render.js';
 
 const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
@@ -20,7 +24,10 @@ function getTrack(id) {
   return trackCache.get(id);
 }
 
-const G = { trackId: TRACKS[0].id, laps: 3 };
+// mode：race 競速賽／items 道具賽
+const G = { trackId: TRACKS[0].id, laps: 3, mode: 'race' };
+const MODES = ['race', 'items'];
+const fx = new FX({ max: 600 });
 
 const room = createRoom({
   game: 'racer',
@@ -28,9 +35,10 @@ const room = createRoom({
   loadSettings(saved) {
     if (TRACKS.some((t) => t.id === saved.track)) G.trackId = saved.track;
     if (Number.isInteger(saved.laps)) G.laps = Math.max(1, Math.min(9, saved.laps));
+    if (MODES.includes(saved.mode)) G.mode = saved.mode;
   },
-  saveSettings: () => ({ laps: G.laps, track: G.trackId }),
-  lobbyInfo: () => ({ track: G.trackId, laps: G.laps }),
+  saveSettings: () => ({ laps: G.laps, track: G.trackId, mode: G.mode }),
+  lobbyInfo: () => ({ track: G.trackId, laps: G.laps, items: G.mode === 'items' ? 1 : 0 }),
   slotSub: (p) => { const c = carById(p.car); return `${c.name} · ${c.type}`; },
   slotArt(el, p) {
     let cv = el.querySelector('canvas');
@@ -43,11 +51,11 @@ const room = createRoom({
     }
   },
   onInput(p, m) {
-    p.input = { s: Math.max(-1, Math.min(1, +m.s || 0)), g: m.g ? 1 : 0, b: m.b ? 1 : 0, n: m.n ? 1 : 0 };
+    p.input = { s: Math.max(-1, Math.min(1, +m.s || 0)), g: m.g ? 1 : 0, b: m.b ? 1 : 0, n: m.n ? 1 : 0, it: m.it ? 1 : 0 };
     if (S.race) S.race.setInput(p.id, p.input);
   },
   onDrop(p) {
-    p.input = { s: 0, g: 0, b: 0, n: 0 };
+    p.input = { s: 0, g: 0, b: 0, n: 0, it: 0 };
     if (S.race) S.race.setInput(p.id, p.input);
   },
   onReady: setupLobbyExtras,
@@ -75,6 +83,7 @@ function setupLobbyExtras() {
   requestAnimationFrame(() => {
     for (const b of list.children) drawTrackThumb(b.querySelector('canvas'), getTrack(b.dataset.id));
   });
+  chipRow('mode-chips', MODES, (v) => (v === 'items' ? '道具賽' : '競速賽'), (v) => { G.mode = v; room.saveSettings(); room.refreshLobby(); });
   $('lap-minus').onclick = () => { G.laps = Math.max(1, G.laps - 1); room.saveSettings(); room.refreshLobby(); };
   $('lap-plus').onclick = () => { G.laps = Math.min(9, G.laps + 1); room.saveSettings(); room.refreshLobby(); };
   $('again-btn').onclick = startRace;
@@ -86,7 +95,11 @@ function refreshTrackUI() {
   $('lap-count').textContent = G.laps;
   for (const b of $('track-list').children) b.classList.toggle('selected', b.dataset.id === G.trackId);
   const tdef = trackById(G.trackId);
-  $('track-info').innerHTML = `<span class="theme-tag">${themeOf(getTrack(G.trackId)).label}</span><b>${esc(tdef.name)}</b>　${esc(tdef.desc)}`;
+  markChips('mode-chips', G.mode);
+  const items = G.mode === 'items'
+    ? `<div class="item-legend">道具箱：${Object.values(ITEMS).map((it) => `<span title="${esc(it.desc)}">${it.icon} ${esc(it.name)}</span>`).join('')}<small>落後的人比較容易抽到渦輪和彩彈砲</small></div>`
+    : '';
+  $('track-info').innerHTML = `<span class="theme-tag">${themeOf(getTrack(G.trackId)).label}</span><b>${esc(tdef.name)}</b>　${esc(tdef.desc)}${items}`;
 }
 
 // ── 比賽 ─────────────────────────────────────────────
@@ -107,11 +120,12 @@ function startRace() {
   if (!entries.length) return;
   for (const e of entries) charas.set(e.id, e.chara);
   S.track = getTrack(G.trackId);
-  S.race = new Race(S.track, entries, G.laps);
+  S.race = new Race(S.track, entries, G.laps, { items: G.mode === 'items' });
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
   particles.length = 0;
+  fx.clear();
   finalLapShown = false;
   resetHud();
   $('end-btn').classList.remove('hidden');
@@ -148,6 +162,7 @@ function handleRaceEvents() {
     } else if (e.type === 'finish') {
       const car = race.cars.find((c) => c.id === e.id);
       if (car) toast(`🏁 ${car.name} 第 ${e.place} 名抵達！`, car.color);
+      if (car && e.place <= 3) fx.confetti(car.x, car.y, { n: e.place === 1 ? 60 : 30, up: 260, speed: 260, life: 1.6 });
       if (e.place === 1 && car) banner(`FINISH! ${car.name}`, 'finish');
       sfx.finish();
       room.sendTo(e.id, { t: 'fx', k: 'finish', place: e.place });
@@ -159,8 +174,56 @@ function handleRaceEvents() {
         car.lastBump = now;
         room.sendTo(e.id, { t: 'fx', k: 'bump', p: Math.round(e.power) });
         if (!car.bot) sfx.bump();
-        if (e.wall) sparks(car.x, car.y);
+        if (e.wall) {
+          fx.sparks(car.x, car.y, { n: e.power > 160 ? 12 : 7, speed: 260 });
+          if (e.power > 200) fx.pop(car.x, car.y, 'CRASH!', { r: 30, dy: -40 });
+        }
       }
+    } else if (e.type === 'box') {
+      fx.stars(e.x, e.y, { n: e.kind ? 7 : 4, speed: 130 });
+      fx.ring(e.x, e.y, { r0: 8, r1: 44, life: 0.35, w: 3, color: '#ffcf33' });
+      const car = race.cars.find((c) => c.id === e.id);
+      if (e.kind && car && !car.bot) { sfx.pickup(); room.sendTo(e.id, { t: 'fx', k: 'box' }); }
+    } else if (e.type === 'itemReady') {
+      room.sendTo(e.id, { t: 'fx', k: 'itemReady', kind: e.kind });
+    } else if (e.type === 'use') {
+      const car = race.cars.find((c) => c.id === e.id);
+      if (!car) continue;
+      if (e.kind === 'turbo') {
+        fx.ring(e.x, e.y, { r0: 12, r1: 70, life: 0.35, w: 4, color: '#ff8a3d' });
+        fx.float(e.x, e.y - 30, '渦輪！', { size: 22, color: '#ff8a3d' });
+        fx.dust(e.x - Math.cos(e.a) * 26, e.y - Math.sin(e.a) * 26, { n: 6, color: '#fbf1d8', vx: -Math.cos(e.a) * 120, vy: -Math.sin(e.a) * 120 });
+        if (!car.bot) sfx.whoosh();
+      } else if (e.kind === 'shield') {
+        fx.ring(e.x, e.y, { r0: 10, r1: 46, life: 0.4, w: 4, color: '#7fd6ff' });
+      } else if (e.kind === 'paint') {
+        fx.sparks(e.x + Math.cos(e.a) * 24, e.y + Math.sin(e.a) * 24, { n: 8, color: car.color, speed: 220, dir: e.a, arc: 1.2 });
+        if (!car.bot) sfx.shot();
+      } else if (e.kind === 'oil') {
+        fx.splash(e.x - Math.cos(e.a) * 30, e.y - Math.sin(e.a) * 30, { n: 8, color: '#2a2930', up: 120, speed: 70 });
+      }
+    } else if (e.type === 'spin') {
+      const car = race.cars.find((c) => c.id === e.id);
+      const by = race.cars.find((c) => c.id === e.by);
+      if (!car) continue;
+      fx.pop(e.x, e.y, e.cause === 'oil' ? '滑！' : '啪！', { r: 30, fill: e.cause === 'oil' ? '#ffd23f' : (by ? by.color : '#ff6fae'), color: '#1b1a1f', dy: -46 });
+      fx.stars(e.x, e.y, { n: 7 });
+      if (e.cause === 'paint') fx.splash(e.x, e.y, { n: 12, color: by ? by.color : '#ff6fae', up: 140, speed: 110 });
+      if (!car.bot || (by && !by.bot)) {
+        sfx.spin();
+        fx.shake(5, 0.25);
+        const who = by && by.id !== car.id ? (e.cause === 'oil' ? `${by.name} 的油漬` : `${by.name} 的彩彈`) : '油漬';
+        toast(`💫 ${car.name} 被${who}${e.cause === 'oil' ? '滑倒' : '打中'}了！`, car.color);
+      }
+      room.sendTo(e.id, { t: 'fx', k: 'spin', cause: e.cause });
+      if (by && by.id !== car.id) room.sendTo(by.id, { t: 'fx', k: 'itemHit', name: car.name });
+    } else if (e.type === 'block') {
+      fx.ring(e.x, e.y, { r0: 14, r1: 60, life: 0.4, w: 4, color: '#7fd6ff' });
+      fx.float(e.x, e.y - 30, '擋下！', { size: 22, color: '#7fd6ff' });
+      room.sendTo(e.id, { t: 'fx', k: 'block' });
+    } else if (e.type === 'shotEnd') {
+      const owner = race.cars.find((c) => c.id === e.owner);
+      fx.splash(e.x, e.y, { n: 8, color: owner ? owner.color : '#ff6fae', up: 90, speed: 60 });
     } else if (e.type === 'done') {
       $('end-btn').classList.add('hidden');
       setTimeout(showResults, 1200);
@@ -226,6 +289,7 @@ function resize() {
   const k = s * dpr;
   const m = rot ? [0, k, -k, 0, (ox + WORLD.h * s) * dpr, oy * dpr] : [k, 0, 0, k, ox * dpr, oy * dpr];
   view = { dpr, s, ox, oy, rot, w, h, m };
+  fx.textRot = rot ? -Math.PI / 2 : 0;
 
   const b = bg.getContext('2d');
   b.setTransform(1, 0, 0, 1, 0, 0);
@@ -242,12 +306,6 @@ function toScreen(x, y) {
 }
 
 const particles = [];
-function sparks(x, y) {
-  for (let i = 0; i < 10; i++) {
-    const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 120;
-    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, max: 0.35, c: '#ffd54f', r: 2 });
-  }
-}
 
 function updateParticles(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -292,12 +350,21 @@ function drawSkids(race) {
 
 function render() {
   const race = S.race;
+  const time = performance.now() / 1000;
+  // 畫面震動：整個賽道一起位移（胎痕畫布用沒震動的座標畫，貼上去時再一起位移）
+  const [qx, qy] = fx.shakeOffset();
+  const dx = qx * view.dpr, dy = qy * view.dpr;
+  const m = [...view.m];
+  m[4] += dx; m[5] += dy;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(bg, 0, 0);
+  if (dx || dy) { ctx.fillStyle = themeOf(S.track).letterbox; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  ctx.drawImage(bg, dx, dy);
   drawSkids(race);
-  ctx.drawImage(skid, 0, 0);
+  ctx.drawImage(skid, dx, dy);
 
-  ctx.setTransform(...view.m);
+  ctx.setTransform(...m);
+  for (const s of race.slicks) drawSlick(ctx, s, race.time);
+  fx.drawGround(ctx);
   for (const p of particles) {
     const age = 1 - Math.max(0, p.life / p.max);
     ctx.globalAlpha = (1 - age) * 0.75;
@@ -305,18 +372,25 @@ function render() {
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + age * (p.grow || 0)), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  for (const b of race.boxes) drawItemBox(ctx, b, time, fx.textRot);
 
   for (const car of race.cars) {
     ctx.save();
-    ctx.setTransform(...view.m);
+    ctx.setTransform(...m);
     ctx.translate(car.x, car.y);
     ctx.rotate(car.a);
-    drawCar(ctx, car.def.shape, car.color, { boost: car.boosting, brake: car.input.b, face: charaImage(charas.get(car.id), 'face') });
+    drawCar(ctx, car.def.shape, car.color, { boost: car.turboT > 0 ? 2 : car.boosting, brake: car.input.b, face: charaImage(charas.get(car.id), 'face') });
     ctx.restore();
   }
 
-  ctx.setTransform(...view.m);
+  ctx.setTransform(...m);
+  for (const car of race.cars) {
+    if (car.shieldT > 0) drawShield(ctx, car, time);
+    if (car.spinT > 0) drawDizzy(ctx, car, time);
+  }
+  for (const sh of race.shots) drawShot(ctx, sh, time);
   drawGantry(ctx, S.track);
+  fx.drawAir(ctx);
 
   // 名牌（螢幕座標，不跟著賽道旋轉）：玩家顏色的膠囊＋名次徽章
   const order = race.standings();
@@ -328,7 +402,8 @@ function render() {
   ctx.lineJoin = 'round';
   const medal = ['#ffcf33', '#d3deee', '#f3a66c'];
   for (const car of race.cars) {
-    const [sx, sy] = toScreen(car.x, car.y);
+    const [px, py] = toScreen(car.x, car.y);
+    const sx = px + qx, sy = py + qy;
     const rank = pos.get(car.id);
     const tw = ctx.measureText(car.name).width;
     const h = fs * 1.5, br = h * 0.5;
@@ -353,6 +428,19 @@ function render() {
     ctx.strokeText(car.name, x0 + h + 3, y + 0.5);
     ctx.fillStyle = '#fff';
     ctx.fillText(car.name, x0 + h + 3, y + 0.5);
+    // 手上的道具：名牌右邊的小圓
+    const icon = race.items ? itemIcon(car, time) : '';
+    if (icon) {
+      const ix = x0 + wTot + br * 0.9, r = br * 0.95;
+      ctx.fillStyle = car.itemRoll > 0 ? '#fbf1d8' : '#ffcf33';
+      ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ix, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = `${Math.round(fs * 0.95)}px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.fillText(icon, ix, y + 1);
+      ctx.font = `900 ${fs}px system-ui, "PingFang TC", "Noto Sans TC", sans-serif`;
+      ctx.lineWidth = 3;
+    }
     if (car.wrongWay && !car.finished) {
       ctx.textAlign = 'center';
       ctx.strokeText('⚠ 逆向！', sx, sy + fs * 2);
@@ -396,6 +484,7 @@ function sendStatus(now) {
       ni: Math.round(c.nitro * 100) / 100, bo: c.boosting ? 1 : 0,
       w: c.wrongWay && !c.finished ? 1 : 0, f: c.finished ? c.place : 0,
       sp: Math.round(speedOf(c)),
+      ...(race.items ? { im: 1, it: c.item || '', ir: c.itemRoll > 0 ? 1 : 0, sh: c.shieldT > 0 ? 1 : 0, tu: c.turboT > 0 ? 1 : 0, sn: c.spinT > 0 ? 1 : 0 } : {}),
     });
   });
 }
@@ -417,6 +506,7 @@ function frame(now) {
       sendStatus(now);
     }
     updateParticles(dt);
+    fx.update(dt);
     render();
     updateHud(now);
   }
