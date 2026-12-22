@@ -1,5 +1,5 @@
 // 主機頁共用的小工具：設定用的選項按鈕、場地卡片、頒獎台、固定步長的遊戲迴圈、畫布縮放。
-// 相撲、足球、吹牛骰、找臥底的主機頁都用它。
+// 摔角、足球、吹牛骰、找臥底的主機頁都用它。
 
 import { charaImg, charaCard } from './characters.js';
 import { esc } from './room.js';

@@ -472,6 +472,9 @@ a.icon-btn { text-decoration: none; color: inherit; }
 .chip.wide { min-width: 58px; font-style: normal; font-size: 15px; }
 .arena-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .hud-clock { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+/* 摔角擂台：回合數放左上，免得擋住後面的圍繩和被丟到後面的人 */
+.sumo .hud-clock { left: 12px; transform: none; }
+.sumo .clock { font-size: clamp(24px, 3.2vw, 40px); }
 .clock {
   font-family: var(--comic); font-size: clamp(30px, 4.4vw, 52px); font-weight: 400; letter-spacing: 2px; color: var(--yellow); padding: 2px 20px 0; border-radius: 16px;
   background: rgba(29, 28, 34, .85); border: 3px solid #fff; font-variant-numeric: tabular-nums; box-shadow: 0 4px 0 var(--ink);
@@ -1199,12 +1202,13 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .feed-row b { -webkit-text-stroke: 0; text-shadow: 1.5px 0 0 var(--ink), -1.5px 0 0 var(--ink), 0 1.5px 0 var(--ink), 0 -1.5px 0 var(--ink), 1px 1px 0 var(--ink), -1px -1px 0 var(--ink); }
 .feed-face, .rk-face { border: 2.5px solid var(--pc, var(--ink)); box-shadow: 0 0 0 1.5px var(--ink); }
 
-/* ══ 相撲擂台、三對三足球、吹牛骰、找臥底 ══════════════════════════ */
+/* ══ 摔角擂台、三對三足球、吹牛骰、找臥底 ══════════════════════════ */
 
 /* 遊戲小圖示 */
+/* 摔角擂台：方形擂台＋紅白藍三條圍繩 */
 .flag.sumo {
-  width: .95em; height: .95em; border-radius: 50%;
-  background: radial-gradient(circle, #e6bd85 0 44%, #ead69c 45% 62%, var(--ink) 63% 69%, #c48852 70%);
+  width: .95em; height: .95em; border-radius: 2px; background: #ece8df;
+  box-shadow: inset 0 0 0 .07em var(--ink), inset 0 0 0 .14em #e23a2c, inset 0 0 0 .2em #fbf1d8, inset 0 0 0 .27em #2a5db0, inset 0 0 0 .32em var(--ink);
 }
 .flag.ball {
   width: .95em; height: .95em; border-radius: 50%;
@@ -1464,7 +1468,7 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .tb-card.out .ccard { filter: grayscale(1); opacity: .65; }
 .tr-score { align-self: center; font-family: var(--comic); font-size: clamp(40px, 6vw, 80px); color: var(--yellow); white-space: nowrap; text-shadow: 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 3px 0 var(--ink), 0 -3px 0 var(--ink), 4px 5px 0 var(--red), 6px 7px 0 var(--ink); }
 
-/* ── 手機：相撲、足球的單搖桿 ── */
+/* ── 手機：摔角、足球的單搖桿 ── */
 #c-stick { height: 100dvh; position: relative; }
 .spad {
   height: 100%; display: grid; gap: 10px;

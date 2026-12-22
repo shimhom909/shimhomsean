@@ -1,7 +1,7 @@
-// 相撲擂台的主機畫面：等候室（共用的 room.js）、比賽畫面、結果頒獎台。
+// 摔角擂台的主機畫面：等候室（共用的 room.js）、比賽畫面、結果頒獎台。（內部代號 sumo）
 
-import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, SUMO, SUMO_ITEMS, SumoMatch, stageById } from './sumo.js';
-import { drawSumoBackground, drawRing, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawStormFlags } from './sumo-render.js';
+import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, CENTER, SUMO, SUMO_ITEMS, SumoMatch, stageById } from './sumo.js';
+import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf } from './sumo-render.js';
 import { FX, Ambient } from './fx.js';
 import { charaImg } from './characters.js';
 import { sfx } from './audio.js';
@@ -47,8 +47,8 @@ const room = createRoom({
     markChips('round-chips', G.rounds);
     markChips('item-chips', G.items);
     const st = stageById(G.stageId);
-    const items = G.items ? '・台上會冒出🍙大飯糰（變大變重）、🌶️辣椒（連續衝撞）、🍌香蕉皮（踩到滑一跤）' : '';
-    $('track-info').innerHTML = `<b>${esc(st.name)}</b>　${esc(st.desc)}　・把對手撞出擂台，最後站著的人拿下一回合${items}`;
+    const items = G.items ? '・台上會冒出💪蛋白粉（變大變重）、⚡能量飲料（連續衝撞）、🪑鐵椅（下一撞加倍）、🍌香蕉皮（踩到滑一跤）' : '';
+    $('track-info').innerHTML = `<b>${esc(st.name)}</b>　${esc(st.desc)}　・撞上圍繩會彈回來，撞得夠快就翻出場外；最後還在台上的人拿下一回合${items}`;
   },
   start: startMatch,
 });
@@ -60,9 +60,11 @@ S.match = null;
 const fx = new FX();
 let ambient = null;
 const squash = new Map();       // 被撞到時壓扁一下
-const BUMP_WORDS = ['BAM!', 'POW!', 'WHAM!', '碰！', 'BONK!'];
-const AMBIENT_OF = { ice: 'snow', typhoon: 'rain' };
-const dustColor = () => ({ ice: '#f2fbff', typhoon: '#e3c595' }[S.match.stage.theme] || '#ead2a6');
+const BUMP_WORDS = ['BAM!', 'POW!', 'WHAM!', 'SLAM!', 'BONK!'];
+const AMBIENT_OF = { foam: 'bubbles', roof: 'rain' };
+const dustColor = () => ({ foam: '#ffffff', roof: '#c9cdd6' }[S.match.stage.theme] || '#e8e2d4');
+const wobble = [];               // 圍繩被撞到時的晃動
+let champId = null;
 
 function startMatch() {
   room.keepAwake();
@@ -74,7 +76,9 @@ function startMatch() {
   S.phase = 'play';
   fx.clear();
   const amb = AMBIENT_OF[S.match.stage.theme];
-  ambient = amb ? new Ambient(amb, { alpha: amb === 'rain' ? 0.55 : 0.8 }) : null;
+  ambient = amb ? new Ambient(amb, { alpha: amb === 'rain' ? 0.55 : 0.8, density: amb === 'bubbles' ? 2.5 : 1 }) : null;
+  wobble.length = 0;
+  champId = null;
   wind = amb === 'rain' ? new Ambient('wind', { alpha: 0.7, density: 1 }) : null;
   if (wind) wind.setWind(0, 0);
   squash.clear();
@@ -87,7 +91,7 @@ function startMatch() {
 }
 
 let wind = null;                 // 颱風擂台的強風線
-const ITEM_ICON = { giant: '🍙', chili: '🌶️', banana: '🍌' };
+
 const WIND_ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
 const arrowOf = (a) => WIND_ARROWS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 
@@ -106,6 +110,7 @@ function handleEvents() {
         break;
       case 'go':
         bigText('開打！', 'go'); sfx.go();
+        fx.ring(CENTER.x, CENTER.y, { r0: 30, r1: 420, life: 0.6, w: 8, flat: 0.5, color: '#ffcf33' });
         room.broadcast({ t: 'fx', k: 'go' });
         break;
       case 'bump': {
@@ -124,14 +129,43 @@ function handleEvents() {
       case 'dash':
         fx.dust(e.x - Math.cos(e.a) * 26, e.y + 14 - Math.sin(e.a) * 14, { n: 5, color: dustColor(), vx: -Math.cos(e.a) * 90, vy: -Math.sin(e.a) * 60, size: 10 });
         break;
+      case 'rope': {
+        wobble.push({ side: e.side, x: e.x, y: e.y, t0: performance.now() / 1000, amp: Math.min(30, 6 + e.v / 22) });
+        if (wobble.length > 12) wobble.shift();
+        if (e.run) {
+          fx.float(e.x, e.y - 100, 'BOING!', { size: 22, color: '#7ef0ff', life: 0.7, rise: 40 });
+          if (performance.now() - bumpSfxAt > 120) { bumpSfxAt = performance.now(); sfx.bump(); }
+        }
+        break;
+      }
+      case 'chair':
+        fx.pop(e.x, e.y - 30, 'CLANG!', { r: 52, fill: '#c3c6cf', color: '#e23a2c', life: 0.8, dy: -70 });
+        fx.sparks(e.x, e.y - 40, { n: 18, speed: 480, color: '#fbf1d8' });
+        fx.shake(10, 0.3);
+        sfx.bump();
+        break;
+      case 'loose':
+        banner('繩子變鬆了！撞得夠快就會翻出場外');
+        break;
+      case 'land': {
+        const theme = m.stage.theme;
+        if (theme === 'foam') { fx.splash(e.x, e.y + 6, { n: 20, color: '#ffffff' }); fx.stars(e.x, e.y - 20, { n: 6, color: '#ffffff', speed: 120 }); }
+        else if (theme === 'roof') { fx.splash(e.x, e.y + 8, { n: 12, color: '#bcd9e6' }); fx.dust(e.x, e.y + 8, { n: 6, color: '#c9cdd6', size: 14, speed: 90 }); }
+        else { fx.dust(e.x, e.y + 8, { n: 10, color: '#8a86a6', size: 16, speed: 100 }); fx.debris(e.x, e.y, { n: 6, colors: ['#c3c6cf', '#1b1a1f'] }); }
+        fx.pop(e.x, e.y - 40, 'THUD!', { r: 34, fill: '#fbf1d8', color: '#1b1a1f', life: 0.6, dy: -40 });
+        fx.shake(6, 0.2);
+        sfx.bump();
+        break;
+      }
       case 'out': {
         const v = byId(e.id), k = byId(e.by);
-        fx.pop(e.x, e.y, 'OUT!', { r: 46, fill: '#e23a2c', color: '#ffcf33', life: 0.9, dy: -60 });
+        fx.pop(e.x, Math.max(70, e.y - 40), 'OUT!', { r: 46, fill: '#e23a2c', color: '#ffcf33', life: 0.9, dy: -60 });
+        fx.float(e.x, Math.max(90, e.y - 150), 'OVER THE TOP!', { size: 30, color: '#ffcf33', life: 1.3 });
+        wobble.push({ side: e.side, x: e.x, y: e.y, t0: performance.now() / 1000, amp: 30 });
         fx.shake(9, 0.3);
-        splashes.push({ id: e.id, at: SUMO.fallTime * 0.6 });
         sfx.bump();
-        if (v && !v.bot) toast(k ? `${k.name} 把 ${v.name} 撞下擂台！` : `${v.name} 自己掉下去了`, k ? k.color : v.color);
-        else if (k) toast(`${k.name} 把 ${v.name} 撞下擂台！`, k.color);
+        if (v && !v.bot) toast(k ? `${k.name} 把 ${v.name} 丟出場外！` : `${v.name} 自己翻出場外了`, k ? k.color : v.color);
+        else if (k) toast(`${k.name} 把 ${v.name} 丟出場外！`, k.color);
         room.sendTo(e.id, { t: 'fx', k: 'down', name: k ? k.name : '' });
         if (k) room.sendTo(k.id, { t: 'fx', k: 'ko', name: v.name });
         break;
@@ -157,10 +191,10 @@ function handleEvents() {
           sfx.bump();
         } else {
           fx.stars(e.x, e.y - 20, { n: 8 });
-          fx.float(e.x, e.y - 110, def.name + '！', { size: 26, color: e.kind === 'chili' ? '#ff8a4c' : '#fbf1d8' });
+          fx.float(e.x, e.y - 110, def.name + '！', { size: 26, color: e.kind === 'energy' ? '#7ef0ff' : '#fbf1d8' });
           sfx.lap();
         }
-        if (p && !p.bot) toast(e.kind === 'banana' ? `${p.name} 踩到香蕉皮 🍌` : `${p.name} 吃到${def.name} ${ITEM_ICON[e.kind]}`, p.color);
+        if (p && !p.bot) toast(e.kind === 'banana' ? `${p.name} 踩到香蕉皮 🍌` : `${p.name} 拿到${def.name} ${def.icon}`, p.color);
         room.sendTo(e.id, { t: 'fx', k: 'item', kind: e.kind });
         break;
       }
@@ -198,9 +232,9 @@ function showResults() {
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
   showPodium(list, {
-    sub: (r) => `拿下 ${r.pts} 回合・撞下 ${r.ko} 人`,
-    tail: (r) => `★ ${r.pts}・撞下 ${r.ko}`,
-    note: (r) => `掉下去 ${r.falls} 次`,
+    sub: (r) => `拿下 ${r.pts} 回合・丟出場外 ${r.ko} 人`,
+    tail: (r) => `★ ${r.pts}・丟出 ${r.ko}`,
+    note: (r) => `被丟出去 ${r.falls} 次`,
   });
   $('results').classList.remove('hidden');
   requestAnimationFrame(startConfetti);
@@ -224,22 +258,11 @@ function resize() {
 }
 window.addEventListener('resize', () => { if (S.match) resize(); });
 
-const splashes = [];             // 掉下去的人：落水那一刻噴水花（土俵是揚起塵土）
 function updateFx(dt) {
   const m = S.match;
   fx.update(dt);
   if (ambient) ambient.update(dt);
   if (wind) wind.update(dt);
-  for (let i = splashes.length - 1; i >= 0; i--) {
-    const sp = splashes[i];
-    const p = m.players.find((q) => q.id === sp.id);
-    if (!p || p.fallT >= sp.at || !p.alive) {
-      splashes.splice(i, 1);
-      if (!p) continue;
-      if (m.stage.theme === 'dohyo') { fx.dust(p.x, p.y + 12, { n: 9, color: '#ead2a6', size: 14, speed: 90 }); fx.debris(p.x, p.y, { n: 6 }); }
-      else fx.splash(p.x, p.y + 12, { n: 18, color: m.stage.theme === 'ice' ? '#e6f6fc' : '#d8eef6' });
-    }
-  }
   // 快速移動時腳邊揚起一點塵土（冰上是冰屑）
   if (m.state === 'fight') {
     for (const p of m.standing()) {
@@ -263,25 +286,36 @@ function render(now, dt) {
   mm[4] += sx * view.dpr; mm[5] += sy * view.dpr;
   ctx.setTransform(...mm);
   const t = now / 1000;
-  drawRing(ctx, m.stage, m.R, Math.max(0, m.time));
+  const water = m.stage.theme === 'foam';
+  const fxOf = (p) => {
+    const tt = squash.get(p.id);
+    const k = tt ? (now - tt) / 220 : 1;
+    return {
+      water, squash: k < 1 ? Math.sin(k * Math.PI) * 0.16 : 0,
+      giant: Math.max(0, p.giantUntil - m.time), energy: Math.max(0, p.energyUntil - m.time), chair: Math.max(0, p.chairUntil - m.time),
+    };
+  };
+  // 依位置分層：擂台後面的場邊 → 後面的繩子 → 台上（前後排序）→ 前面的繩子 → 擂台前面的場邊
+  const layers = { back: [], ring: [], front: [] };
+  for (const p of m.players) layers[layerOf(p)].push(p);
+  const byY = (a, b) => a.y - b.y;
+  for (const p of layers.back.sort(byY)) drawSumoFighter(ctx, p, t, fxOf(p));
+  while (wobble.length && t - wobble[0].t0 > 1.5) wobble.shift();
+  const ropeOpt = { loose: m.loose, wobble, time: t };
+  drawRopes(ctx, m.stage, 'back', ropeOpt);
   for (const it of m.items) drawSumoItem(ctx, it, m.time);
   drawWindArrow(ctx, m.wind, t);
   fx.drawGround(ctx);
-  const water = m.stage.theme !== 'dohyo';
-  const list = m.players.filter((p) => p.alive).sort((a, b) => (a.falling === b.falling ? a.y - b.y : a.falling ? -1 : 1));
+  // 台上：還站著的在上層，被丟出去還在飛的照位置排
+  for (const p of layers.ring.sort(byY)) drawSumoFighter(ctx, p, t, fxOf(p));
+  drawRopes(ctx, m.stage, 'front', ropeOpt);
+  for (const p of layers.front.sort(byY)) drawSumoFighter(ctx, p, t, fxOf(p));
+  if (m.stage.theme === 'roof') drawPostFlags(ctx, m.stage, m.wind, t);
   const order = m.standings();
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
-  for (const p of list) {
-    const tt = squash.get(p.id);
-    const k = tt ? (now - tt) / 220 : 1;
-    drawSumoFighter(ctx, p, t, {
-      water, squash: k < 1 ? Math.sin(k * Math.PI) * 0.16 : 0,
-      giant: Math.max(0, p.giantUntil - m.time), chili: Math.max(0, p.chiliUntil - m.time),
-    });
-  }
-  if (m.stage.theme === 'typhoon') drawStormFlags(ctx, m.stage, m.wind, t);
-  for (const p of list) drawSumoTag(ctx, p, rank.get(p.id), m.time < p.giantUntil ? SUMO.giantScale : 1);
+  for (const p of m.players) drawSumoTag(ctx, p, rank.get(p.id), m.time < p.giantUntil ? SUMO.giantScale : 1, p.id === champId);
   fx.drawAir(ctx);
+  drawLights(ctx, m.stage, t);
   if (wind) wind.draw(ctx);
   if (ambient) ambient.draw(ctx);
 }
@@ -292,6 +326,9 @@ function updateHud(now) {
   hudAt = now;
   const m = S.match;
   $('hud-timer').textContent = `ROUND ${m.round}/${m.rounds}`;
+  // 冠軍腰帶：拿最多回合的人（同分就沒有）
+  const top = m.standings();
+  champId = top[0] && top[0].pts > 0 && (!top[1] || top[1].pts < top[0].pts) ? top[0].id : null;
   renderRank(m.standings().map((p) => ({
     id: p.id, name: p.name, color: p.color, chara: p.chara,
     text: `★ ${p.pts}`, cls: p.alive && !p.falling ? '' : 'dead',
@@ -313,7 +350,7 @@ function sendStatus(now) {
       rd: m.round, R: m.rounds, pts: p.pts, ko: p.ko, rk: i + 1, n: order.length,
       up: p.alive && !p.falling ? 1 : 0, left,
       dash: Math.round((p.dashCd / SUMO.dashCd) * 100) / 100,
-      pw: m.time < p.giantUntil ? 'giant' : m.time < p.chiliUntil ? 'chili' : p.slipT > 0 ? 'banana' : '',
+      pw: m.time < p.giantUntil ? 'giant' : m.time < p.chairUntil ? 'chair' : m.time < p.energyUntil ? 'energy' : p.slipT > 0 ? 'banana' : '',
       wd: m.wind && m.wind.phase !== 'calm' ? arrowOf(m.wind.a) : '',
     });
   });

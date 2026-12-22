@@ -1,5 +1,5 @@
 // 手機搖桿：加入房間、角色設定、選車／選武器，比賽時當搖桿
-// （賽車按鍵、射擊雙搖桿、相撲／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
+// （賽車按鍵、射擊雙搖桿、摔角／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
 
 import { CARS, COLORS, FUN_NAMES, STAT_LABELS, carById, trackById } from './config.js';
 import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS } from './brawl.js';
@@ -65,7 +65,7 @@ const inPad = () => PADS.includes(current);
 const GAMES = {
   racer: { name: '派對賽車', flag: 'flag', gear: '車庫' },
   brawl: { name: '彩彈大亂鬥', flag: 'flag paint', gear: '武器庫' },
-  sumo: { name: '相撲擂台', flag: 'flag sumo' },
+  sumo: { name: '摔角擂台', flag: 'flag sumo' },
   soccer: { name: '三對三足球', flag: 'flag ball' },
   dice: { name: '吹牛骰', flag: 'flag die' },
   spy: { name: '找臥底', flag: 'flag spy' },
@@ -1121,7 +1121,7 @@ addEventListener('keyup', (e) => {
   if (LIVE_PADS.includes(current)) applyKeys();
 });
 
-// ── 相撲擂台、三對三足球：單搖桿 ───────────────────────
+// ── 摔角擂台、三對三足球：單搖桿 ───────────────────────
 
 function enterStick(name) {
   for (const k of Object.keys(bin)) bin[k] = 0;
@@ -1142,7 +1142,7 @@ function enterStick(name) {
   kick.dataset.sfx = dodge ? 'WHAM!' : 'BOOM!';
   const push = $('btn-push');
   push.querySelector('span').textContent = dodge ? '接球' : soccer ? '衝刺' : '衝撞';
-  push.dataset.sfx = dodge ? 'CATCH!' : soccer ? 'ZOOM!' : 'BAM!';
+  push.dataset.sfx = dodge ? 'CATCH!' : soccer ? 'ZOOM!' : 'SLAM!';
   document.getElementById('c-stick').className = 'screen ' + game;
   show('c-stick');
 }
@@ -1175,10 +1175,11 @@ function onStickStatus(m) {
     push.style.setProperty('--charge', 1 - m.dash);
     push.classList.toggle('full', m.dash <= 0);
     $('k-stat').textContent = `ROUND ${m.rd}/${m.R}`;
-    const pw = { giant: '🍙 變大中', chili: '🌶️ 連續衝撞', banana: '🍌 滑倒了' }[m.pw];
-    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>撞下 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
+    const pw = { giant: '💪 變大中', energy: '⚡ 連續衝撞', chair: '🪑 拿著鐵椅', banana: '🍌 滑倒了' }[m.pw];
+    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>丟出 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
       (pw ? `<span class="ks-pw ${m.pw}">${pw}</span>` : '') + (m.wd ? `<span class="ks-wind">強風 ${m.wd}</span>` : '');
     const out = $('k-out');
+    $('k-out-title').textContent = '被丟出場外了！';
     out.classList.toggle('hidden', !!m.up || m.ph === 'count');
     if (m.ph === 'end' && m.up) { msg.textContent = '你撐到最後！'; msg.className = 'pad-msg done'; }
   } else {
@@ -1591,7 +1592,7 @@ function onPartyFx(m, msgId) {
     case 'kick': vibrate(m.fire ? [30, 20, 60] : 15); if (m.fire) flashMsg('火焰射門！🔥', msgId); return true;
     case 'item':
       vibrate(m.kind === 'banana' ? [120, 60, 120] : [30, 30, 30]);
-      flashMsg({ giant: '大飯糰！變大變重', chili: '辣椒！衝撞冷卻變短', banana: '踩到香蕉皮！' }[m.kind] || '', msgId);
+      flashMsg({ protein: '蛋白粉！變大變重', energy: '能量飲料！衝撞冷卻變短', chair: '拿到鐵椅！下一撞把人打飛', banana: '踩到香蕉皮！' }[m.kind] || '', msgId);
       return true;
     case 'wind': vibrate([40, 40, 40]); flashMsg(`強風要來了 ${m.a}`, msgId); return true;
     case 'tackle': vibrate([20, 20, 40]); flashMsg(`鏟到 ${m.name}！`, msgId); return true;
@@ -1612,7 +1613,7 @@ function onPartyFx(m, msgId) {
 }
 
 function partyResultSub(r) {
-  if (game === 'sumo') return `拿下 ${r.pts} 回合・撞下 ${r.ko} 人`;
+  if (game === 'sumo') return `拿下 ${r.pts} 回合・丟出場外 ${r.ko} 人`;
   if (game === 'soccer') return `紅隊 ${r.red} : ${r.blue} 藍隊・你進了 ${r.goals} 球`;
   if (game === 'dice') return `罰了 ${r.pen} 杯・被抓包 ${r.caught} 次`;
   if (game === 'dodge') return `紅隊 ${r.red} : ${r.blue} 藍隊・打中 ${r.hits} 人・接住 ${r.catches} 球`;
@@ -1681,12 +1682,12 @@ function onFx(m) {
     case 'ko':
       vibrate([30, 30, 60]);
       if (current === 'c-brawl') flashMsg(`擊倒 ${m.name}！`, 'b-msg');
-      if (current === 'c-stick') flashMsg(`撞下 ${m.name}！`, 'k-msg');
+      if (current === 'c-stick') flashMsg(`把 ${m.name} 丟出場外！`, 'k-msg');
       break;
     case 'down':
       vibrate([200, 80, 200]);
       $('b-dead-by').textContent = m.name ? `被 ${m.name} 擊倒` : '';
-      $('k-out-by').textContent = m.name ? `被 ${m.name} 撞下去` : '自己滑出去了';
+      $('k-out-by').textContent = m.name ? `被 ${m.name} 丟出去` : '自己翻出去了';
       break;
     case 'power':
       vibrate(30);

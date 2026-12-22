@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""產生相撲擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手、德州撲克的主機頁（共用同一個版型）。
+"""產生摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手、德州撲克的主機頁（共用同一個版型）。
 
 用法：python3 tools/make-hosts.py（在 party-racer 資料夾執行）
 改版型時改這裡再重新產生，各頁就會一起更新。
@@ -43,7 +43,7 @@ HUD_COMMON = """  <div id="hud-count" class="hud-count"></div>
 
 GAMES = [
     dict(
-        file='sumo.html', title='相撲擂台', cls='host sumo', flag='flag sumo', start='開打！', script='sumo-host.js',
+        file='sumo.html', title='摔角擂台', cls='host sumo', flag='flag sumo', start='開打！', script='sumo-host.js',
         settings='      <div id="track-list" class="track-list arena-list"></div>\n      <div id="track-info" class="track-info"></div>\n'
         + setting('回合數', 'round-chips', '回合數') + setting('道具', 'item-chips', '擂台道具') + BOTS,
         stage="""  <canvas id="game"></canvas>

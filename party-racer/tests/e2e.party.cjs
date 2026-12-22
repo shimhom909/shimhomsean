@@ -1,4 +1,4 @@
-// 相撲擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克的瀏覽器端對端測試：
+// 摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克的瀏覽器端對端測試：
 // 每個遊戲都是 首頁選遊戲 → 主機開房 → 手機加入選角色 → 加電腦 → 開始 → 手機操作 → 結果 → 回等候室。
 // 用 ?net=local，不需要網路。需要 Playwright：node tests/e2e.party.cjs
 const http = require('http');
@@ -70,24 +70,24 @@ function check(cond, msg) {
       await phone.close();
     }
 
-    // ── 相撲擂台 ──
+    // ── 摔角擂台 ──
     {
       const { host, phone } = await open('sumo', 3);
-      await host.click('#track-list .track-card[data-id="ice"]');
-      check(await phone.waitForFunction(() => /冰上擂台/.test(document.getElementById('wait-track').textContent)).then(() => true), '相撲：手機等待畫面顯示下一場是冰上擂台');
+      await host.click('#track-list .track-card[data-id="foam"]');
+      check(await phone.waitForFunction(() => /泡泡擂台/.test(document.getElementById('wait-track').textContent)).then(() => true), '摔角：手機等待畫面顯示下一場是泡泡擂台');
       await host.click('#start-btn');
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
-      check(await phone.$eval('#btn-kick', (el) => el.classList.contains('hidden')), '相撲：手機是單搖桿＋衝撞（沒有射門鍵）');
-      check((await phone.textContent('#btn-push')).includes('衝撞'), '相撲：按鈕寫「衝撞」');
+      check(await phone.$eval('#btn-kick', (el) => el.classList.contains('hidden')), '摔角：手機是單搖桿＋衝撞（沒有射門鍵）');
+      check((await phone.textContent('#btn-push')).includes('衝撞'), '摔角：按鈕寫「衝撞」');
       await host.waitForFunction(() => window.__host.match && window.__host.match.state === 'fight', null, { timeout: 8000 });
       await phone.keyboard.down('Space');
       await host.waitForFunction(() => window.__host.match.players.find((p) => !p.bot).input.d === 1, null, { timeout: 3000 });
       await phone.keyboard.up('Space');
-      check(true, '相撲：手機按衝撞，主機收到');
+      check(true, '摔角：手機按衝撞，主機收到');
       await phone.waitForFunction(() => /ROUND/.test(document.getElementById('k-stat').textContent));
-      check(true, '相撲：手機顯示回合數');
-      await finish('相撲', host, phone, async () => {
-        check(/回合/.test(await phone.textContent('#r-sub')), '相撲：手機結果顯示拿下幾回合');
+      check(true, '摔角：手機顯示回合數');
+      await finish('摔角', host, phone, async () => {
+        check(/回合/.test(await phone.textContent('#r-sub')), '摔角：手機結果顯示拿下幾回合');
       });
     }
 

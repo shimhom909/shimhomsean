@@ -1,5 +1,5 @@
 // 主機共用的「房間」：連線、玩家資料、心跳、電腦玩家、QR code、等候室 8 個位置。
-// 每個遊戲的主機頁都用它（賽車、大亂鬥、相撲、足球、吹牛骰、找臥底），各自只寫遊戲本身的部分。
+// 每個遊戲的主機頁都用它（賽車、大亂鬥、摔角、足球、吹牛骰、找臥底），各自只寫遊戲本身的部分。
 
 import { CARS, COLORS, MAX_PLAYERS, FUN_NAMES } from './config.js';
 import { WEAPONS } from './brawl.js';
