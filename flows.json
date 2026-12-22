@@ -1,13 +1,13 @@
 {
- "generated_at": "2026-12-16T09:53:36+00:00",
+ "generated_at": "2026-12-22T10:55:47+00:00",
  "insider_window_days": 90,
  "themes": {
   "光通訊矽光子": {
-   "insider_net": -38,
-   "insider_buy_usd": 53293152,
-   "insider_sell_usd": 118809643,
-   "insider_n_buy": 36,
-   "insider_n_sell": 146,
+   "insider_net": -42,
+   "insider_buy_usd": 52072867,
+   "insider_sell_usd": 126097116,
+   "insider_n_buy": 34,
+   "insider_n_sell": 157,
    "short_pct": 7.6,
    "short_chg": 12.1,
    "short_cover": 9,
@@ -16,9 +16,9 @@
   "AI互連ASIC": {
    "insider_net": -99,
    "insider_buy_usd": 9709680,
-   "insider_sell_usd": 1394858411,
+   "insider_sell_usd": 1432388111,
    "insider_n_buy": 1,
-   "insider_n_sell": 590,
+   "insider_n_sell": 682,
    "short_pct": 4.8,
    "short_chg": 13.7,
    "short_cover": 15,
@@ -27,9 +27,9 @@
   "半導體設備": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 38075528,
+   "insider_sell_usd": 49658183,
    "insider_n_buy": 0,
-   "insider_n_sell": 28,
+   "insider_n_sell": 30,
    "short_pct": 5.3,
    "short_chg": 24.4,
    "short_cover": 8,
@@ -38,9 +38,9 @@
   "HBM記憶體儲存": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 85777266,
+   "insider_sell_usd": 78359294,
    "insider_n_buy": 0,
-   "insider_n_sell": 162,
+   "insider_n_sell": 153,
    "short_pct": 3.6,
    "short_chg": -3.4,
    "short_cover": 5,
@@ -49,9 +49,9 @@
   "AI伺服器硬體": {
    "insider_net": -100,
    "insider_buy_usd": 380381,
-   "insider_sell_usd": 349609818,
+   "insider_sell_usd": 341931628,
    "insider_n_buy": 12,
-   "insider_n_sell": 242,
+   "insider_n_sell": 240,
    "short_pct": 13.0,
    "short_chg": 18.1,
    "short_cover": 6,
@@ -69,12 +69,12 @@
    "n": 7
   },
   "發電端": {
-   "insider_net": -72,
-   "insider_buy_usd": 2245400,
-   "insider_sell_usd": 13646436,
-   "insider_n_buy": 24,
-   "insider_n_sell": 11,
-   "short_pct": 18.3,
+   "insider_net": -78,
+   "insider_buy_usd": 2120280,
+   "insider_sell_usd": 16890214,
+   "insider_n_buy": 22,
+   "insider_n_sell": 15,
+   "short_pct": 18.5,
    "short_chg": 10.2,
    "short_cover": 9,
    "n": 9
@@ -82,9 +82,9 @@
   "核能SMR": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 4832283,
+   "insider_sell_usd": 4836232,
    "insider_n_buy": 0,
-   "insider_n_sell": 30,
+   "insider_n_sell": 31,
    "short_pct": 24.5,
    "short_chg": -0.7,
    "short_cover": 5,
@@ -92,9 +92,9 @@
   },
   "鈾核燃料": {
    "insider_net": 100,
-   "insider_buy_usd": 491855,
+   "insider_buy_usd": 591977,
    "insider_sell_usd": 0,
-   "insider_n_buy": 7,
+   "insider_n_buy": 8,
    "insider_n_sell": 0,
    "short_pct": 13.9,
    "short_chg": 13.2,
@@ -102,11 +102,11 @@
    "n": 6
   },
   "太空": {
-   "insider_net": -98,
-   "insider_buy_usd": 1176394,
-   "insider_sell_usd": 102416373,
-   "insider_n_buy": 5,
-   "insider_n_sell": 84,
+   "insider_net": -95,
+   "insider_buy_usd": 1200254,
+   "insider_sell_usd": 46503423,
+   "insider_n_buy": 6,
+   "insider_n_sell": 73,
    "short_pct": 16.5,
    "short_chg": 3.4,
    "short_cover": 7,
@@ -115,9 +115,9 @@
   "國防軍事": {
    "insider_net": -99,
    "insider_buy_usd": 201091,
-   "insider_sell_usd": 27255932,
+   "insider_sell_usd": 27142873,
    "insider_n_buy": 1,
-   "insider_n_sell": 27,
+   "insider_n_sell": 28,
    "short_pct": 4.1,
    "short_chg": 9.2,
    "short_cover": 7,
@@ -126,9 +126,9 @@
   "量子運算": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 3318533,
+   "insider_sell_usd": 3323454,
    "insider_n_buy": 0,
-   "insider_n_sell": 10,
+   "insider_n_sell": 11,
    "short_pct": 22.1,
    "short_chg": 7.6,
    "short_cover": 5,
@@ -137,31 +137,31 @@
   "網路安全": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 397275178,
+   "insider_sell_usd": 395576812,
    "insider_n_buy": 0,
-   "insider_n_sell": 923,
+   "insider_n_sell": 869,
    "short_pct": 5.9,
    "short_chg": 1.8,
    "short_cover": 12,
    "n": 12
   },
   "軟體SaaS": {
-   "insider_net": -71,
-   "insider_buy_usd": 139734074,
-   "insider_sell_usd": 817489162,
-   "insider_n_buy": 60,
-   "insider_n_sell": 567,
+   "insider_net": -63,
+   "insider_buy_usd": 143432236,
+   "insider_sell_usd": 632605928,
+   "insider_n_buy": 78,
+   "insider_n_sell": 563,
    "short_pct": 4.5,
    "short_chg": -3.5,
    "short_cover": 11,
    "n": 11
   },
   "機器人自動化": {
-   "insider_net": -90,
+   "insider_net": -91,
    "insider_buy_usd": 3196452,
-   "insider_sell_usd": 63908710,
+   "insider_sell_usd": 66654115,
    "insider_n_buy": 2,
-   "insider_n_sell": 69,
+   "insider_n_sell": 70,
    "short_pct": 9.7,
    "short_chg": -1.8,
    "short_cover": 5,
@@ -170,9 +170,9 @@
   "電動車充電": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 1784283,
+   "insider_sell_usd": 13642844,
    "insider_n_buy": 0,
-   "insider_n_sell": 11,
+   "insider_n_sell": 9,
    "short_pct": 26.2,
    "short_chg": -3.3,
    "short_cover": 5,
@@ -180,9 +180,9 @@
   },
   "鋰電池材料": {
    "insider_net": 70,
-   "insider_buy_usd": 3749981,
+   "insider_buy_usd": 3752041,
    "insider_sell_usd": 653114,
-   "insider_n_buy": 12,
+   "insider_n_buy": 13,
    "insider_n_sell": 4,
    "short_pct": 12.7,
    "short_chg": 4.7,
@@ -201,22 +201,22 @@
    "n": 5
   },
   "油氣服務": {
-   "insider_net": -84,
-   "insider_buy_usd": 531000,
-   "insider_sell_usd": 6030570,
-   "insider_n_buy": 1,
-   "insider_n_sell": 7,
+   "insider_net": -80,
+   "insider_buy_usd": 634860,
+   "insider_sell_usd": 5599470,
+   "insider_n_buy": 2,
+   "insider_n_sell": 6,
    "short_pct": 4.5,
    "short_chg": 0.1,
    "short_cover": 6,
    "n": 6
   },
   "貴金屬礦": {
-   "insider_net": 48,
+   "insider_net": 65,
    "insider_buy_usd": 13656132,
-   "insider_sell_usd": 4833059,
+   "insider_sell_usd": 2920860,
    "insider_n_buy": 8,
-   "insider_n_sell": 12,
+   "insider_n_sell": 7,
    "short_pct": 4.9,
    "short_chg": 13.7,
    "short_cover": 6,
@@ -280,15 +280,15 @@
    },
    "AMD": {
     "buy_usd": 0,
-    "sell_usd": 58156362,
+    "sell_usd": 78756709,
     "n_buy": 0,
-    "n_sell": 41
+    "n_sell": 52
    },
    "ANET": {
     "buy_usd": 0,
-    "sell_usd": 398348201,
+    "sell_usd": 457259054,
     "n_buy": 0,
-    "n_sell": 111
+    "n_sell": 133
    },
    "APH": {
     "buy_usd": 0,
@@ -298,9 +298,9 @@
    },
    "ARM": {
     "buy_usd": 0,
-    "sell_usd": 6132657,
+    "sell_usd": 3012657,
     "n_buy": 0,
-    "n_sell": 3
+    "n_sell": 2
    },
    "ASML": {
     "buy_usd": 0,
@@ -316,21 +316,21 @@
    },
    "AVAV": {
     "buy_usd": 0,
-    "sell_usd": 0,
+    "sell_usd": 13063,
     "n_buy": 0,
-    "n_sell": 0
+    "n_sell": 1
    },
    "AVGO": {
     "buy_usd": 0,
-    "sell_usd": 250006184,
+    "sell_usd": 500012407,
     "n_buy": 0,
-    "n_sell": 16
+    "n_sell": 49
    },
    "BE": {
     "buy_usd": 0,
-    "sell_usd": 6507906,
+    "sell_usd": 9751684,
     "n_buy": 0,
-    "n_sell": 6
+    "n_sell": 10
    },
    "BKR": {
     "buy_usd": 531000,
@@ -340,9 +340,9 @@
    },
    "BKSY": {
     "buy_usd": 0,
-    "sell_usd": 2513168,
+    "sell_usd": 1825088,
     "n_buy": 0,
-    "n_sell": 18
+    "n_sell": 15
    },
    "BWXT": {
     "buy_usd": 0,
@@ -352,9 +352,9 @@
    },
    "CBRS": {
     "buy_usd": 0,
-    "sell_usd": 162466031,
+    "sell_usd": 175660628,
     "n_buy": 0,
-    "n_sell": 141
+    "n_sell": 155
    },
    "CCJ": {
     "buy_usd": 0,
@@ -364,9 +364,9 @@
    },
    "CDNS": {
     "buy_usd": 0,
-    "sell_usd": 4282298,
+    "sell_usd": 5970558,
     "n_buy": 0,
-    "n_sell": 33
+    "n_sell": 44
    },
    "CHKP": {
     "buy_usd": 0,
@@ -376,51 +376,51 @@
    },
    "CHPT": {
     "buy_usd": 0,
-    "sell_usd": 164485,
+    "sell_usd": 0,
     "n_buy": 0,
-    "n_sell": 4
+    "n_sell": 0
    },
    "CIEN": {
     "buy_usd": 0,
-    "sell_usd": 11843478,
+    "sell_usd": 10868405,
     "n_buy": 0,
-    "n_sell": 17
+    "n_sell": 18
    },
    "COHR": {
-    "buy_usd": 53293152,
-    "sell_usd": 637740,
-    "n_buy": 36,
-    "n_sell": 2
+    "buy_usd": 52072867,
+    "sell_usd": 1575061,
+    "n_buy": 34,
+    "n_sell": 4
    },
    "COHU": {
     "buy_usd": 0,
-    "sell_usd": 6795546,
+    "sell_usd": 3486736,
     "n_buy": 0,
     "n_sell": 5
    },
    "CRDO": {
     "buy_usd": 0,
-    "sell_usd": 72202077,
+    "sell_usd": 75923808,
     "n_buy": 0,
-    "n_sell": 103
+    "n_sell": 113
    },
    "CRM": {
-    "buy_usd": 999451,
+    "buy_usd": 0,
     "sell_usd": 25439112,
-    "n_buy": 1,
+    "n_buy": 0,
     "n_sell": 7
    },
    "CRWD": {
     "buy_usd": 0,
-    "sell_usd": 96098812,
+    "sell_usd": 82842937,
     "n_buy": 0,
-    "n_sell": 412
+    "n_sell": 348
    },
    "CRWV": {
     "buy_usd": 0,
-    "sell_usd": 17867236,
+    "sell_usd": 12112664,
     "n_buy": 0,
-    "n_sell": 27
+    "n_sell": 24
    },
    "D": {
     "buy_usd": 0,
@@ -430,9 +430,9 @@
    },
    "DDOG": {
     "buy_usd": 0,
-    "sell_usd": 82787241,
+    "sell_usd": 89778285,
     "n_buy": 0,
-    "n_sell": 65
+    "n_sell": 86
    },
    "DELL": {
     "buy_usd": 0,
@@ -495,9 +495,9 @@
     "n_sell": 0
    },
    "FLNC": {
-    "buy_usd": 306863,
+    "buy_usd": 181743,
     "sell_usd": 0,
-    "n_buy": 4,
+    "n_buy": 2,
     "n_sell": 0
    },
    "FN": {
@@ -508,9 +508,9 @@
    },
    "FTI": {
     "buy_usd": 0,
-    "sell_usd": 431100,
+    "sell_usd": 0,
     "n_buy": 0,
-    "n_sell": 1
+    "n_sell": 0
    },
    "FTNT": {
     "buy_usd": 0,
@@ -532,21 +532,21 @@
    },
    "GLW": {
     "buy_usd": 0,
-    "sell_usd": 0,
+    "sell_usd": 5477629,
     "n_buy": 0,
-    "n_sell": 0
+    "n_sell": 2
    },
    "GOLD": {
     "buy_usd": 13656132,
-    "sell_usd": 1912199,
+    "sell_usd": 0,
     "n_buy": 8,
-    "n_sell": 5
+    "n_sell": 0
    },
    "GOOGL": {
     "buy_usd": 0,
-    "sell_usd": 165462,
+    "sell_usd": 137205,
     "n_buy": 0,
-    "n_sell": 4
+    "n_sell": 3
    },
    "HAL": {
     "buy_usd": 0,
@@ -562,9 +562,9 @@
    },
    "HPE": {
     "buy_usd": 0,
-    "sell_usd": 30611948,
+    "sell_usd": 28688330,
     "n_buy": 0,
-    "n_sell": 19
+    "n_sell": 20
    },
    "HUBB": {
     "buy_usd": 0,
@@ -598,9 +598,9 @@
    },
    "ISRG": {
     "buy_usd": 0,
-    "sell_usd": 19812604,
+    "sell_usd": 22178486,
     "n_buy": 0,
-    "n_sell": 19
+    "n_sell": 20
    },
    "KGC": {
     "buy_usd": 0,
@@ -610,20 +610,20 @@
    },
    "KLAC": {
     "buy_usd": 0,
-    "sell_usd": 13900451,
+    "sell_usd": 27845840,
     "n_buy": 0,
-    "n_sell": 2
+    "n_sell": 3
    },
    "KTOS": {
     "buy_usd": 201091,
-    "sell_usd": 1563550,
+    "sell_usd": 1437428,
     "n_buy": 1,
     "n_sell": 9
    },
    "LAC": {
-    "buy_usd": 176173,
+    "buy_usd": 178233,
     "sell_usd": 0,
-    "n_buy": 4,
+    "n_buy": 5,
     "n_sell": 0
    },
    "LCID": {
@@ -646,9 +646,9 @@
    },
    "LITE": {
     "buy_usd": 0,
-    "sell_usd": 32651888,
+    "sell_usd": 30777753,
     "n_buy": 0,
-    "n_sell": 20
+    "n_sell": 16
    },
    "LMT": {
     "buy_usd": 0,
@@ -664,15 +664,15 @@
    },
    "LUNR": {
     "buy_usd": 0,
-    "sell_usd": 2317288,
+    "sell_usd": 166789,
     "n_buy": 0,
-    "n_sell": 5
+    "n_sell": 2
    },
    "MDB": {
     "buy_usd": 0,
-    "sell_usd": 20267858,
+    "sell_usd": 19891938,
     "n_buy": 0,
-    "n_sell": 43
+    "n_sell": 42
    },
    "MP": {
     "buy_usd": 3573808,
@@ -682,9 +682,9 @@
    },
    "MRVL": {
     "buy_usd": 0,
-    "sell_usd": 10026488,
+    "sell_usd": 11432062,
     "n_buy": 0,
-    "n_sell": 7
+    "n_sell": 9
    },
    "MTSI": {
     "buy_usd": 0,
@@ -724,7 +724,7 @@
    },
    "NET": {
     "buy_usd": 0,
-    "sell_usd": 121259794,
+    "sell_usd": 120989208,
     "n_buy": 0,
     "n_sell": 143
    },
@@ -747,9 +747,9 @@
     "n_sell": 0
    },
    "NOV": {
-    "buy_usd": 0,
+    "buy_usd": 103860,
     "sell_usd": 0,
-    "n_buy": 0,
+    "n_buy": 1,
     "n_sell": 0
    },
    "NOW": {
@@ -760,9 +760,9 @@
    },
    "NVDA": {
     "buy_usd": 0,
-    "sell_usd": 320162894,
+    "sell_usd": 9496008,
     "n_buy": 0,
-    "n_sell": 24
+    "n_sell": 19
    },
    "NXE": {
     "buy_usd": 0,
@@ -772,15 +772,15 @@
    },
    "OKLO": {
     "buy_usd": 0,
-    "sell_usd": 4611330,
+    "sell_usd": 4615279,
     "n_buy": 0,
-    "n_sell": 28
+    "n_sell": 29
    },
    "OKTA": {
     "buy_usd": 0,
-    "sell_usd": 17136372,
+    "sell_usd": 18316605,
     "n_buy": 0,
-    "n_sell": 34
+    "n_sell": 36
    },
    "ON": {
     "buy_usd": 0,
@@ -802,27 +802,27 @@
    },
    "PANW": {
     "buy_usd": 0,
-    "sell_usd": 69930213,
+    "sell_usd": 80563690,
     "n_buy": 0,
-    "n_sell": 72
+    "n_sell": 90
    },
    "PATH": {
     "buy_usd": 0,
-    "sell_usd": 36050244,
+    "sell_usd": 35483691,
     "n_buy": 0,
-    "n_sell": 9
+    "n_sell": 8
    },
    "PL": {
     "buy_usd": 0,
-    "sell_usd": 2682469,
+    "sell_usd": 2154591,
     "n_buy": 0,
     "n_sell": 5
    },
    "PLTR": {
     "buy_usd": 122253519,
-    "sell_usd": 243260043,
+    "sell_usd": 247810601,
     "n_buy": 3,
-    "n_sell": 139
+    "n_sell": 147
    },
    "POET": {
     "buy_usd": 0,
@@ -844,21 +844,21 @@
    },
    "QBTS": {
     "buy_usd": 0,
-    "sell_usd": 175835,
+    "sell_usd": 180756,
     "n_buy": 0,
-    "n_sell": 1
+    "n_sell": 2
    },
    "QCOM": {
     "buy_usd": 0,
-    "sell_usd": 2081787,
+    "sell_usd": 5559048,
     "n_buy": 0,
-    "n_sell": 21
+    "n_sell": 27
    },
    "QLYS": {
     "buy_usd": 0,
-    "sell_usd": 4653858,
+    "sell_usd": 4498416,
     "n_buy": 0,
-    "n_sell": 57
+    "n_sell": 52
    },
    "QS": {
     "buy_usd": 0,
@@ -874,14 +874,14 @@
    },
    "RBRK": {
     "buy_usd": 0,
-    "sell_usd": 19784050,
+    "sell_usd": 19140128,
     "n_buy": 0,
-    "n_sell": 105
+    "n_sell": 100
    },
    "RDW": {
-    "buy_usd": 150993,
+    "buy_usd": 174853,
     "sell_usd": 10539793,
-    "n_buy": 2,
+    "n_buy": 3,
     "n_sell": 1
    },
    "RGTI": {
@@ -958,15 +958,15 @@
    },
    "SNDK": {
     "buy_usd": 0,
-    "sell_usd": 4515521,
+    "sell_usd": 3474557,
     "n_buy": 0,
-    "n_sell": 12
+    "n_sell": 11
    },
    "SNOW": {
     "buy_usd": 0,
-    "sell_usd": 344485499,
+    "sell_usd": 166100690,
     "n_buy": 0,
-    "n_sell": 124
+    "n_sell": 79
    },
    "SNPS": {
     "buy_usd": 0,
@@ -982,9 +982,9 @@
    },
    "SPCX": {
     "buy_usd": 0,
-    "sell_usd": 52546493,
+    "sell_usd": 0,
     "n_buy": 0,
-    "n_sell": 5
+    "n_sell": 0
    },
    "SQM": {
     "buy_usd": 0,
@@ -1011,10 +1011,10 @@
     "n_sell": 27
    },
    "TEAM": {
-    "buy_usd": 16481104,
-    "sell_usd": 9747768,
-    "n_buy": 56,
-    "n_sell": 46
+    "buy_usd": 21178717,
+    "sell_usd": 13722933,
+    "n_buy": 75,
+    "n_sell": 58
    },
    "TECK": {
     "buy_usd": 0,
@@ -1024,9 +1024,9 @@
    },
    "TEM": {
     "buy_usd": 0,
-    "sell_usd": 73255273,
+    "sell_usd": 49955998,
     "n_buy": 0,
-    "n_sell": 98
+    "n_sell": 89
    },
    "TENB": {
     "buy_usd": 0,
@@ -1036,20 +1036,20 @@
    },
    "TER": {
     "buy_usd": 0,
-    "sell_usd": 3206789,
+    "sell_usd": 4152865,
     "n_buy": 0,
-    "n_sell": 9
+    "n_sell": 10
    },
    "TSLA": {
     "buy_usd": 0,
-    "sell_usd": 1056782,
+    "sell_usd": 13079828,
     "n_buy": 0,
-    "n_sell": 1
+    "n_sell": 3
    },
    "UEC": {
-    "buy_usd": 252255,
+    "buy_usd": 352377,
     "sell_usd": 0,
-    "n_buy": 3,
+    "n_buy": 4,
     "n_sell": 0
    },
    "URG": {
@@ -1084,9 +1084,9 @@
    },
    "WDC": {
     "buy_usd": 0,
-    "sell_usd": 6720640,
+    "sell_usd": 343632,
     "n_buy": 0,
-    "n_sell": 10
+    "n_sell": 2
    },
    "WFRD": {
     "buy_usd": 0,
@@ -1108,14 +1108,14 @@
    },
    "ZS": {
     "buy_usd": 0,
-    "sell_usd": 8369841,
+    "sell_usd": 9183590,
     "n_buy": 0,
     "n_sell": 43
    }
   },
   "short": {
    "AAOI": {
-    "pct_float": 23.28,
+    "pct_float": 23.33,
     "chg_pct": 12.0
    },
    "ACMR": {
@@ -1191,7 +1191,7 @@
     "chg_pct": 3.0
    },
    "CBRS": {
-    "pct_float": 16.9,
+    "pct_float": 16.89,
     "chg_pct": 16.2
    },
    "CCJ": {
@@ -1219,7 +1219,7 @@
     "chg_pct": 17.0
    },
    "COHU": {
-    "pct_float": 17.77,
+    "pct_float": 17.76,
     "chg_pct": -6.6
    },
    "CRDO": {
@@ -1235,7 +1235,7 @@
     "chg_pct": 35.4
    },
    "CRWV": {
-    "pct_float": 28.73,
+    "pct_float": 28.75,
     "chg_pct": 31.5
    },
    "D": {
@@ -1287,7 +1287,7 @@
     "chg_pct": -15.1
    },
    "FLNC": {
-    "pct_float": 51.95,
+    "pct_float": 51.96,
     "chg_pct": 23.6
    },
    "FN": {
@@ -1419,7 +1419,7 @@
     "chg_pct": -9.7
    },
    "MU": {
-    "pct_float": 2.16,
+    "pct_float": 2.17,
     "chg_pct": 4.4
    },
    "MVST": {
@@ -1467,7 +1467,7 @@
     "chg_pct": 19.4
    },
    "NXE": {
-    "pct_float": 9.22,
+    "pct_float": 9.23,
     "chg_pct": 15.1
    },
    "OKLO": {
@@ -1499,7 +1499,7 @@
     "chg_pct": -3.0
    },
    "PL": {
-    "pct_float": 12.2,
+    "pct_float": 12.21,
     "chg_pct": 2.4
    },
    "PLTR": {
@@ -1507,7 +1507,7 @@
     "chg_pct": -5.8
    },
    "POET": {
-    "pct_float": 12.11,
+    "pct_float": 12.1,
     "chg_pct": -8.9
    },
    "POWL": {
@@ -1519,7 +1519,7 @@
     "chg_pct": 13.8
    },
    "QBTS": {
-    "pct_float": 25.32,
+    "pct_float": 25.3,
     "chg_pct": 13.5
    },
    "QCOM": {
@@ -1539,7 +1539,7 @@
     "chg_pct": 0.4
    },
    "RBRK": {
-    "pct_float": 7.42,
+    "pct_float": 7.43,
     "chg_pct": -5.8
    },
    "RDW": {
@@ -1575,7 +1575,7 @@
     "chg_pct": -2.8
    },
    "SEI": {
-    "pct_float": 25.49,
+    "pct_float": 26.65,
     "chg_pct": 0.8
    },
    "SIMO": {
@@ -1587,7 +1587,7 @@
     "chg_pct": -7.4
    },
    "SMCI": {
-    "pct_float": 14.97,
+    "pct_float": 14.96,
     "chg_pct": 11.8
    },
    "SMR": {
@@ -1627,7 +1627,7 @@
     "chg_pct": -7.3
    },
    "SYM": {
-    "pct_float": 13.84,
+    "pct_float": 13.86,
     "chg_pct": -9.3
    },
    "TEAM": {
@@ -1639,7 +1639,7 @@
     "chg_pct": -5.0
    },
    "TEM": {
-    "pct_float": 20.59,
+    "pct_float": 20.56,
     "chg_pct": 5.7
    },
    "TENB": {
