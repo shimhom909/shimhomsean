@@ -6,6 +6,8 @@ import { buildTrack, minSeparation, bounds, locate } from '../js/track.js';
 import { Race } from '../js/race.js';
 import { makeCar, stepCar, collideCars, speedOf } from '../js/physics.js';
 import { botInput } from '../js/ai.js';
+import { landmarksOf } from '../js/scenery.js';
+import { ITEMS, ITEM, ITEM_KINDS, placeBoxes, rollItem, trackPoint, useItem } from '../js/items.js';
 
 function rng(seed) {
   return () => {
@@ -175,4 +177,187 @@ test('真人都到終點就結束，不用等電腦', () => {
   assert.equal(race.state, 'done');
   assert.ok(race.cars[0].finished);
   assert.ok(!race.cars[1].finished, '慢的電腦還沒到也結束了');
+});
+
+test('主題賽道：遊樂園有摩天輪和旋轉木馬，沙漠有金字塔', () => {
+  const kinds = (id) => landmarksOf(buildTrack(TRACKS.find((t) => t.id === id))).map((l) => l.kind);
+  const park = kinds('park'), desert = kinds('desert');
+  assert.ok(park.includes('ferris') && park.includes('carousel'), JSON.stringify(park));
+  assert.ok(desert.filter((k) => k === 'pyramid').length >= 2, JSON.stringify(desert));
+});
+
+for (const def of TRACKS) {
+  test(`賽道 ${def.id}：地標不會壓到賽道或護欄，也不會跑出畫面`, () => {
+    const tr = buildTrack(def);
+    for (const l of landmarksOf(tr)) {
+      let min = Infinity;
+      for (const p of tr.pts) min = Math.min(min, Math.hypot(p.x - l.x, p.y - l.y));
+      assert.ok(min >= tr.half + tr.runoff + l.r - 4, `${l.kind} 離賽道太近：${min.toFixed(0)}`);
+      assert.ok(l.x - l.r > -10 && l.y - l.r > -10 && l.x + l.r < WORLD.w + 10 && l.y + l.r < WORLD.h + 10, `${l.kind} 超出畫面`);
+    }
+  });
+}
+
+// ── 道具賽 ─────────────────────────────────────────
+
+function itemRace(n = 2, opts = {}) {
+  const tr = buildTrack(TRACKS[0]);
+  const entries = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'p' + i, color: '#e23a2c', car: 'comet' }));
+  const race = new Race(tr, entries, 2, { rand: rng(5), items: true, ...opts });
+  while (race.state === 'countdown') race.step(1 / 60);
+  race.drainEvents();
+  return { tr, race };
+}
+
+test('道具賽：每條賽道兩排、每排三個道具箱，都在柏油路面上', () => {
+  for (const def of TRACKS) {
+    const tr = buildTrack(def);
+    const boxes = placeBoxes(tr);
+    assert.equal(boxes.length, 6);
+    for (const b of boxes) assert.ok(Math.abs(locate(tr, b.x, b.y).lat) < tr.half - 8, `${def.id} 箱子離路邊太近`);
+  }
+  // 沒開道具賽就沒有箱子
+  const plain = new Race(buildTrack(TRACKS[0]), [{ id: 'a', name: 'a', color: '#fff', car: 'comet' }], 1);
+  assert.equal(plain.boxes.length, 0);
+});
+
+test('道具賽：trackPoint 沿著賽道中心線，lat 往右偏', () => {
+  const tr = buildTrack(TRACKS[1]);
+  for (const along of [0, 123.4, tr.length * 0.5, tr.length - 1, tr.length + 50]) {
+    const p = trackPoint(tr, along, 20);
+    const loc = locate(tr, p.x, p.y);
+    assert.ok(Math.abs(loc.lat - 20) < 3, `lat ${loc.lat}`);
+    const a = ((along % tr.length) + tr.length) % tr.length;
+    const d = Math.abs(loc.along - a);
+    assert.ok(Math.min(d, tr.length - d) < 6, `along ${loc.along} vs ${a}`);
+  }
+});
+
+test('道具賽：落後的人比較容易抽到渦輪和彩彈砲，領先的人比較常拿到油漬', () => {
+  const count = (frac) => {
+    const r = rng(42), c = Object.fromEntries(ITEM_KINDS.map((k) => [k, 0]));
+    for (let i = 0; i < 4000; i++) c[rollItem(r, frac)]++;
+    return c;
+  };
+  const first = count(0), last = count(1);
+  assert.ok(last.turbo > first.turbo * 2, JSON.stringify({ first, last }));
+  assert.ok(last.paint > first.paint * 2);
+  assert.ok(first.oil > last.oil * 2);
+  for (const k of ITEM_KINDS) assert.ok(first[k] > 0 && last[k] > 0, k);
+});
+
+test('道具賽：開過道具箱就拿到道具，轉盤轉完才能用；箱子過一下會長回來', () => {
+  const { race } = itemRace(1);
+  const car = race.cars[0];
+  const b = race.boxes[1];
+  car.x = b.x; car.y = b.y;
+  race.step(1 / 60);
+  const ev = race.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'box' && e.kind && e.id === car.id));
+  assert.ok(ITEMS[car.item]);
+  assert.ok(b.respawn > 0);
+  assert.equal(useItem(race, car), false, '轉盤還在轉就不能用');
+  car.x += 200; car.vx = car.vy = 0;   // 離開箱子，免得停在上面一直吃
+  for (let t = 0; t < ITEM.rollTime + 0.1; t += 1 / 60) race.step(1 / 60);
+  assert.ok(race.drainEvents().some((e) => e.type === 'itemReady'));
+  for (let t = 0; t < ITEM.boxRespawn; t += 1 / 60) race.step(1 / 60);
+  assert.equal(b.respawn, 0);
+});
+
+test('道具賽：按道具鍵只用一次（按住不會連發），渦輪比平常快', () => {
+  const { race } = itemRace(2);
+  const [a, b] = race.cars;
+  // 兩台車並排、同一條直線上；a 用渦輪，b 不用
+  for (const c of race.cars) { c.input = { s: 0, g: 1, b: 0, n: 0, it: 0 }; }
+  a.item = 'turbo'; a.itemRoll = 0;
+  race.setInput(a.id, { g: 1, it: 1 });
+  race.setInput(b.id, { g: 1 });
+  race.step(1 / 60);
+  assert.equal(a.item, null);
+  assert.ok(a.turboT > 0);
+  assert.ok(race.drainEvents().some((e) => e.type === 'use' && e.kind === 'turbo'));
+  a.item = 'shield';
+  race.setInput(a.id, { g: 1, it: 1 });   // 還按著
+  race.step(1 / 60);
+  assert.equal(a.item, 'shield', '按住不放不會再用掉下一個道具');
+  let maxA = 0, maxB = 0;
+  for (let i = 0; i < 90; i++) { race.step(1 / 60); maxA = Math.max(maxA, speedOf(a)); maxB = Math.max(maxB, speedOf(b)); }
+  assert.ok(maxA > maxB * 1.15, `渦輪 ${maxA.toFixed(0)} vs 一般 ${maxB.toFixed(0)}`);
+  assert.equal(a.nitro, 1, '渦輪不耗氮氣');
+});
+
+test('道具賽：踩到油漬會轉兩圈、變慢，轉完車頭方向不變；丟油的人自己一秒內不會滑', () => {
+  const { race } = itemRace(2);
+  const [a, b] = race.cars;
+  a.item = 'oil'; a.itemRoll = 0;
+  useItem(race, a);
+  assert.equal(race.slicks.length, 1);
+  const s = race.slicks[0];
+  a.x = s.x; a.y = s.y;
+  race.step(1 / 60);
+  assert.equal(a.spinT, 0, '自己的油剛丟下來不會滑');
+  // b 開過去
+  b.x = s.x; b.y = s.y; b.vx = 200; b.vy = 0; b.a = 0.3;
+  race.step(1 / 60);
+  assert.ok(b.spinT > 0);
+  assert.ok(Math.hypot(b.vx, b.vy) < 120);
+  const ev = race.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'spin' && e.id === b.id && e.by === a.id && e.cause === 'oil'));
+  assert.equal(race.slicks.length, 0, '油漬被踩過就沒了');
+  let turned = 0, prev = b.a;
+  while (b.spinT > 0) {
+    race.step(1 / 60);
+    let d = b.a - prev; while (d < -Math.PI) d += Math.PI * 2; while (d > Math.PI) d -= Math.PI * 2;
+    turned += d; prev = b.a;
+  }
+  assert.ok(Math.abs(turned - Math.PI * 4) < 0.3, `轉了 ${(turned / Math.PI).toFixed(2)}π`);
+  assert.ok(Math.abs(b.a - 0.3) < 1e-6);
+});
+
+test('道具賽：彩彈沿著賽道追上前面的車；護盾擋得住一次', () => {
+  const { tr, race } = itemRace(3);
+  const [a, b, c] = race.cars;
+  const put = (car, along, lat) => {
+    const p = trackPoint(tr, along, lat);
+    const loc = locate(tr, p.x, p.y);
+    Object.assign(car, { x: p.x, y: p.y, vx: 0, vy: 0, idx: loc.i, lastAlong: loc.along, a: Math.atan2(tr.ty[loc.i], tr.tx[loc.i]) });
+    car.input = { s: 0, g: 0, b: 0, n: 0, it: 0 };
+  };
+  put(a, 300, -20); put(b, 520, 25); put(c, 1400, 0);
+  a.item = 'paint'; a.itemRoll = 0;
+  useItem(race, a);
+  let hit = null;
+  for (let i = 0; i < 120 && !hit; i++) {
+    race.step(1 / 60);
+    hit = race.drainEvents().find((e) => e.type === 'spin');
+  }
+  assert.ok(hit && hit.id === b.id && hit.by === a.id && hit.cause === 'paint', JSON.stringify(hit));
+  // 再打一次，這次 b 有護盾
+  while (b.spinT > 0) race.step(1 / 60);
+  put(a, 300, -20); put(b, 520, 25);
+  b.shieldT = ITEM.shieldTime;
+  a.item = 'paint'; a.itemRoll = 0;
+  useItem(race, a);
+  let ev = [];
+  for (let i = 0; i < 120; i++) { race.step(1 / 60); ev = ev.concat(race.drainEvents()); if (ev.some((e) => e.type === 'block')) break; }
+  assert.ok(ev.some((e) => e.type === 'block' && e.id === b.id));
+  assert.equal(b.spinT, 0);
+  assert.equal(b.shieldT, 0, '護盾擋一次就破');
+});
+
+test('道具賽：電腦車整場會吃箱子、用道具，比賽照樣跑得完', () => {
+  const tr = buildTrack(TRACKS[0]);
+  const entries = Array.from({ length: 6 }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: '#fff', car: CARS[i % CARS.length].id, bot: true, skill: 0.93 }));
+  const race = new Race(tr, entries, 2, { rand: rng(17), items: true });
+  const seen = {};
+  while (race.state !== 'done' && race.time < 300) {
+    race.step(1 / 60);
+    for (const e of race.drainEvents()) seen[e.type === 'use' ? 'use:' + e.kind : e.type] = (seen[e.type === 'use' ? 'use:' + e.kind : e.type] || 0) + 1;
+  }
+  assert.equal(race.state, 'done');
+  assert.ok(race.cars.every((c) => c.finished), '全部電腦車都到終點');
+  assert.ok((seen.box || 0) >= 6, JSON.stringify(seen));
+  const kinds = Object.keys(seen).filter((k) => k.startsWith('use:'));
+  assert.ok(kinds.length >= 3, `用過的道具種類太少：${JSON.stringify(seen)}`);
+  assert.ok((seen.spin || 0) >= 1, JSON.stringify(seen));
 });
