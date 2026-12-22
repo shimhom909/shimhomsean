@@ -235,6 +235,57 @@
   </div>
 </section>
 
+<!-- 快槍手對決 -->
+<section id="c-draw" class="screen hidden">
+  <div class="dpad drawpad">
+    <div class="d-top">
+      <div id="w-face" class="b-face"></div>
+      <div class="b-who"><div id="w-name" class="pad-name"></div><div id="w-stat" class="k-stat"></div></div>
+      <div id="w-round" class="pad-lap">第 1 回合</div>
+    </div>
+    <div id="w-info" class="w-info">看主畫面！</div>
+    <button id="btn-shoot" class="shoot-btn" type="button"><span class="sb-ring"></span><b>BANG!</b><small>看到「開槍！」才按</small></button>
+    <div id="w-msg" class="pad-msg"></div>
+  </div>
+</section>
+
+<!-- 德州撲克 -->
+<section id="c-poker" class="screen hidden">
+  <div class="dpad pkpad">
+    <div class="d-top">
+      <div id="p-face" class="b-face"></div>
+      <div class="b-who"><div id="p-name" class="pad-name"></div><div id="p-chips" class="k-stat"></div></div>
+      <button id="p-help" class="btn small p-help" type="button">牌型說明</button>
+    </div>
+    <div class="p-hole-wrap">
+      <div id="p-hole" class="p-hole"></div>
+      <button id="p-hide" class="btn small" type="button">蓋牌</button>
+    </div>
+    <div id="p-hint" class="p-hint"></div>
+    <div id="p-board" class="p-board"></div>
+    <div id="p-turn" class="p-turn"></div>
+    <div id="p-actions" class="p-actions hidden">
+      <div class="p-raise">
+        <div class="p-raise-amt"><button id="p-minus" class="arrow-btn" type="button" aria-label="少一點">−</button><b id="p-amt">0</b><button id="p-plus" class="arrow-btn" type="button" aria-label="多一點">＋</button></div>
+        <div id="p-presets" class="p-presets"></div>
+      </div>
+      <div class="p-btns">
+        <button id="p-fold" class="btn big p-fold" type="button">棄牌</button>
+        <button id="p-call" class="btn blue big p-call" type="button">過牌</button>
+        <button id="p-raise" class="btn go big p-raise-btn" type="button">加注</button>
+      </div>
+    </div>
+    <div id="p-msg" class="pad-msg"></div>
+  </div>
+  <div id="p-sheet" class="p-sheet hidden">
+    <div class="p-sheet-box">
+      <div class="panel-title blue"><span>德州撲克怎麼玩</span></div>
+      <button id="p-sheet-close" class="icon-btn p-sheet-close" type="button" title="關閉">✕</button>
+      <div id="p-sheet-body" class="pk-guide-body scroll-ok"></div>
+    </div>
+  </div>
+</section>
+
 <section id="c-result" class="screen center hidden">
   <div class="panel result-panel">
     <div class="panel-title orange"><span>比賽結果</span></div>

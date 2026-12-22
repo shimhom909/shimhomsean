@@ -1,4 +1,4 @@
-// 相撲擂台、三對三足球、吹牛骰、找臥底的瀏覽器端對端測試：
+// 相撲擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克的瀏覽器端對端測試：
 // 每個遊戲都是 首頁選遊戲 → 主機開房 → 手機加入選角色 → 加電腦 → 開始 → 手機操作 → 結果 → 回等候室。
 // 用 ?net=local，不需要網路。需要 Playwright：node tests/e2e.party.cjs
 const http = require('http');
@@ -184,6 +184,106 @@ function check(cond, msg) {
       check(true, '找臥底：手機投票，主機記下來');
       await finish('找臥底', host, phone, async () => {
         check(/平民|臥底/.test(await phone.textContent('#r-sub')), '找臥底：手機結果揭曉自己的身分和詞');
+      });
+    }
+
+    // ── 躲避球 ──
+    {
+      const { host, phone } = await open('dodge', 3);
+      await host.click('#ball-chips .chip[data-v="1"]');
+      check(await phone.waitForFunction(() => /1 顆球/.test(document.getElementById('wait-track').textContent)).then(() => true), '躲避球：手機等待畫面顯示下一場的球數');
+      check(/紅隊|藍隊/.test(await phone.textContent('#wait-car-name')), '躲避球：手機等待畫面顯示自己在哪一隊');
+      await host.click('#start-btn');
+      await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
+      check(await phone.textContent('#btn-kick span') === '丟球' && await phone.textContent('#btn-push span') === '接球', '躲避球：手機是搖桿＋丟球＋接球');
+      await host.waitForFunction(() => window.__host.match.state === 'play', null, { timeout: 8000 });
+      // 把球塞給手機玩家，按住丟球蓄力再放開
+      await host.evaluate(() => {
+        const m = window.__host.match;
+        const p = m.players.find((q) => !q.bot);
+        const b = m.balls.find((x) => x.holder === null) || m.balls[0];
+        const h = m.players.find((q) => q.ball === b.id);
+        if (h) h.ball = null;
+        b.holder = p.id; b.live = false; p.ball = b.id; p.stunT = 0;
+      });
+      await phone.waitForSelector('#c-stick.holding', { timeout: 3000 });
+      const kick = await (await phone.$('#btn-kick')).boundingBox();
+      await phone.mouse.move(kick.x + kick.width / 2, kick.y + kick.height / 2);
+      await phone.mouse.down();
+      await phone.waitForFunction(() => /蓄力|MAX/.test(document.querySelector('#btn-kick span').textContent), null, { timeout: 3000 });
+      check(true, '躲避球：拿到球後按住「丟球」會蓄力');
+      await phone.waitForTimeout(300);
+      await phone.mouse.up();
+      await host.waitForFunction(() => window.__host.match.balls.some((b) => b.live) || !window.__host.match.players.find((q) => !q.bot).ball, null, { timeout: 3000 });
+      check(true, '躲避球：放開就把球丟出去');
+      await finish('躲避球', host, phone, async () => {
+        check(/WIN|LOSE|DRAW/.test(await phone.textContent('#r-place')), '躲避球：手機結果顯示隊伍輸贏');
+      });
+    }
+
+    // ── 快槍手對決 ──
+    {
+      const { host, phone } = await open('draw', 3);
+      await host.click('#mode-chips .chip[data-v="all"]');
+      await host.click('#round-chips .chip[data-v="5"]');
+      await host.click('#fake-chips .chip[data-v="0"]');
+      await host.click('#start-btn');
+      await phone.waitForSelector('#c-draw:not(.hidden)', { timeout: 8000 });
+      check(true, '快槍手：手機變成一顆大按鈕');
+      // 預備時就按：犯規
+      await host.waitForFunction(() => window.__draw.game.state === 'ready', null, { timeout: 8000 });
+      await phone.waitForFunction(() => document.getElementById('w-info').textContent === '盯著主畫面！', null, { timeout: 3000 });
+      check(true, '快槍手：預備時手機提示看主畫面');
+      await phone.click('#btn-shoot');
+      await host.waitForFunction(() => { const s = window.__draw.game.shots.get(window.__draw.game.players.find((p) => !p.bot).id); return s && s.foul; }, null, { timeout: 3000 });
+      check(true, '快槍手：還沒喊開槍就按＝犯規');
+      await phone.waitForSelector('#btn-shoot.foul', { timeout: 3000 });
+      // 下一回合：等到開槍再按
+      await host.waitForFunction(() => window.__draw.game.round === 2 && window.__draw.game.state === 'fire', null, { timeout: 15000, polling: 16 });
+      check(await phone.textContent('#w-info') === '盯著主畫面！', '快槍手：開槍時手機畫面不變（口令只在主畫面）');
+      await phone.click('#btn-shoot');
+      await host.waitForFunction(() => { const s = window.__draw.game.shots.get(window.__draw.game.players.find((p) => !p.bot).id); return s && !s.foul; }, null, { timeout: 3000 });
+      check(true, '快槍手：開槍後按，記下反應時間');
+      await phone.waitForFunction(() => /秒/.test(document.getElementById('w-info').textContent), null, { timeout: 3000 });
+      check(true, '快槍手：手機顯示自己的反應時間');
+      const lag = await host.evaluate(() => window.__draw.lagOf(window.__draw.game.players.find((p) => !p.bot).id));
+      check(lag >= 0 && lag < 0.25, `快槍手：主機有量到手機的網路延遲（${(lag * 1000).toFixed(1)}ms）`);
+      await finish('快槍手', host, phone, async () => {
+        check(/分/.test(await phone.textContent('#r-sub')), '快槍手：手機結果顯示分數');
+      });
+    }
+
+    // ── 德州撲克 ──
+    {
+      const { host, phone } = await open('poker', 2);
+      await host.click('#guide-btn');
+      check(/皇家同花順/.test(await host.textContent('#pk-guide-body')) && /邊池/.test(await host.textContent('#pk-guide-body')), '德州撲克：等候室可以打開玩法說明（流程、動作、牌型表）');
+      await host.click('#pk-guide-close');
+      await host.click('#start-btn');
+      await phone.waitForSelector('#c-poker:not(.hidden)', { timeout: 8000 });
+      await phone.waitForFunction(() => document.querySelectorAll('#p-hole .pcard[data-c]').length === 2, null, { timeout: 5000 });
+      const mine = await host.evaluate(() => window.__poker.game.players.find((p) => !p.bot).hole);
+      const shown = await phone.$$eval('#p-hole .pcard[data-c]', (els) => els.map((e) => +e.dataset.c));
+      check(JSON.stringify(mine) === JSON.stringify(shown), '德州撲克：手機看到自己的兩張底牌');
+      check(await host.$$eval('#pk-seats .pcard[data-c]', (els) => els.length) === 0, '德州撲克：主畫面不會亮出任何人的底牌');
+      await phone.click('#p-hide');
+      check(await phone.$$eval('#p-hole .pcard.back', (els) => els.length) === 2, '德州撲克：按「蓋牌」把底牌藏起來');
+      await phone.click('#p-hide');
+      check(/你目前/.test(await phone.textContent('#p-hint')), '德州撲克：新手提示顯示目前的牌型與勝率');
+      await phone.click('#p-help');
+      check(/葫蘆/.test(await phone.textContent('#p-sheet-body')), '德州撲克：手機也能看牌型說明');
+      await phone.click('#p-sheet-close');
+      // 等輪到手機，按加注
+      await phone.waitForSelector('#p-actions:not(.hidden)', { timeout: 20000 });
+      const before = await host.evaluate(() => window.__poker.game.currentBet);
+      await phone.click('#p-presets .chip[data-k="pot"]');
+      await phone.click('#p-raise');
+      await host.waitForFunction((b) => window.__poker.game.currentBet > b, before, { timeout: 3000 });
+      check(true, '德州撲克：手機選「1 池」加注，主機收到');
+      await host.waitForFunction(() => /加注|下注|全下/.test(document.querySelector('#pk-seats .pk-seat').textContent), null, { timeout: 3000 });
+      check(true, '德州撲克：主畫面座位顯示剛剛的動作');
+      await finish('德州撲克', host, phone, async () => {
+        check(/籌碼/.test(await phone.textContent('#r-sub')), '德州撲克：手機結果顯示籌碼');
       });
     }
 

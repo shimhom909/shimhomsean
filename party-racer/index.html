@@ -65,6 +65,30 @@
       <p class="game-ctrl">🗣️ 用講的・手機看詞與投票</p>
       <button class="btn go big host-btn" data-href="spy.html">建立房間</button>
     </div>
+    <div class="panel game-card" data-game="dodge">
+      <div class="panel-title pink"><span>遊戲 7</span></div>
+      <div class="game-art"><canvas id="art-dodge"></canvas></div>
+      <h2 class="game-title">躲避球</h2>
+      <p class="game-desc">紅藍兩隊互丟！按住蓄力丟出火球，抓準時機接球讓隊友復活。被打中去外場，打中人就能回來。</p>
+      <p class="game-ctrl">🎮 搖桿移動・丟球・接球</p>
+      <button class="btn go big host-btn" data-href="dodge.html">建立房間</button>
+    </div>
+    <div class="panel game-card" data-game="draw">
+      <div class="panel-title orange"><span>遊戲 8</span></div>
+      <div class="game-art"><canvas id="art-draw"></canvas></div>
+      <h2 class="game-title">快槍手對決</h2>
+      <p class="game-desc">夕陽下的西部小鎮，看到「開槍！」才能按，比誰手最快。小心假口令，太早按算犯規！</p>
+      <p class="game-ctrl">👆 手機一顆大按鈕・比反應</p>
+      <button class="btn go big host-btn" data-href="draw.html">建立房間</button>
+    </div>
+    <div class="panel game-card" data-game="poker">
+      <div class="panel-title green"><span>遊戲 9</span></div>
+      <div class="game-art art-felt"><div id="art-poker" class="art-poker"></div></div>
+      <h2 class="game-title">德州撲克</h2>
+      <p class="game-desc">底牌只在自己手機上，桌上五張公牌大家共用。附完整玩法說明、牌型表和新手勝率提示，第一次玩也上手。</p>
+      <p class="game-ctrl">📱 手機看底牌・跟注・加注・棄牌</p>
+      <button class="btn go big host-btn" data-href="poker.html">建立房間</button>
+    </div>
   </div>
 
   <div class="panel">
@@ -87,7 +111,7 @@
       <li>主機選一個遊戲，按「建立房間」，畫面會出現 QR code</li>
       <li>朋友用手機相機掃描，從六位動物角色（加班橘貓、帽T柴柴、躺平兔、佛系水豚、想睡浣熊、崩潰羊駝）選一位，再取名字、選代表色</li>
       <li>賽車選車款、大亂鬥選武器，按「準備好了！」（其他遊戲只要選角色）</li>
-      <li>主機按開始，手機就變成搖桿；吹牛骰、找臥底則會在手機上看到自己的骰子或詞</li>
+      <li>主機按開始，手機就變成搖桿；吹牛骰、找臥底、德州撲克則會在手機上看到自己的骰子、詞或底牌</li>
       <li>人不夠時，可以在等候室點空位加入電腦玩家</li>
     </ol>
   </div>
@@ -104,6 +128,9 @@
   import { drawStageThumb } from './js/sumo-render.js';
   import { drawSoccerThumb } from './js/soccer-render.js';
   import { dieHTML } from './js/dice.js';
+  import { drawDodgeThumb } from './js/dodge-render.js';
+  import { drawDrawThumb } from './js/draw-render.js';
+  import { cardHTML } from './js/poker-guide.js';
 
   const extra = passthroughQuery();
   const q = extra ? '&' + extra : '';
@@ -129,6 +156,8 @@
     const thumbs = () => {
       drawStageThumb(document.getElementById('art-sumo'), STAGES[0], { chibis: ['capybara', 'dog'] });
       drawSoccerThumb(document.getElementById('art-soccer'), { chibis: ['cat', 'rabbit', 'alpaca', 'raccoon'] });
+      drawDodgeThumb(document.getElementById('art-dodge'), { chibis: ['dog', 'capybara', 'rabbit', 'cat'] });
+      drawDrawThumb(document.getElementById('art-draw'), { chibis: ['raccoon', 'alpaca'] });
     };
     thumbs();
     for (const id of ['capybara', 'dog', 'cat', 'rabbit', 'alpaca', 'raccoon']) {
@@ -140,6 +169,10 @@
       `<div class="ad-chibis">${['alpaca', 'raccoon'].map((id) => charaImg(id, 'sprite')).join('')}</div>`;
     document.getElementById('art-spy').innerHTML =
       `<div class="as-q">臥底是誰？</div><div class="as-chibis">${['cat', 'dog', 'capybara', 'rabbit'].map((id, i) => `<span${i === 2 ? ' class="sus"' : ''}>${charaImg(id, 'sprite')}</span>`).join('')}</div>`;
+    // 德州撲克：公牌＋兩張底牌（同花順聽牌）
+    document.getElementById('art-poker').innerHTML =
+      `<div class="ap-board">${[22, 23, 24, 48, 2].map((c) => cardHTML(c, 'mini')).join('')}</div>` +
+      `<div class="ap-hole">${cardHTML(21, 'mini')}${cardHTML(25, 'mini')}</div><div class="ap-chips"><i class="chip-ico"></i><i class="chip-ico"></i><i class="chip-ico"></i><b>ALL IN</b></div>`;
     document.getElementById('roster').innerHTML = CHARACTERS.map((c) => charaCard(c.id)).join('');
   });
 </script>

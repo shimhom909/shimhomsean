@@ -45,6 +45,13 @@ export function charaCard(id, { kind = 'sprite', cls = '', label = '' } = {}) {
 
 // 畫布用的圖片（載入一次後重複使用）
 const cache = new Map();
+// 角色圖都載入後再呼叫一次（畫布上的預覽圖要等圖片才畫得出角色）
+export function whenCharasLoaded(cb, kind = 'sprite') {
+  const pending = CHARACTERS.map((c) => charaImage(c.id, kind)).filter((img) => !img.complete);
+  let left = pending.length;
+  for (const img of pending) img.addEventListener('load', () => { if (--left === 0) cb(); }, { once: true });
+}
+
 export function charaImage(id, kind = 'sprite') {
   const src = charaById(id)[kind];
   let img = cache.get(src);
