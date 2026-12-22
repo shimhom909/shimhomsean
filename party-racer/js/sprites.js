@@ -1,19 +1,25 @@
 // 俯視遊戲共用的小繪圖：Q 版角色（腳下影子＋顏色圈）、名牌、漫畫爆炸框、速度線。
-// 相撲擂台、三對三足球的主機畫面都用它。
+// 摔角擂台、三對三足球的主機畫面都用它。
 
-import { charaImage } from './characters.js';
+import { charaImage, charaById } from './characters.js';
 
 export const INK = '#1b1a1f';
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
 const COMIC = '"Bangers", ' + FONT;
 
 // Q 版角色：腳底在 (x, y)。scale：世界單位／圖片像素
+//
+// pose：'sprite'（平常）或 'hold'（手上拿東西）。給 key（例如玩家 id）的話，換姿勢的瞬間會彈一下
 export function drawChibi(ctx, o) {
-  const { x, y, chara, color, scale = 0.24, faceLeft = false, alpha = 1, rot = 0, squash = 0, ring = color, ringW = 26, bob = 0 } = o;
-  const img = charaImage(chara, 'sprite');
+  const { x, y, chara, color, scale = 0.24, alpha = 1, rot = 0, ring = color, ringW = 26, bob = 0, pose = 'sprite', key = null } = o;
+  let { squash = 0 } = o;
+  const img = charaImage(chara, pose);
   const ready = img && img.complete && img.naturalWidth;
   const H = ready ? img.naturalHeight * scale : 90;
   const W = ready ? img.naturalWidth * scale : 60;
+  const faceLeft = flipFor(chara, pose, o.faceLeft);
+  const pop = key !== null ? posePop(key, pose) : 0;
+  if (pop) squash -= Math.sin(pop * Math.PI) * 0.14;
   ctx.save();
   ctx.globalAlpha = alpha;
   // 影子＋顏色圈
@@ -35,6 +41,38 @@ export function drawChibi(ctx, o) {
   }
   ctx.restore();
   return H;
+}
+
+// 角色要面向左邊時，圖要不要左右翻（拿東西的圖有的本來就面向左／右）
+export function flipFor(chara, pose, faceLeft) {
+  if (pose !== 'hold') return !!faceLeft;
+  const f = charaById(chara).facing || 0;
+  return f === 0 ? !!faceLeft : faceLeft ? f > 0 : f < 0;
+}
+
+// 拿東西時前面那隻手在畫面上的位置（球、道具畫在這裡）。參數同 drawChibi
+export function chibiGrip({ x, y, chara, scale = 0.24, faceLeft = false, bob = 0 }) {
+  const c = charaById(chara);
+  const img = charaImage(chara, 'hold');
+  const ready = img && img.complete && img.naturalWidth;
+  const W = ready ? img.naturalWidth * scale : 60;
+  const H = ready ? img.naturalHeight * scale : 90;
+  const [gx, gy] = c.grip || [0.3, 0.45];
+  return { x: x + (faceLeft ? -1 : 1) * gx * W, y: y - bob - gy * H };
+}
+
+// 換姿勢的彈跳：回傳 0..1（剛換時從 0 開始往 1 走，結束後回 0）
+const poses = new Map();
+const POP_MS = 220;
+export function posePop(key, pose) {
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  const was = poses.get(key);
+  if (!was || was.pose !== pose) {
+    poses.set(key, { pose, t: was ? now : -1e9 });
+    return was ? 0.001 : 0;
+  }
+  const k = (now - was.t) / POP_MS;
+  return k > 0 && k < 1 ? k : 0;
 }
 
 // 名牌：小圓章（玩家顏色，可放數字或符號）＋白字墨線名字

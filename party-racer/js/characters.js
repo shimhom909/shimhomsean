@@ -3,7 +3,25 @@
 //   art     全身立繪（手機選角色、等待畫面）
 //   sprite  Q 版全身（遊戲場上的角色、等候室卡片、頒獎台）
 //   face    Q 版頭像（排名、擊倒訊息、結果表）
+//   hold    手上拿東西的 Q 版全身（拿到球、道具時換這張；冠軍上台也用這張）
+//   holdFace 拿東西時的頭像（手機上拿到球／道具時換這張）
 //   color   角色代表色（卡片上的名字顏色）
+//
+// 這些圖都是用 tools/cut-sprites.py 從 tools/sheets/ 的兩張角色卡切出來的。
+
+// 拿東西的那張圖：
+//   prop    手上拿的東西
+//   facing  圖本來面向哪邊（-1 左、1 右、0 正面）；畫的時候依角色要面向的方向決定要不要翻過來
+//   grip    前面那隻手的位置（以腳底中心為原點；x 以圖寬為單位、往面向的方向為正，y 以圖高為單位、往上為正）。
+//           遊戲裡拿著的球就畫在這裡
+const HOLD = {
+  cat: { prop: '咖啡和一疊報告', facing: -1, grip: [0.40, 0.53] },
+  dog: { prop: '衝鋒槍', facing: 1, grip: [0.12, 0.46] },
+  rabbit: { prop: '球棒', facing: -1, grip: [0.33, 0.46] },
+  capybara: { prop: '線香和蓮花', facing: 0, grip: [0.40, 0.47] },
+  raccoon: { prop: '枕頭和扳手', facing: 0, grip: [0.12, 0.45] },
+  alpaca: { prop: '滅火器和公事包', facing: 1, grip: [0.28, 0.36] },
+};
 
 export const CHARACTERS = [
   { id: 'cat', name: '加班橘貓', color: '#c8702a', desc: '被報告追著跑的上班族，臉很臭但很可靠' },
@@ -14,9 +32,12 @@ export const CHARACTERS = [
   { id: 'alpaca', name: '崩潰羊駝', color: '#e3a92c', desc: '西裝領帶穿好了，人先倒下了' },
 ].map((c) => ({
   ...c,
+  ...HOLD[c.id],
   art: `img/chara/${c.id}.webp`,
   sprite: `img/chara/${c.id}-chibi.webp`,
   face: `img/chara/${c.id}-face.webp`,
+  hold: `img/chara/${c.id}-hold.webp`,
+  holdFace: `img/chara/${c.id}-hold-face.webp`,
 }));
 
 export function charaById(id) {
@@ -37,14 +58,22 @@ export function charaImg(id, kind = 'art', cls = '') {
   return `<img src="${c[kind]}" alt="${c.name}" draggable="false"${cls ? ` class="${cls}"` : ''}>`;
 }
 
-// 角色卡：羊皮紙卡片＋代表色的名字＋圖（Q 版或立繪）
-export function charaCard(id, { kind = 'sprite', cls = '', label = '' } = {}) {
+// 角色卡：羊皮紙卡片＋代表色的名字＋圖（Q 版或立繪）。alt：滑鼠移上去時換成的圖（例如 'hold'）
+export function charaCard(id, { kind = 'sprite', cls = '', label = '', alt = '' } = {}) {
   const c = charaById(id);
-  return `<div class="ccard ${cls}" style="--cc:${c.color}"><b class="ccard-name">${label || c.name}</b><div class="ccard-art">${charaImg(id, kind)}</div></div>`;
+  const art = charaImg(id, kind) + (alt ? charaImg(id, alt, 'alt') : '');
+  return `<div class="ccard ${cls}${alt ? ' has-alt' : ''}" style="--cc:${c.color}"><b class="ccard-name">${label || c.name}</b><div class="ccard-art">${art}</div></div>`;
 }
 
 // 畫布用的圖片（載入一次後重複使用）
 const cache = new Map();
+// 角色圖都載入後再呼叫一次（畫布上的預覽圖要等圖片才畫得出角色）
+export function whenCharasLoaded(cb, kind = 'sprite') {
+  const pending = CHARACTERS.map((c) => charaImage(c.id, kind)).filter((img) => !img.complete);
+  let left = pending.length;
+  for (const img of pending) img.addEventListener('load', () => { if (--left === 0) cb(); }, { once: true });
+}
+
 export function charaImage(id, kind = 'sprite') {
   const src = charaById(id)[kind];
   let img = cache.get(src);

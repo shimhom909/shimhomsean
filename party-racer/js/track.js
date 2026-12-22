@@ -82,6 +82,59 @@ export function buildTrack(def) {
   };
 }
 
+// 找出賽道上的彎道（賽道圖上的 1、2、3… 號彎）：
+// 曲率超過門檻、轉向相同的連續路段算一個彎，總轉角太小的（微彎）不算。
+// 回傳依行進順序排好的 [{ i：彎心的取樣點, from, to, deg：轉角（正＝右彎）, r：最小半徑, side：外側在法向量的哪一邊, name }]
+export const CORNER = { curv: 0.0025, minDeg: 40, smooth: 4, gap: 8 };
+export function cornersOf(track) {
+  if (track._corners) return track._corners;
+  const { n, tx, ty, ds } = track;
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const d = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    d[i] = wrap(Math.atan2(ty[j], tx[j]) - Math.atan2(ty[i], tx[i]));
+  }
+  const W = CORNER.smooth, k = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let o = -W; o <= W; o++) sum += d[(i + o + n) % n];
+    k[i] = sum / ((2 * W + 1) * ds);
+  }
+  // 從一段直路開始掃，才不會把一個彎切成頭尾兩半
+  let s0 = 0;
+  for (let i = 0; i < n; i++) if (Math.abs(k[i]) < CORNER.curv * 0.5) { s0 = i; break; }
+  const runs = [];
+  let cur = null;
+  for (let q = 0; q < n; q++) {
+    const i = (s0 + q) % n;
+    const sg = Math.abs(k[i]) > CORNER.curv ? Math.sign(k[i]) : 0;
+    if (!sg) continue;
+    if (cur && cur.sg === sg && q - cur.end <= CORNER.gap) cur.end = q;
+    else { cur = { sg, start: q, end: q }; runs.push(cur); }
+  }
+  const out = [];
+  for (const r of runs) {
+    let ang = 0, peak = 0;
+    for (let q = r.start; q <= r.end; q++) { const i = (s0 + q) % n; ang += d[i]; peak = Math.max(peak, Math.abs(k[i])); }
+    const deg = (ang * 180) / Math.PI;
+    if (Math.abs(deg) < CORNER.minDeg) continue;
+    // 彎心：轉角累積到一半的地方
+    let acc = 0, mid = (s0 + r.start) % n;
+    for (let q = r.start; q <= r.end; q++) {
+      const i = (s0 + q) % n;
+      acc += d[i];
+      if (Math.abs(acc) >= Math.abs(ang) / 2) { mid = i; break; }
+    }
+    out.push({ i: mid, from: (s0 + r.start) % n, to: (s0 + r.end) % n, deg: Math.round(deg), r: Math.round(1 / peak), side: deg > 0 ? -1 : 1 });
+  }
+  out.sort((a, b) => a.i - b.i);
+  const names = (track.def && track.def.corners) || [];
+  out.forEach((c, j) => { c.num = j + 1; c.name = names[j] || (Math.abs(c.deg) >= 140 ? '髮夾彎' : `第 ${j + 1} 彎`); });
+  track._corners = out;
+  return out;
+}
+
 function closestIn(track, x, y, from, to) {
   let best = -1, bestD = Infinity;
   const { pts, n } = track;

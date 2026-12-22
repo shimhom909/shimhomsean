@@ -2,11 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACKS, CARS, WORLD, COLORS, MAX_PLAYERS } from '../js/config.js';
-import { buildTrack, minSeparation, bounds, locate } from '../js/track.js';
+import { buildTrack, minSeparation, bounds, locate, cornersOf } from '../js/track.js';
 import { Race } from '../js/race.js';
 import { makeCar, stepCar, collideCars, speedOf } from '../js/physics.js';
 import { botInput } from '../js/ai.js';
-import { landmarksOf } from '../js/scenery.js';
+import { landmarksOf, cornerTagsOf } from '../js/scenery.js';
+import { tiltSteer } from '../js/tilt.js';
 import { ITEMS, ITEM, ITEM_KINDS, placeBoxes, rollItem, trackPoint, useItem } from '../js/items.js';
 
 function rng(seed) {
@@ -193,7 +194,7 @@ for (const def of TRACKS) {
       let min = Infinity;
       for (const p of tr.pts) min = Math.min(min, Math.hypot(p.x - l.x, p.y - l.y));
       assert.ok(min >= tr.half + tr.runoff + l.r - 4, `${l.kind} 離賽道太近：${min.toFixed(0)}`);
-      assert.ok(l.x - l.r > -10 && l.y - l.r > -10 && l.x + l.r < WORLD.w + 10 && l.y + l.r < WORLD.h + 10, `${l.kind} 超出畫面`);
+      if (!l.lot) assert.ok(l.x - l.r > -10 && l.y - l.r > -10 && l.x + l.r < WORLD.w + 10 && l.y + l.r < WORLD.h + 10, `${l.kind} 超出畫面`);
     }
   });
 }
@@ -360,4 +361,69 @@ test('道具賽：電腦車整場會吃箱子、用道具，比賽照樣跑得�
   const kinds = Object.keys(seen).filter((k) => k.startsWith('use:'));
   assert.ok(kinds.length >= 3, `用過的道具種類太少：${JSON.stringify(seen)}`);
   assert.ok((seen.spin || 0) >= 1, JSON.stringify(seen));
+});
+
+test('夜景城市：有圓環廣場、霓虹招牌和一整片街區大樓（最高那棟有停機坪）', () => {
+  const list = landmarksOf(buildTrack(TRACKS.find((t) => t.id === 'city')));
+  const kinds = list.map((l) => l.kind);
+  assert.ok(kinds.includes('plaza') && kinds.includes('neon'), JSON.stringify(kinds));
+  assert.ok(kinds.filter((k) => k === 'bldg').length >= 20, `大樓只有 ${kinds.filter((k) => k === 'bldg').length} 棟`);
+});
+
+for (const def of TRACKS) {
+  test(`賽道 ${def.id}：找得到彎道，依行進順序編號、用設定的彎道名`, () => {
+    const tr = buildTrack(def);
+    const cs = cornersOf(tr);
+    assert.ok(cs.length >= 3, `只找到 ${cs.length} 個彎`);
+    cs.forEach((c, j) => {
+      assert.equal(c.num, j + 1);
+      if (j) assert.ok(c.i > cs[j - 1].i, '編號沒有照行進順序');
+      assert.ok(Math.abs(c.deg) >= 40);
+      assert.equal(c.side, c.deg > 0 ? -1 : 1);
+      if (def.corners && def.corners[j]) assert.equal(c.name, def.corners[j]);
+    });
+    // 整圈下來大致轉一圈（直線上的微彎不算，所以不會剛好 360 度）
+    const total = Math.abs(cs.reduce((a, c) => a + c.deg, 0));
+    assert.ok(total > 200 && total < 470, `彎道總轉角 ${total}`);
+  });
+
+  test(`賽道 ${def.id}：每個彎都有編號牌，牌子不壓到賽道、不互相重疊、不跑出畫面`, () => {
+    const tr = buildTrack(def);
+    const tags = cornerTagsOf(tr);
+    assert.equal(tags.length, cornersOf(tr).length, '有彎道沒有牌子');
+    for (const t of tags) {
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
+        const x = t.x + (dx * t.w) / 2, y = t.y + (dy * t.h) / 2;
+        assert.ok(x >= 0 && y >= 0 && x <= WORLD.w && y <= WORLD.h, `${t.name} 超出畫面`);
+        let min = Infinity;
+        for (const p of tr.pts) min = Math.min(min, Math.hypot(p.x - x, p.y - y));
+        assert.ok(min > tr.half + tr.runoff, `${t.name} 壓到賽道（${min.toFixed(0)}）`);
+      }
+    }
+    for (let i = 0; i < tags.length; i++) {
+      for (let j = i + 1; j < tags.length; j++) {
+        const a = tags[i], b = tags[j];
+        assert.ok(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2, `${a.name} 和 ${b.name} 重疊`);
+      }
+    }
+  });
+}
+
+test('體感方向盤：放平不轉；直拿往右傾＝右轉；橫拿左邊放低＝左轉；手機立起來超過垂直也不會反向', () => {
+  assert.equal(tiltSteer(0, 0, 0), 0);
+  assert.equal(tiltSteer(null, 3, 0), null);
+  assert.ok(tiltSteer(30, 15, 0) > 0.4, '直拿右邊放低要右轉');
+  assert.ok(tiltSteer(30, -15, 0) < -0.4, '直拿左邊放低要左轉');
+  // 橫拿（手機頂端在左邊，螢幕角度 90）：平放時左邊放低＝beta 變負
+  assert.ok(tiltSteer(-15, 0, 90) < -0.4);
+  assert.ok(tiltSteer(15, 0, 90) > 0.4);
+  // 另一個方向橫拿（角度 270）：左右相反
+  assert.ok(tiltSteer(15, 0, 270) < -0.4);
+  // 橫拿、手機立起來（gamma 接近 -90）時在螢幕平面上轉 15 度
+  assert.ok(tiltSteer(-15, -88, 90) < -0.4);
+  // 往後仰超過垂直：同一個姿勢會變成 beta±180、gamma 換號，結果要一樣
+  assert.ok(Math.abs(tiltSteer(-15, -80, 90) - tiltSteer(-165, 80, 90)) < 1e-9);
+  // 傾斜很小在死區內；傾斜很大就打滿
+  assert.equal(tiltSteer(1, 0, 90), 0);
+  assert.equal(tiltSteer(60, 0, 90), 1);
 });

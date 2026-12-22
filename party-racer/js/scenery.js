@@ -1,7 +1,9 @@
-// 賽道場景：草原、遊樂園、埃及沙漠三種主題的地面、護欄配色與裝飾物。
+// 賽道場景：草原、遊樂園、埃及沙漠、夜景城市四種主題的地面、護欄配色與裝飾物，
+// 以及每條賽道都有的「賽道圖」細節：編號彎道牌、彎道外側的箭頭板、路面箭頭、起跑格編號。
 // 只影響畫面，不影響操控（出界減速、護欄位置在每種主題都一樣）。
 
 import { WORLD } from './config.js';
+import { cornersOf } from './track.js';
 
 const INK = '#1d1c22';
 
@@ -26,6 +28,13 @@ const THEMES = {
     wall: ['#c0502a', '#f0c27a'], runoff: '#f5dfb0', curb: ['#1f5fae', '#f3c93e'],
     asphalt: '#6a6058', edge: 'rgba(255,240,205,0.85)', center: 'rgba(243,201,62,0.85)',
     letterbox: '#d9ad62',
+  },
+  // 夜景城市：深藍的街區、淺灰的賽道（像桌遊的城市賽道圖），黃色邊線、路燈照出一圈一圈的光
+  city: {
+    label: '夜景城市', night: true,
+    wall: ['#e8452c', '#f4efe4'], runoff: '#56607e', curb: ['#e8452c', '#f4efe4'],
+    asphalt: '#9ea3b3', edge: 'rgba(255,207,51,0.95)', center: 'rgba(255,255,255,0.85)',
+    letterbox: '#141a30',
   },
 };
 
@@ -128,7 +137,7 @@ function underHud(x, y, r) {
 }
 
 // 依序替每個地標找位置：越空曠、離其他地標越遠越好；找不到就縮小一點再找
-function placeBig(track, rand, wishes) {
+function placeBig(track, rand, wishes, pre = []) {
   const F = clearField(track);
   const placed = [];
   for (const w of wishes) {
@@ -143,6 +152,7 @@ function placeBig(track, rand, wishes) {
         if (underHud(x, y, r)) continue;
         let gap = 400;
         for (const p of placed) gap = Math.min(gap, Math.hypot(p.x - x, p.y - y) - p.r - r - 16);
+        for (const p of pre) gap = Math.min(gap, Math.hypot(p.x - x, p.y - y) - p.r - r - 8);
         if (gap < 0) continue;
         const score = Math.min(c - r, 160) + gap * 0.35 + rand() * 8;
         if (score > best) { best = score; spot = { x, y }; }
@@ -191,23 +201,203 @@ function cornerSpots(track) {
 
 const pick = (rand, arr) => arr[Math.floor(rand() * arr.length)];
 
+// ── 賽道圖細節：彎道編號牌、箭頭板、路面箭頭、路燈 ──
+
+const TAG_H = 34;
+function fieldAt(F, x, y) {
+  const c = Math.floor(x / F.cell), r = Math.floor(y / F.cell);
+  if (c < 0 || r < 0 || c >= F.cols || r >= F.rows) return -1;
+  return F.f[r * F.cols + c];
+}
+
+// 像桌遊賽道圖的黃色彎道牌：「① 燈塔大彎」，擺在彎道外側（擺不下就放內側），用一條細線指向彎心
+function cornerTags(track) {
+  const F = clearField(track);
+  const wall = wallDist(track);
+  const tags = [];
+  for (const c of cornersOf(track)) {
+    let tw = 0;
+    for (const ch of c.name) tw += /[ -~]/.test(ch) ? 0.56 : 1;
+    const h = TAG_H, w = Math.round(h + 12 + tw * h * 0.52);
+    const fits = (x, y) => {
+      for (let i = 0; i <= 4; i++) {
+        for (let j = 0; j <= 2; j++) {
+          const px = x - w / 2 + (w * i) / 4, py = y - h / 2 + (h * j) / 2;
+          if (px < 8 || py < 8 || px > WORLD.w - 8 || py > WORLD.h - 8 || fieldAt(F, px, py) < 12) return false;
+        }
+      }
+      return !underHud(x, y, w / 2) && !tags.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 + 10 && Math.abs(t.y - y) < (t.h + h) / 2 + 10);
+    };
+    let spot = null;
+    search: for (const side of [c.side, -c.side]) {
+      for (const di of [0, -5, 5, -10, 10, -15, 15]) {
+        const i = (c.i + di + track.n) % track.n;
+        const nx = track.nx[i] * side, ny = track.ny[i] * side;
+        const ext = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2;
+        for (const extra of [16, 36, 60, 90]) {
+          const d = wall + extra + ext;
+          const x = track.pts[i].x + nx * d, y = track.pts[i].y + ny * d;
+          if (!fits(x, y)) continue;
+          const ad = track.half + track.runoff + 18;
+          spot = { kind: 'tag', x, y, w, h, r: Math.hypot(w, h) / 2, num: c.num, name: c.name, ax: track.pts[i].x + nx * ad, ay: track.pts[i].y + ny * ad };
+          break search;
+        }
+      }
+    }
+    if (spot) tags.push(spot);
+  }
+  return tags;
+}
+
+// 急彎外側一整排黃底黑箭頭的板子（指向行進方向）
+function chevronBoards(track) {
+  const out = [];
+  const { n } = track;
+  const d0 = track.half + track.runoff + 8;
+  for (const c of cornersOf(track)) {
+    if (Math.abs(c.deg) < 70 && c.r > 115) continue;
+    const len = (c.to - c.from + n) % n;
+    for (let q = 0; q <= len; q += 3) {
+      const i = (c.from + q) % n;
+      const di = Math.abs(i - c.i);
+      if (Math.min(di, n - di) > 16) continue;
+      const x = track.pts[i].x + track.nx[i] * c.side * d0, y = track.pts[i].y + track.ny[i] * c.side * d0;
+      if (x < 12 || y < 12 || x > WORLD.w - 12 || y > WORLD.h - 12) continue;
+      if (!farFromTrack(track, x, y, track.half + track.runoff + 2)) continue;
+      out.push({ x, y, a: Math.atan2(track.ty[i], track.tx[i]) });
+    }
+  }
+  return out;
+}
+
+// 直線中段漆在路面上的黃色箭頭 >>>（避開起跑格）
+function roadArrows(track) {
+  const { n } = track;
+  const cs = cornersOf(track);
+  const out = [];
+  const nearStart = (i) => i > n - Math.ceil(200 / track.ds) || i < Math.ceil(60 / track.ds);
+  for (let j = 0; j < cs.length; j++) {
+    const a = cs[j].to, b = cs[(j + 1) % cs.length].from;
+    const len = (b - a + n) % n;
+    if (len < 22) continue;
+    for (const f of [0.5, 0.3, 0.72]) {
+      const i = (a + Math.round(len * f)) % n;
+      if (!nearStart(i)) { out.push(i); break; }
+    }
+  }
+  if (!cs.length) for (const f of [0.22, 0.47, 0.72]) out.push(Math.floor(n * f));
+  return out;
+}
+
+// 夜景：沿著賽道外側每隔一段立一支路燈（左右交錯）
+function lampPosts(track) {
+  const out = [];
+  const d = track.half + track.runoff + 26;
+  const step = Math.round(118 / track.ds);
+  for (let i = 0, k = 0; i < track.n; i += step, k++) {
+    const pref = k % 2 ? 1 : -1;
+    for (const side of [pref, -pref]) {
+      const x = track.pts[i].x + track.nx[i] * side * d, y = track.pts[i].y + track.ny[i] * side * d;
+      if (x < 10 || y < 10 || x > WORLD.w - 10 || y > WORLD.h - 10) continue;
+      if (!farFromTrack(track, x, y, track.half + track.runoff + 18)) continue;
+      out.push({ x, y, r: 10, i, side });
+      break;
+    }
+  }
+  return out;
+}
+
+// 夜景城市的街區：棋盤狀的道路，空出來的街區蓋大樓或小公園
+const CITY = { pitch: 150, road: 30, ox: -42, oy: -58 };
+const ROOFS = [['#3d4a7a', '#5b6aa3'], ['#4a3d6e', '#6c5c99'], ['#2f5d6e', '#4c8296'], ['#5b4766', '#86699a'], ['#3b5a52', '#5a8274'], ['#444c66', '#6a7392']];
+function cityLots(track, rand, avoid) {
+  const wall = wallDist(track);
+  const inner = CITY.pitch - CITY.road;
+  const clear = (x, y, w, h) => {
+    if (avoid.some((a) => {
+      const cx = Math.max(x, Math.min(a.x, x + w)), cy = Math.max(y, Math.min(a.y, y + h));
+      return Math.hypot(a.x - cx, a.y - cy) < a.r + 6;
+    })) return false;
+    const sx = Math.max(1, Math.ceil(w / 22)), sy = Math.max(1, Math.ceil(h / 22));
+    for (let i = 0; i <= sx; i++) {
+      for (let j = 0; j <= sy; j++) {
+        const px = x + (w * i) / sx, py = y + (h * j) / sy;
+        if (px < -40 || py < -40 || px > WORLD.w + 40 || py > WORLD.h + 40) continue;
+        if (!farFromTrack(track, px, py, wall + 10)) return false;
+      }
+    }
+    return true;
+  };
+  const lots = [];
+  const bld = (x, y, w, h, lv) => ({ kind: 'bldg', x, y, w, h, lv, c: pick(rand, ROOFS), seed: rand(), cx: x + w / 2, cy: y + h / 2 });
+  const cols = Math.ceil((WORLD.w - CITY.ox) / CITY.pitch) + 1, rows = Math.ceil((WORLD.h - CITY.oy) / CITY.pitch) + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = CITY.ox + c * CITY.pitch + CITY.road / 2, y = CITY.oy + r * CITY.pitch + CITY.road / 2;
+      if (x > WORLD.w || y > WORLD.h || x + inner < 0 || y + inner < 0) continue;
+      if (clear(x, y, inner, inner)) {
+        const u = rand();
+        if (u < 0.14) lots.push({ kind: 'citypark', x, y, w: inner, h: inner, seed: rand(), cx: x + inner / 2, cy: y + inner / 2 });
+        else if (u < 0.55) {
+          const g = 10, k = Math.round(inner * (0.38 + rand() * 0.24));
+          if (rand() < 0.5) { lots.push(bld(x + 6, y + 6, k - g / 2 - 6, inner - 12, 1 + Math.floor(rand() * 3))); lots.push(bld(x + k + g / 2, y + 6, inner - k - g / 2 - 6, inner - 12, 1 + Math.floor(rand() * 4))); }
+          else { lots.push(bld(x + 6, y + 6, inner - 12, k - g / 2 - 6, 1 + Math.floor(rand() * 3))); lots.push(bld(x + 6, y + k + g / 2, inner - 12, inner - k - g / 2 - 6, 1 + Math.floor(rand() * 4))); }
+        } else lots.push(bld(x + 7, y + 7, inner - 14, inner - 14, 2 + Math.floor(rand() * 4)));
+      } else {
+        const q = inner / 2;
+        for (const [qx, qy] of [[0, 0], [q, 0], [0, q], [q, q]]) {
+          const bx = x + qx + 5, by = y + qy + 5, bw = q - 10;
+          if (!clear(bx, by, bw, bw)) continue;
+          lots.push(rand() < 0.3
+            ? { kind: 'citypark', x: bx, y: by, w: bw, h: bw, seed: rand(), cx: bx + bw / 2, cy: by + bw / 2 }
+            : bld(bx, by, bw, bw, 1 + Math.floor(rand() * 2)));
+        }
+      }
+    }
+  }
+  // 最大的一棟頂樓畫停機坪
+  let top = null;
+  for (const l of lots) if (l.kind === 'bldg' && (!top || l.w * l.h > top.w * top.h)) top = l;
+  if (top) { top.helipad = true; top.lv = 5; }
+  return lots;
+}
+
 // 每條賽道的裝飾只算一次
 function decorFor(track) {
   if (track._decor) return track._decor;
   const theme = (track.def && track.def.theme) || 'meadow';
   const rand = seeded(hashStr(track.id));
-  const corners = cornerSpots(track);
+  const tags = cornerTags(track);
+  const night = !!(THEMES[theme] && THEMES[theme].night);
+  const lamps = night ? lampPosts(track) : [];
+  const corners = cornerSpots(track).filter((c) => !tags.some((t) => Math.abs(t.x - c.x) < t.w / 2 + 24 && Math.abs(t.y - c.y) < t.h / 2 + 24));
+  const keep = [...tags, ...lamps];
   let big = [], small = [], dots = [];
 
-  if (theme === 'park') {
+  if (theme === 'city') {
+    big = placeBig(track, rand, [
+      { kind: 'plaza', r: 96, min: 62 },
+      { kind: 'neon', r: 58, min: 40 },
+    ], keep);
+    const lots = cityLots(track, rand, [...big, ...keep, ...corners]);
+    big = [...big, ...lots];
+    for (const c of corners) c.kind = 'tires';
+    // 街上的車燈、霓虹的小光點
+    const lc = ['#ffd66b', '#ff7ab0', '#5fe3ff', '#ffd66b'];
+    for (let k = 0; k < 900 && dots.length < 70; k++) {
+      const x = rand() * WORLD.w, y = rand() * WORLD.h;
+      const onRoad = Math.abs(((x - CITY.ox + CITY.pitch * 10) % CITY.pitch)) < 10 || Math.abs(((y - CITY.oy + CITY.pitch * 10) % CITY.pitch)) < 10;
+      if (onRoad && farFromTrack(track, x, y, track.half + track.runoff + 20)) dots.push({ x, y, c: lc[k % lc.length], r: 2.2, glow: true });
+    }
+  } else if (theme === 'park') {
     big = placeBig(track, rand, [
       { kind: 'ferris', r: 100, min: 60 },
       { kind: 'carousel', r: 62, min: 40 },
       { kind: 'tent', r: 48, min: 30, c: ['#e8452c', '#f4ecd0'] },
       { kind: 'tent', r: 42, min: 28, c: ['#2ec4d0', '#f4ecd0'] },
       { kind: 'tent', r: 36, min: 26, c: ['#f3c93e', '#1f5fae'] },
-    ]);
-    const avoid = [...big, ...corners];
+    ], keep);
+    const avoid = [...big, ...corners, ...keep];
     const stands = scatter(track, rand, 7, 15, avoid).map((s) => ({ ...s, kind: 'stand', c: pick(rand, ['#e8452c', '#2ec4d0', '#1f5fae', '#f07b22']) }));
     const trees = scatter(track, rand, 34, 15, [...avoid, ...stands]).map((s) => ({ ...s, kind: 'lolly', c: pick(rand, ['pink', 'purple', 'mint']) }));
     small = [...stands, ...trees];
@@ -226,14 +416,14 @@ function decorFor(track) {
       { kind: 'oasis', r: 72, min: 46 },
       { kind: 'obelisk', r: 24, min: 18 },
       { kind: 'obelisk', r: 24, min: 18 },
-    ]);
-    const avoid = [...big, ...corners];
+    ], keep);
+    const avoid = [...big, ...corners, ...keep];
     const palms = scatter(track, rand, 16, 17, avoid).map((s) => ({ ...s, kind: 'palm' }));
     const rocks = scatter(track, rand, 22, 9, [...avoid, ...palms]).map((s) => ({ ...s, kind: 'rock', seed: rand() }));
     small = [...rocks, ...palms];
     for (const c of corners) c.kind = 'blocks';
   } else {
-    const trees = scatter(track, rand, 60, 20, corners).map((s) => ({ ...s, kind: 'tree' }));
+    const trees = scatter(track, rand, 60, 20, [...corners, ...keep]).map((s) => ({ ...s, kind: 'tree' }));
     small = trees;
     for (const c of corners) c.kind = 'tires';
     // 草地上的小花
@@ -246,7 +436,7 @@ function decorFor(track) {
   // 由上往下畫，前面的東西蓋住後面的
   big.sort((a, b) => a.y - b.y);
   small.sort((a, b) => a.y - b.y);
-  track._decor = { big, small, corners, dots };
+  track._decor = { big, small, corners, dots, tags, lamps, chevrons: chevronBoards(track), arrows: roadArrows(track) };
   return track._decor;
 }
 
@@ -377,7 +567,52 @@ function groundDesert(ctx) {
   brushStrokes(ctx, seeded(5), 900, ['#f3d496', '#d9a85e', '#f6e2b0'], { len: [10, 26], width: [4, 8], angle: 0.15, spread: 0.4, alpha: [0.2, 0.4] });
 }
 
-const GROUNDS = { meadow: groundMeadow, park: groundPark, desert: groundDesert };
+// 夜景城市：深藍色的棋盤街道、人行道、斑馬線、路面的黃色分隔線
+function groundCity(ctx) {
+  const rand = seeded(5150);
+  const P = CITY.pitch, road = CITY.road, inner = P - road;
+  ctx.fillStyle = '#1b2240';
+  ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+  const cols = Math.ceil((WORLD.w - CITY.ox) / P) + 1, rows = Math.ceil((WORLD.h - CITY.oy) / P) + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = CITY.ox + c * P + road / 2, y = CITY.oy + r * P + road / 2;
+      ctx.fillStyle = '#323d62';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - 4, y - 4, inner + 8, inner + 8, 12); else ctx.rect(x - 4, y - 4, inner + 8, inner + 8);
+      ctx.fill();
+      ctx.fillStyle = '#242c4c';
+      ctx.fillRect(x + 3, y + 3, inner - 6, inner - 6);
+    }
+  }
+  // 路中間的黃色虛線
+  ctx.strokeStyle = 'rgba(255,207,51,0.32)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([12, 14]);
+  ctx.beginPath();
+  for (let c = 0; c <= cols; c++) { const x = CITY.ox + c * P; ctx.moveTo(x, 0); ctx.lineTo(x, WORLD.h); }
+  for (let r = 0; r <= rows; r++) { const y = CITY.oy + r * P; ctx.moveTo(0, y); ctx.lineTo(WORLD.w, y); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 路口的斑馬線
+  ctx.fillStyle = 'rgba(230,236,255,0.22)';
+  for (let r = 0; r <= rows; r++) {
+    for (let c = 0; c <= cols; c++) {
+      const X = CITY.ox + c * P, Y = CITY.oy + r * P;
+      for (let k = -2; k <= 2; k++) {
+        ctx.fillRect(X + k * 6 - 2, Y - road / 2 - 14, 3.5, 10);
+        ctx.fillRect(X - road / 2 - 14, Y + k * 6 - 2, 10, 3.5);
+      }
+    }
+  }
+  // 柏油上的反光
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = i % 3 ? 'rgba(0,0,10,0.28)' : 'rgba(160,180,255,0.1)';
+    ctx.fillRect(rand() * WORLD.w, rand() * WORLD.h, 2, 2);
+  }
+}
+
+const GROUNDS = { meadow: groundMeadow, park: groundPark, desert: groundDesert, city: groundCity };
 
 function drawDots(ctx, dots) {
   for (const d of dots) {
@@ -716,8 +951,253 @@ function drawFerris(ctx, f) {
   ctx.strokeRect(cx - f.r * 0.62, footY - 5, f.r * 1.24, 10);
 }
 
+// ── 夜景城市的建築 ───────────────────────────────────
+
+// 大樓（俯視的屋頂）：越高影子越長；屋頂有女兒牆、冷氣機、水塔、天窗，最高那棟有停機坪
+function drawBuilding(ctx, b) {
+  const rnd = seeded(Math.floor(b.seed * 1e6) + 7);
+  const sh = 4 + b.lv * 5;
+  ctx.fillStyle = 'rgba(4,6,18,0.5)';
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w, b.y); ctx.lineTo(b.x + b.w + sh, b.y + sh); ctx.lineTo(b.x + b.w + sh, b.y + b.h + sh);
+  ctx.lineTo(b.x + sh, b.y + b.h + sh); ctx.lineTo(b.x, b.y + b.h); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = b.c[0];
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillRect(b.x, b.y, b.w, b.h); ctx.strokeRect(b.x, b.y, b.w, b.h);
+  // 屋頂受光的左上半邊
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + b.w, b.y); ctx.lineTo(b.x, b.y + b.h); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = b.c[1]; ctx.lineWidth = 2;
+  ctx.strokeRect(b.x + 5, b.y + 5, b.w - 10, b.h - 10);
+  // 窗戶透出的燈光（屋簷下一排小亮點）
+  ctx.fillStyle = 'rgba(255,214,107,0.75)';
+  for (let x = b.x + 8; x < b.x + b.w - 6; x += 9) if (rnd() < 0.55) ctx.fillRect(x, b.y + b.h - 4, 4, 2.5);
+  for (let y = b.y + 8; y < b.y + b.h - 6; y += 9) if (rnd() < 0.55) ctx.fillRect(b.x + b.w - 4, y, 2.5, 4);
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  if (b.helipad && b.w > 50 && b.h > 50) {
+    const r = Math.min(b.w, b.h) * 0.34;
+    ctx.fillStyle = '#2b3150'; ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcf33';
+    const k = r * 0.42;
+    ctx.fillRect(cx - k, cy - k, k * 0.36, k * 2); ctx.fillRect(cx + k * 0.64, cy - k, k * 0.36, k * 2); ctx.fillRect(cx - k, cy - k * 0.16, k * 2, k * 0.32);
+  } else {
+    const items = 1 + Math.floor(rnd() * 3);
+    for (let k = 0; k < items; k++) {
+      const ux = b.x + 10 + rnd() * Math.max(1, b.w - 34), uy = b.y + 10 + rnd() * Math.max(1, b.h - 30);
+      const t = rnd();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+      if (t < 0.45) {                       // 冷氣機
+        ctx.fillStyle = '#8f98b5'; ctx.fillRect(ux, uy, 16, 12); ctx.strokeRect(ux, uy, 16, 12);
+        ctx.beginPath(); ctx.arc(ux + 8, uy + 6, 4, 0, Math.PI * 2); ctx.stroke();
+      } else if (t < 0.7) {                 // 水塔
+        ctx.fillStyle = '#6f7896'; ctx.beginPath(); ctx.arc(ux + 8, uy + 8, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(ux + 6, uy + 6, 3, 0, Math.PI * 2); ctx.fill();
+      } else {                              // 亮著的天窗
+        ctx.fillStyle = '#ffd66b'; ctx.fillRect(ux, uy, 18, 10); ctx.strokeRect(ux, uy, 18, 10);
+        ctx.beginPath(); ctx.moveTo(ux + 9, uy); ctx.lineTo(ux + 9, uy + 10); ctx.stroke();
+      }
+    }
+  }
+  // 高樓頂的紅色航空警示燈
+  if (b.lv >= 4) {
+    for (const [x, y] of [[b.x + 4, b.y + 4], [b.x + b.w - 4, b.y + b.h - 4]]) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
+      g.addColorStop(0, 'rgba(255,80,70,0.9)'); g.addColorStop(1, 'rgba(255,80,70,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// 街區裡的小公園：深綠草地、步道、幾棵樹
+function drawCityPark(ctx, p) {
+  const rnd = seeded(Math.floor(p.seed * 1e6) + 3);
+  ctx.fillStyle = '#24452f'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  ctx.fillRect(p.x, p.y, p.w, p.h); ctx.strokeRect(p.x, p.y, p.w, p.h);
+  ctx.strokeStyle = 'rgba(210,200,170,0.35)'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y + p.h * 0.5); ctx.quadraticCurveTo(p.x + p.w * 0.5, p.y + p.h * 0.2, p.x + p.w, p.y + p.h * 0.6); ctx.stroke();
+  const n = Math.max(2, Math.round((p.w * p.h) / 2600));
+  for (let k = 0; k < n; k++) {
+    const r = 9 + rnd() * 6;
+    drawTree(ctx, { x: p.x + r + rnd() * (p.w - 2 * r), y: p.y + r + rnd() * (p.h - 2 * r), r }, '#2f6a3c', '#4f8f55');
+  }
+}
+
+// 圓環廣場（像桌遊地圖上的雕像圓環）：鋪石、花圃、噴水池、雕像、一圈路燈
+function drawPlaza(ctx, p) {
+  const r = p.r;
+  ctx.fillStyle = 'rgba(4,6,18,0.45)';
+  ctx.beginPath(); ctx.arc(p.x + 6, p.y + 7, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#46507a'; ctx.strokeStyle = INK; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
+  for (const k of [0.84, 0.66]) { ctx.beginPath(); ctx.arc(p.x, p.y, r * k, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.beginPath();
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    ctx.moveTo(p.x + Math.cos(a) * r * 0.45, p.y + Math.sin(a) * r * 0.45);
+    ctx.lineTo(p.x + Math.cos(a) * r * 0.95, p.y + Math.sin(a) * r * 0.95);
+  }
+  ctx.stroke();
+  // 四塊花圃
+  for (let k = 0; k < 4; k++) {
+    const a0 = (k / 4) * Math.PI * 2 + 0.25, a1 = a0 + Math.PI / 2 - 0.5;
+    ctx.fillStyle = '#2f6a3c'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.8, a0, a1); ctx.arc(p.x, p.y, r * 0.58, a1, a0, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ['#ff7ab0', '#ffd66b', '#f4efe4', '#ff7ab0'][k];
+    for (let j = 0; j < 5; j++) {
+      const a = a0 + ((a1 - a0) * (j + 0.5)) / 5;
+      ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * r * 0.69, p.y + Math.sin(a) * r * 0.69, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // 噴水池
+  const fr = r * 0.4;
+  ctx.fillStyle = '#8b93ad'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(p.x, p.y, fr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const wg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, fr * 0.85);
+  wg.addColorStop(0, '#9fe6ff'); wg.addColorStop(1, '#2a7fb8');
+  ctx.fillStyle = wg;
+  ctx.beginPath(); ctx.arc(p.x, p.y, fr * 0.85, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5;
+  for (const k of [0.38, 0.62]) { ctx.beginPath(); ctx.arc(p.x, p.y, fr * k, 0.3, Math.PI * 1.6); ctx.stroke(); }
+  // 雕像底座＋金色星星
+  ctx.fillStyle = '#d8d2c0'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillRect(p.x - 9, p.y - 9, 18, 18); ctx.strokeRect(p.x - 9, p.y - 9, 18, 18);
+  ctx.fillStyle = '#ffcf33';
+  ctx.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? 4 : 9;
+    ctx.lineTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 一圈路燈
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    lampGlow(ctx, p.x + Math.cos(a) * r * 0.93, p.y + Math.sin(a) * r * 0.93, 20);
+  }
+}
+
+// 頂樓有霓虹招牌的大樓（招牌永遠正著擺）
+function drawNeon(ctx, b, iconAngle) {
+  const w = b.r * 2, h = b.r * 1.25;
+  drawBuilding(ctx, { x: b.x - w / 2, y: b.y - h / 2, w, h, lv: 4, c: ['#2a2546', '#4a3f78'], seed: 0.37 });
+  ctx.save();
+  ctx.translate(b.x, b.y); ctx.rotate(iconAngle);
+  const tw = w * 0.84, th = h * 0.62;
+  ctx.fillStyle = '#120f24'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  ctx.fillRect(-tw / 2, -th / 2, tw, th); ctx.strokeRect(-tw / 2, -th / 2, tw, th);
+  ctx.shadowColor = '#5fe3ff'; ctx.shadowBlur = 10;
+  ctx.strokeStyle = '#5fe3ff'; ctx.lineWidth = 2;
+  ctx.strokeRect(-tw / 2 + 5, -th / 2 + 5, tw - 10, th - 10);
+  ctx.shadowColor = '#ff5fa2'; ctx.shadowBlur = 14;
+  ctx.fillStyle = '#ffd0e6';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(th * 0.34)}px Bangers, Impact, system-ui, sans-serif`;
+  ctx.fillText('NIGHT', 0, -th * 0.17, tw - 16);
+  ctx.fillText('RACE', 0, th * 0.2, tw - 16);
+  ctx.restore();
+}
+
+// 路燈的光暈
+function lampGlow(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, 'rgba(255,240,190,0.95)');
+  g.addColorStop(0.25, 'rgba(255,214,120,0.5)');
+  g.addColorStop(1, 'rgba(255,214,120,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+
+// 路燈：柱子在護欄外，燈罩伸到路肩上方，地上照出一圈光
+function drawLampLight(ctx, track, l) {
+  const i = l.i, d = track.half * 0.35;
+  const x = track.pts[i].x + track.nx[i] * l.side * d, y = track.pts[i].y + track.ny[i] * l.side * d;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 88);
+  g.addColorStop(0, 'rgba(255,226,150,0.34)');
+  g.addColorStop(0.6, 'rgba(255,214,120,0.12)');
+  g.addColorStop(1, 'rgba(255,214,120,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, 88, 0, Math.PI * 2); ctx.fill();
+}
+function drawLampPost(ctx, track, l) {
+  const i = l.i;
+  const hx = l.x - track.nx[i] * l.side * 22, hy = l.y - track.ny[i] * l.side * 22;
+  ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.strokeStyle = '#7d86a6'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.fillStyle = '#59617f'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(l.x, l.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  lampGlow(ctx, hx, hy, 18);
+  ctx.fillStyle = '#fff6d6'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+// 急彎外側的黃色箭頭板
+function drawChevronBoard(ctx, b) {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.a);
+  ctx.fillStyle = '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillRect(-10, -8, 20, 16); ctx.strokeRect(-10, -8, 20, 16);
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.moveTo(-6, -6); ctx.lineTo(0, -6); ctx.lineTo(6, 0); ctx.lineTo(0, 6); ctx.lineTo(-6, 6); ctx.lineTo(0, 0); ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// 路面上漆的黃色箭頭 >>>
+function drawRoadArrow(ctx, track, i) {
+  const p = track.pts[i];
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(Math.atan2(track.ty[i], track.tx[i]));
+  ctx.fillStyle = 'rgba(255,207,51,0.8)';
+  const w = Math.min(15, track.width * 0.16);
+  for (const dx of [-20, -2, 16]) {
+    ctx.beginPath();
+    ctx.moveTo(dx - 6, -w); ctx.lineTo(dx + 1, -w); ctx.lineTo(dx + 11, 0); ctx.lineTo(dx + 1, w); ctx.lineTo(dx - 6, w); ctx.lineTo(dx + 4, 0);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 彎道編號牌：黃底、黑色號碼格、彎道名；牌子永遠正著擺，一條虛線指到彎道
+function drawCornerTag(ctx, t, iconAngle = 0) {
+  ctx.save();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.ax, t.ay); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ffcf33';
+  ctx.beginPath(); ctx.arc(t.ax, t.ay, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.translate(t.x, t.y);
+  ctx.rotate(iconAngle);
+  const { w, h } = t;
+  const rr = (x, y, ww, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, ww, hh, r); else ctx.rect(x, y, ww, hh); };
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  rr(-w / 2 + 4, -h / 2 + 5, w, h, 7); ctx.fill();
+  ctx.fillStyle = '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  rr(-w / 2, -h / 2, w, h, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK;
+  rr(-w / 2 + 4, -h / 2 + 4, h - 8, h - 8, 5); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.font = `${Math.round(h * 0.66)}px Bangers, Impact, system-ui, sans-serif`;
+  ctx.fillText(String(t.num), -w / 2 + h / 2, h * 0.04);
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'left';
+  ctx.font = `900 ${Math.round(h * 0.5)}px system-ui, "PingFang TC", "Noto Sans TC", sans-serif`;
+  ctx.fillText(t.name, -w / 2 + h + 3, h * 0.03, w - h - 10);
+  ctx.restore();
+}
+
 function drawItem(ctx, it, iconAngle = 0) {
   switch (it.kind) {
+    case 'bldg': drawBuilding(ctx, it); break;
+    case 'citypark': drawCityPark(ctx, it); break;
+    case 'plaza': drawPlaza(ctx, it); break;
+    case 'neon': drawNeon(ctx, it, iconAngle); break;
     case 'tree': drawTree(ctx, it, '#557d2e', '#86a83f'); break;
     case 'lolly': drawTree(ctx, it, LOLLY[it.c][0], LOLLY[it.c][1]); break;
     case 'tires': drawTires(ctx, it); break;
@@ -864,24 +1344,21 @@ export function drawTrackScene(ctx, track, { detail = true, iconAngle = 0 } = {}
       ctx.beginPath();
       ctx.moveTo(10, -12); ctx.lineTo(22, -12); ctx.lineTo(22, 12); ctx.lineTo(10, 12);
       ctx.stroke();
+      // 格位編號（漆在路面上）
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.translate(-30, 0); ctx.rotate(Math.PI / 2);
+      ctx.fillText(String(slot + 1), 0, 0);
       ctx.restore();
     }
 
-    // 行進方向箭頭
-    for (const at of [0.22, 0.47, 0.72]) {
-      const i = Math.floor(track.n * at);
-      const p = track.pts[i];
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(track.ty[i], track.tx[i]));
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      for (const dx of [-14, 2]) {
-        ctx.beginPath();
-        ctx.moveTo(dx + 12, 0); ctx.lineTo(dx - 2, -12); ctx.lineTo(dx + 2, 0); ctx.lineTo(dx - 2, 12);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-    }
+    // 直線上的行進方向箭頭
+    for (const i of deco.arrows) drawRoadArrow(ctx, track, i);
+    // 急彎外側的箭頭板
+    for (const b of deco.chevrons) drawChevronBoard(ctx, b);
+    // 夜景：路燈照在路上的光
+    for (const l of deco.lamps) drawLampLight(ctx, track, l);
 
     for (const c of deco.corners) drawItem(ctx, c);
     for (const s of deco.small) drawItem(ctx, s);
@@ -889,6 +1366,11 @@ export function drawTrackScene(ctx, track, { detail = true, iconAngle = 0 } = {}
   // 大型地標連縮圖都畫，一眼就認得是哪個場景
   ctx.lineCap = 'round';
   for (const b of deco.big) drawItem(ctx, b, iconAngle);
+  if (detail) {
+    for (const l of deco.lamps) drawLampPost(ctx, track, l);
+    // 彎道編號牌放在最上層
+    for (const t of deco.tags) drawCornerTag(ctx, t, iconAngle);
+  }
 }
 
 // 賽道縮圖（大廳選賽道用）
@@ -905,7 +1387,15 @@ export function drawTrackThumb(canvas, track) {
   return true;
 }
 
+// 測試用：彎道牌擺在哪裡
+export function cornerTagsOf(track) {
+  return decorFor(track).tags.map((t) => ({ num: t.num, name: t.name, x: Math.round(t.x), y: Math.round(t.y), w: t.w, h: t.h }));
+}
+
 // 測試用：看看每條賽道擺了哪些大型地標
+// 街區的大樓、小公園是方的（x, y 是左上角），換成中心點＋內切半徑，並標成 lot（可以被畫面邊緣切掉）
 export function landmarksOf(track) {
-  return decorFor(track).big.map((b) => ({ kind: b.kind, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r) }));
+  return decorFor(track).big.map((b) => (b.w
+    ? { kind: b.kind, x: Math.round(b.cx), y: Math.round(b.cy), r: Math.round(Math.min(b.w, b.h) / 2), lot: true }
+    : { kind: b.kind, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r) }));
 }

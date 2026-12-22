@@ -1,7 +1,7 @@
-// 相撲擂台、三對三足球、吹牛骰、找臥底的規則測試：node --test tests/
+// 摔角擂台、三對三足球、吹牛骰、找臥底的規則測試：node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SumoMatch, STAGES, SUMO, SUMO_ITEMS, CENTER, stageById } from '../js/sumo.js';
+import { SumoMatch, STAGES, SUMO, SUMO_ITEMS, CENTER, RING, FLOOR, stageById } from '../js/sumo.js';
 import { SoccerMatch, SOC, FIELD, GOAL, MID, PITCHES, assignTeams, pitchById } from '../js/soccer.js';
 import { DiceGame, bidHigher, countFace, minQtyFor, diceBot, dieHTML, DICE } from '../js/dice.js';
 import { CARDS, PUNISH_KINDS } from '../js/dice-cards.js';
@@ -16,9 +16,9 @@ function rng(seed) {
 const people = (n, bot = false) => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i, color: '#f00', chara: 'cat', bot }));
 const steps = (g, seconds, dt = 1 / 60) => { for (let i = 0; i < Math.round(seconds / dt); i++) g.step(dt); };
 
-// ── 相撲擂台 ─────────────────────────────────────────
+// ── 摔角擂台 ─────────────────────────────────────────
 
-test('相撲：倒數後才能動，衝撞把人撞出擂台，最後站著的人拿下回合', () => {
+test('摔角：倒數後才能動，衝撞把人撞得翻過圍繩飛出場外，最後還在台上的人拿下回合', () => {
   const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(1), items: false });
   const [a, b] = m.players;
   m.setInput('p0', { mx: 1, my: 0 });
@@ -27,8 +27,8 @@ test('相撲：倒數後才能動，衝撞把人撞出擂台，最後站著的�
   assert.equal(Math.round(a.vx), 0, '倒數時不能動');
   steps(m, SUMO.countdown);
   assert.equal(m.state, 'fight');
-  // A 在中間、B 在 A 右邊靠邊緣：A 往右衝撞
-  a.x = CENTER.x; a.y = CENTER.y; b.x = CENTER.x + 120; b.y = CENTER.y;
+  // A 在中間偏右、B 在 A 右邊靠圍繩：A 往右衝撞
+  a.x = CENTER.x + 60; a.y = CENTER.y; b.x = CENTER.x + 150; b.y = CENTER.y;
   a.vx = a.vy = b.vx = b.vy = 0;
   m.setInput('p1', { mx: 0, my: 0 });
   m.setInput('p0', { mx: 1, my: 0, d: 1 });
@@ -38,10 +38,13 @@ test('相撲：倒數後才能動，衝撞把人撞出擂台，最後站著的�
     if (i === 2) m.setInput('p0', { mx: 0, my: 0, d: 0 });
     for (const e of m.drainEvents()) if (e.type === 'out') out = e;
   }
-  assert.ok(out, 'B 應該被撞出擂台');
+  assert.ok(out, 'B 應該被丟出場外');
   assert.equal(out.id, 'p1');
-  assert.equal(out.by, 'p0', '擊落算 A 的');
+  assert.equal(out.by, 'p0', '算 A 丟的');
+  assert.equal(out.side, 'e', '從右邊的圍繩翻出去');
   steps(m, SUMO.fallTime + 0.1);
+  assert.ok(!b.alive && b.x > CENTER.x + RING.apron, '落在擂台外面的場邊');
+  assert.ok(b.x <= FLOOR.x1 && b.y >= FLOOR.y0 && b.y <= FLOOR.y1, '不會飛出畫面');
   assert.equal(m.state, 'roundEnd');
   assert.equal(a.pts, 1);
   assert.equal(a.ko, 1);
@@ -51,17 +54,54 @@ test('相撲：倒數後才能動，衝撞把人撞出擂台，最後站著的�
   assert.ok(m.players.every((p) => p.alive && !p.falling), '下一回合大家都回到台上');
 });
 
-test('相撲：擂台會縮小，最小不低於設定比例', () => {
-  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(2) });
-  const R0 = STAGES[0].radius;
-  assert.equal(m.ringRadius(0), R0);
-  assert.equal(m.ringRadius(SUMO.shrinkStart), R0);
-  assert.ok(m.ringRadius(SUMO.shrinkStart + SUMO.shrinkTime / 2) < R0);
-  assert.ok(Math.abs(m.ringRadius(999) - R0 * SUMO.minScale) < 0.001);
+test('摔角：慢慢撞上圍繩會被彈回來，撞得快一點會「彈繩衝撞」回彈加速', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(2), items: false });
+  steps(m, SUMO.countdown + 0.05);
+  const [a, b] = m.players;
+  b.x = CENTER.x - 200; b.y = CENTER.y + 200;
+  // 慢慢靠過去：被擋住、往回推一點，不會翻出去
+  a.x = CENTER.x + RING.half - SUMO.radius - 1; a.y = CENTER.y; a.vx = 120; a.vy = 0;
+  m.step(1 / 60);
+  assert.ok(a.alive && !a.falling, '慢的不會翻出去');
+  assert.ok(a.x <= CENTER.x + RING.half - SUMO.radius + 1e-6, '被圍繩擋住');
+  assert.ok(a.vx < 0 && a.vx > -120, '往回彈一點');
+  assert.equal(a.dashT, 0, '慢的不算彈繩衝撞');
+  // 用走路的最快速度撞上去：彈回來而且變成衝撞
+  a.x = CENTER.x; a.y = CENTER.y - RING.half + SUMO.radius + 1; a.vx = 0; a.vy = -SUMO.maxSpeed;
+  m.drainEvents();
+  const evs = [];
+  m.step(1 / 60);
+  evs.push(...m.drainEvents());
+  assert.ok(!a.falling, '自己走路撞繩不會翻出去');
+  assert.ok(a.vy >= SUMO.ropeRun * 0.95, `彈回來而且更快（${a.vy.toFixed(0)}）`);
+  assert.ok(a.dashT > 0, '回彈算衝撞');
+  const rope = evs.find((e) => e.type === 'rope');
+  assert.ok(rope && rope.side === 'n' && rope.run, '回報撞到哪一邊的繩子');
 });
 
-test('相撲：颱風擂台會先警告再起風，風把站著的人往同一邊吹', () => {
-  const st = stageById('typhoon');
+test('摔角：打越久繩子越鬆，翻出去需要的速度越低，但永遠比走路快', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(3) });
+  assert.equal(m.ejectSpeed(0), SUMO.eject0);
+  assert.equal(m.ejectSpeed(SUMO.looseStart), SUMO.eject0);
+  assert.ok(m.ejectSpeed(SUMO.looseStart + SUMO.looseTime / 2) < SUMO.eject0);
+  assert.equal(m.ejectSpeed(999), SUMO.eject1);
+  for (const st of STAGES) {
+    const mm = new SumoMatch(st, people(2), 3, { rand: rng(3) });
+    assert.ok(mm.ejectSpeed(999) > SUMO.maxSpeed, `${st.name}：自己走不會翻出去`);
+  }
+  // 開始變鬆時會通知一次
+  const mm = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(3), items: false });
+  const seen = [];
+  for (let i = 0; i < 60 * (SUMO.countdown + SUMO.looseStart + 2); i++) {
+    for (const p of mm.players) { p.x = CENTER.x + (p.id === 'p0' ? -80 : 80); p.y = CENTER.y; p.vx = p.vy = 0; }
+    mm.step(1 / 60);
+    seen.push(...mm.drainEvents().map((e) => e.type));
+  }
+  assert.equal(seen.filter((t) => t === 'loose').length, 1);
+});
+
+test('摔角：屋頂擂台會先警告再起風，風把站著的人往同一邊吹', () => {
+  const st = stageById('roof');
   const m = new SumoMatch(st, people(2), 3, { rand: rng(3), items: false });
   steps(m, SUMO.countdown + 0.05);
   const [a, b] = m.players;
@@ -84,27 +124,43 @@ test('相撲：颱風擂台會先警告再起風，風把站著的人往同一�
   assert.equal(m.wind.phase, 'calm', '吹一陣子就停');
 });
 
-test('相撲：道具會冒出來；大飯糰變大變重、辣椒縮短衝撞冷卻、香蕉皮讓人滑走不能控制', () => {
+test('摔角：道具會冒出來；蛋白粉變大變重、能量飲料縮短衝撞冷卻、鐵椅讓下一撞加倍、香蕉皮讓人滑走', () => {
   const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(4) });
   steps(m, SUMO.countdown + SUMO.itemFirst + 0.1);
   assert.ok(m.items.length >= 1, '開打幾秒後台上有道具');
   const [a, b] = m.players;
   const place = (kind) => { m.items = [{ id: 99, kind, x: a.x, y: a.y, born: m.time }]; m.step(1 / 60); };
-  place('giant');
-  assert.ok(m.time < a.giantUntil, '吃到大飯糰');
+  place('protein');
+  assert.ok(m.time < a.giantUntil, '喝到蛋白粉');
   assert.ok(m.radiusOf(a) > SUMO.radius, '變大');
-  // 大飯糰撞小的：小的飛得比較遠
+  // 大的撞小的：小的飛得比較遠
   a.x = CENTER.x - 60; a.y = CENTER.y; b.x = CENTER.x + 10; b.y = CENTER.y;
   a.vx = 300; a.vy = 0; b.vx = -300; b.vy = 0;
   m.items = [];
   m.collide();
   assert.ok(b.vx > 0 && Math.abs(b.vx) > Math.abs(a.vx), '大的把小的撞回去');
-  place('chili');
+  a.giantUntil = -99;
+  place('energy');
   m.setInput('p0', { mx: 1, my: 0, d: 1 });
   m.step(1 / 60);
-  assert.ok(a.dashCd <= SUMO.chiliCd + 1e-9, '辣椒：衝撞冷卻變短');
+  assert.ok(a.dashCd <= SUMO.energyCd + 1e-9, '能量飲料：衝撞冷卻變短');
   m.setInput('p0', { mx: 0, my: 0, d: 0 });
   steps(m, 0.5);
+  // 鐵椅：同樣的衝撞，拿鐵椅的把人撞得比較快；用一次就沒了
+  const hit = (chair) => {
+    a.x = CENTER.x - 60; a.y = CENTER.y; b.x = CENTER.x; b.y = CENTER.y;
+    a.vx = SUMO.dashSpeed; a.vy = 0; b.vx = b.vy = 0; a.dashT = 0.1; b.dashT = 0;
+    a.chairUntil = chair ? m.time + 5 : -99;
+    m.drainEvents();
+    m.collide();
+    return { v: b.vx, evs: m.drainEvents() };
+  };
+  const plain = hit(false), withChair = hit(true);
+  assert.ok(withChair.v > plain.v + 100, `鐵椅撞得更遠（${plain.v.toFixed(0)} → ${withChair.v.toFixed(0)}）`);
+  assert.ok(withChair.evs.some((e) => e.type === 'chair'), '有鐵椅的音效事件');
+  assert.ok(a.chairUntil < m.time, '鐵椅用一次就沒了');
+  place('chair');
+  assert.ok(m.time < a.chairUntil, '撿到鐵椅');
   place('banana');
   assert.ok(a.slipT > 0, '踩到香蕉皮');
   const v0 = Math.hypot(a.vx, a.vy);
@@ -112,20 +168,31 @@ test('相撲：道具會冒出來；大飯糰變大變重、辣椒縮短衝撞�
   m.setInput('p0', { mx: -1, my: 0, d: 1 });
   m.step(1 / 60);
   assert.equal(a.dashT, 0, '滑行中不能衝撞');
-  assert.ok(Object.keys(SUMO_ITEMS).every((k) => SUMO_ITEMS[k].name));
+  assert.ok(Object.keys(SUMO_ITEMS).every((k) => SUMO_ITEMS[k].name && SUMO_ITEMS[k].icon));
 });
 
-test('相撲：關掉道具就不會冒道具', () => {
+test('摔角：關掉道具就不會冒道具', () => {
   const m = new SumoMatch(STAGES[0], people(3, true), 3, { rand: rng(5), items: false });
   steps(m, SUMO.countdown + 20);
   assert.equal(m.items.length, 0);
 });
 
-test('相撲：電腦玩家打完整場（每種擂台），名次照回合數排', () => {
+test('摔角：電腦玩家打完整場（每種擂台），名次照回合數排，丟出去的人都落在場邊', () => {
   for (const st of STAGES) {
     const m = new SumoMatch(st, people(5, true), 3, { rand: rng(7) });
-    steps(m, 400);
+    let lands = 0;
+    for (let i = 0; i < 400 * 60 && m.state !== 'done'; i++) {
+      m.step(1 / 60);
+      for (const e of m.drainEvents()) {
+        if (e.type !== 'land') continue;
+        lands++;
+        const out = Math.abs(e.x - CENTER.x) > RING.half || Math.abs(e.y - CENTER.y) > RING.half;
+        assert.ok(out, `${st.name}：落點要在圍繩外`);
+        assert.ok(e.x >= FLOOR.x0 && e.x <= FLOOR.x1 && e.y >= FLOOR.y0 && e.y <= FLOOR.y1, `${st.name}：落點在場內`);
+      }
+    }
     assert.equal(m.state, 'done', `${st.name} 要打完`);
+    assert.ok(lands >= 3 * 4, `${st.name}：每回合有 4 個人被丟出去`);
     const res = m.results();
     assert.equal(res.length, 5);
     const pts = res.map((r) => r.pts);

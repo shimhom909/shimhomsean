@@ -1,7 +1,7 @@
 // 派對賽車的主機畫面：等候室（共用的 room.js）、跑比賽、顯示結果。
 
 import { TRACKS, WORLD, carById, trackById } from './config.js';
-import { buildTrack } from './track.js';
+import { buildTrack, cornersOf } from './track.js';
 import { Race } from './race.js';
 import { speedOf } from './physics.js';
 import { drawCar, drawShowcase, drawGantry, CAR_SIZE, INK } from './render.js';
@@ -51,6 +51,8 @@ const room = createRoom({
     }
   },
   onInput(p, m) {
+    // 手機的小地圖要賽道形狀（不是操作，不能把油門歸零）
+    if (m.q === 'trk') { const tm = trackMsg(p.id); if (tm) room.sendTo(p.id, tm); return; }
     p.input = { s: Math.max(-1, Math.min(1, +m.s || 0)), g: m.g ? 1 : 0, b: m.b ? 1 : 0, n: m.n ? 1 : 0, it: m.it ? 1 : 0 };
     if (S.race) S.race.setInput(p.id, p.input);
   },
@@ -121,6 +123,7 @@ function startRace() {
   for (const e of entries) charas.set(e.id, e.chara);
   S.track = getTrack(G.trackId);
   S.race = new Race(S.track, entries, G.laps, { items: G.mode === 'items' });
+  S.raceSeq = (S.raceSeq || 0) + 1;
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
@@ -373,6 +376,7 @@ function render() {
   }
   ctx.globalAlpha = 1;
   for (const b of race.boxes) drawItemBox(ctx, b, time, fx.textRot);
+  if (themeOf(S.track).night) drawHeadlights(race);
 
   for (const car of race.cars) {
     ctx.save();
@@ -450,6 +454,26 @@ function render() {
   }
 }
 
+// 夜景賽道：每台車前面照出一道車燈光（煞車時車尾也會亮，畫在車上）
+function drawHeadlights(race) {
+  for (const car of race.cars) {
+    const ca = Math.cos(car.a), sa = Math.sin(car.a);
+    const x0 = car.x + ca * 16, y0 = car.y + sa * 16;
+    const L = 120, w0 = 7, w1 = 44;
+    const g = ctx.createLinearGradient(x0, y0, x0 + ca * L, y0 + sa * L);
+    g.addColorStop(0, 'rgba(255,246,205,0.42)');
+    g.addColorStop(1, 'rgba(255,246,205,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x0 - sa * w0, y0 + ca * w0);
+    ctx.lineTo(x0 + ca * L - sa * w1, y0 + sa * L + ca * w1);
+    ctx.lineTo(x0 + ca * L + sa * w1, y0 + sa * L - ca * w1);
+    ctx.lineTo(x0 + sa * w0, y0 - ca * w0);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 // ── HUD ─────────────────────────────────────────────
 
 let hudAt = 0;
@@ -469,6 +493,28 @@ function updateHud(now) {
   $('hud-lap').innerHTML = lead ? `${race.lap(lead)}<small>/${race.laps}</small>` : '';
 }
 
+// 手機小地圖用：這場比賽的代號（車子數量變了也要重抓，順序才對得上）
+const trackKey = () => (S.race ? `${S.raceSeq}:${S.race.cars.length}` : '');
+
+// 賽道中心線（每 3 個取樣點取一個）、每台車的顏色、彎道編號的位置
+function trackMsg(id) {
+  const race = S.race;
+  if (!race) return null;
+  const t = race.track;
+  const pts = [];
+  for (let i = 0; i < t.n; i += 3) pts.push(Math.round(t.pts[i].x), Math.round(t.pts[i].y));
+  const cn = cornersOf(t).map((c) => {
+    const d = c.side * (t.half + t.runoff + 46);
+    return [Math.round(t.pts[c.i].x + t.nx[c.i] * d), Math.round(t.pts[c.i].y + t.ny[c.i] * d), c.num];
+  });
+  return {
+    t: 'trk', k: trackKey(), pts, w: t.width, cn, night: themeOf(t).night ? 1 : 0,
+    cars: race.cars.map((c) => [c.color, c.id === id ? 1 : 0]),
+  };
+}
+
+const ds = (sec) => Math.round(sec * 10);   // 時間用 0.1 秒為單位傳
+
 let statusAt = 0;
 function sendStatus(now) {
   if (now - statusAt < 100) return;
@@ -476,6 +522,9 @@ function sendStatus(now) {
   const race = S.race;
   const order = race.standings();
   const st = race.state === 'countdown' ? 'count' : race.state === 'running' ? 'run' : 'done';
+  const tk = trackKey();
+  const cx = [];
+  for (const c of race.cars) cx.push(Math.round(c.x), Math.round(c.y));
   order.forEach((c, i) => {
     if (c.bot) return;
     room.sendTo(c.id, {
@@ -484,6 +533,9 @@ function sendStatus(now) {
       ni: Math.round(c.nitro * 100) / 100, bo: c.boosting ? 1 : 0,
       w: c.wrongWay && !c.finished ? 1 : 0, f: c.finished ? c.place : 0,
       sp: Math.round(speedOf(c)),
+      rt: ds(c.finished ? c.finishTime : Math.max(0, race.time)),
+      lt: ds(Math.max(0, race.time - c.lapStart)), bl: c.best != null ? ds(c.best) : -1,
+      tk, cx,
       ...(race.items ? { im: 1, it: c.item || '', ir: c.itemRoll > 0 ? 1 : 0, sh: c.shieldT > 0 ? 1 : 0, tu: c.turboT > 0 ? 1 : 0, sn: c.spinT > 0 ? 1 : 0 } : {}),
     });
   });

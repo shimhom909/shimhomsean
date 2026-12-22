@@ -2,6 +2,8 @@
 
 import { ARENA_W, ARENA_H, BRAWL, POWERS } from './brawl.js';
 import { charaImage } from './characters.js';
+import { flipFor, posePop } from './sprites.js';
+import { attacking } from './moves.js';
 
 const INK = '#1d1c22';
 
@@ -560,12 +562,18 @@ export const SPRITE_SCALE = 0.19;     // 世界單位／圖片像素
 const FOOT = 15;                       // 腳底在角色中心下方多少
 
 export function drawFighter(ctx, p, time, { hitFlash = 0 } = {}) {
-  const img = charaImage(p.chara, 'sprite');
+  // 吃到道具（連射、加速鞋、三向彈）的期間：換成手上拿東西的圖
+  // 剛出招（開槍時角色的出招特效）也換
+  const holding = time < p.rapidUntil || time < p.speedUntil || time < p.tripleUntil || attacking('brawl' + p.id);
+  const pose = holding ? 'hold' : 'sprite';
+  const img = charaImage(p.chara, pose);
   const ready = img && img.complete && img.naturalWidth;
-  const H = ready ? img.naturalHeight * SPRITE_SCALE : 76;
-  const W = ready ? img.naturalWidth * SPRITE_SCALE : 50;
+  const pop = posePop('brawl' + p.id, pose);
+  const popK = pop ? 1 + Math.sin(pop * Math.PI) * 0.14 : 1;
+  const H = (ready ? img.naturalHeight * SPRITE_SCALE : 76) * popK;
+  const W = (ready ? img.naturalWidth * SPRITE_SCALE : 50) * (pop ? 2 - popK : 1);
   const top = p.y + FOOT - H;
-  const facingLeft = Math.cos(p.aim) < -0.05;
+  const facingLeft = flipFor(p.chara, pose, Math.cos(p.aim) < -0.05);
   const protectedNow = time < p.protectUntil;
   const blink = protectedNow && Math.floor(time * 10) % 2 === 0;
   // 走路時輕輕上下彈

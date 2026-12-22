@@ -117,6 +117,33 @@ function check(cond, msg) {
     await a.mouse.up();
     await a.waitForFunction(() => /\d/.test(document.getElementById('pad-pos').textContent));
     check(true, '手機上顯示名次');
+    // 儀表板：時間在跑、轉速表指針有轉、小地圖畫出賽道和車
+    await a.waitForFunction(() => document.getElementById('pad-time').textContent !== '0:00.0', null, { timeout: 3000 });
+    check(true, '手機儀表板的比賽時間在跑');
+    const needle = await a.evaluate(() => document.getElementById('needle').style.transform);
+    check(/rotate\(-?\d/.test(needle), `轉速表有指針（${needle}）`);
+    await a.waitForFunction(() => {
+      const cv = document.getElementById('pad-map');
+      if (!cv.width) return false;
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++;
+      return n > 200;
+    }, null, { timeout: 4000 });
+    check(true, '手機小地圖畫出賽道（向主機要了賽道形狀）');
+    // 方向盤：碰左邊轉左、越靠中間轉越少
+    const st = await (await a.$('#steer')).boundingBox();
+    await a.mouse.move(st.x + st.width * 0.08, st.y + st.height / 2);
+    await a.mouse.down();
+    await host.waitForTimeout(250);
+    const sFull = await host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
+    await a.mouse.move(st.x + st.width * 0.38, st.y + st.height / 2);
+    await host.waitForTimeout(250);
+    const sPart = await host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
+    await a.mouse.up();
+    await host.waitForTimeout(250);
+    const sZero = await host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
+    check(sFull === -1 && sPart < 0 && sPart > -1 && sZero === 0, `方向盤：最左打滿、靠中間轉一點、放開回正（${sFull}, ${sPart}, ${sZero}）`);
 
     await host.click('#end-btn');
     await host.waitForSelector('#results:not(.hidden)', { timeout: 4000 });

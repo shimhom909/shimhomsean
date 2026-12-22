@@ -1,10 +1,17 @@
-// 相撲擂台：俯視的推擠對戰。搖桿移動、按「衝撞」往前猛衝，把別人撞出擂台；
-// 最後還站在台上的人拿下這一回合，擂台會越縮越小。打完設定的回合數，拿最多回合的人贏。
-// 純計算、不碰 DOM，主機畫面與 Node 測試共用。
+// 摔角擂台：俯視的職業摔角大亂鬥。搖桿移動、按「衝撞」往前飛撲。
+// 方形擂台四邊有圍繩：一般撞上去會被彈回來（彈繩衝撞，回彈那一下也算衝撞）；
+// 被撞得太快就會翻過最上面那條繩子，飛出場外淘汰。最後還在台上的人拿下這一回合。
+// 打越久繩子越鬆，翻出去需要的速度越低。打完設定的回合數，拿最多回合的人贏。
+// 純計算、不碰 DOM，主機畫面與 Node 測試共用。（內部代號沿用 sumo）
 
 export const WORLD_W = 1600;
 export const WORLD_H = 900;
-export const CENTER = { x: 800, y: 465 };
+export const CENTER = { x: 800, y: 445 };
+
+// 擂台尺寸：half 是圍繩圍起來的正方形半邊長；posts 是角柱離中心多遠；apron 是繩外還有多少台面
+export const RING = { half: 290, post: 308, apron: 334, ropeH: [24, 46, 68], postH: 90, skirt: 42 };
+// 被丟出去會落在場邊地板上，撞到護欄就停（不會飛出畫面）
+export const FLOOR = { x0: 306, x1: 1294, y0: 66, y1: 874 };
 
 export const SUMO = {
   radius: 34,          // 角色碰撞半徑
@@ -18,34 +25,43 @@ export const SUMO = {
   bounce: 0.85,
   countdown: 3,
   roundEnd: 2.8,       // 一回合結束後停多久
-  shrinkStart: 12,     // 開打幾秒後擂台開始縮
-  shrinkTime: 34,      // 縮到最小要幾秒
-  minScale: 0.38,      // 最後剩原本的幾成
-  fallTime: 0.8,       // 掉下擂台的動畫
-  creditTime: 3,       // 被撞後幾秒內掉下去，算撞的人擊落
+  // 圍繩：撞上去的速度超過 eject 就翻出場外，否則彈回來
+  eject0: 470,         // 一開始要多快才會翻出去
+  eject1: 300,         // 繩子最鬆時（比自己走路的最快速度高，自己走不會翻出去）
+  looseStart: 12,      // 開打幾秒後繩子開始變鬆
+  looseTime: 34,       // 鬆到底要幾秒
+  ropeBack: 0.9,       // 彈回來保留多少速度
+  ropeRunMin: 170,     // 撞繩速度超過這個就會「彈繩衝撞」
+  ropeRun: 440,        // 彈繩衝撞的回彈速度
+  ropeRunTime: 0.3,    // 回彈後幾秒內算衝撞
+  fallTime: 0.8,       // 翻出場外的飛行時間
+  creditTime: 3,       // 被撞後幾秒內翻出去，算撞的人丟出場外
   itemFirst: 3,        // 開打幾秒後開始冒道具
   itemEvery: 5.5,      // 幾秒冒一個
   itemMax: 2,          // 台上最多幾個
-  giantScale: 1.32,    // 吃了大飯糰變多大
+  giantScale: 1.32,    // 喝了蛋白粉變多大
   giantMass: 2.2,      // 變大後多重
-  chiliCd: 0.45,       // 吃了辣椒的衝撞冷卻
+  energyCd: 0.45,      // 能量飲料的衝撞冷卻
+  chairKnock: 1.9,     // 拿鐵椅衝撞的擊退倍數
   slipTime: 0.9,       // 踩到香蕉皮滑多久
 };
 
 // ── 擂台道具 ─────────────────────────────────────────
 // trap：踩到就觸發的陷阱；time：效果幾秒；w：出現機率權重
 export const SUMO_ITEMS = {
-  giant: { name: '大飯糰', desc: '變大變重，撞人更有力', time: 6, w: 0.38 },
-  chili: { name: '辣椒', desc: '衝撞冷卻變超短', time: 6, w: 0.38 },
-  banana: { name: '香蕉皮', desc: '踩到會滑一大跤', trap: true, w: 0.24 },
+  protein: { name: '蛋白粉', icon: '💪', desc: '變大變重，撞人更有力', time: 6, w: 0.3 },
+  energy: { name: '能量飲料', icon: '⚡', desc: '衝撞冷卻變超短', time: 6, w: 0.28 },
+  chair: { name: '鐵椅', icon: '🪑', desc: '下一次衝撞把人打飛兩倍遠', time: 8, w: 0.22 },
+  banana: { name: '香蕉皮', icon: '🍌', desc: '踩到會滑一大跤', trap: true, w: 0.2 },
 };
 
 export const STAGES = [
-  { id: 'dohyo', name: '傳統土俵', desc: '黏土擂台，站得穩、撞得準', radius: 390, drag: 3.4, accelMul: 1, theme: 'dohyo' },
-  { id: 'ice', name: '冰上擂台', desc: '滑溜溜，煞不住車，掉下去是冰水', radius: 400, drag: 1.15, accelMul: 0.6, theme: 'ice' },
+  { id: 'arena', name: '冠軍擂台', desc: '聚光燈下的職業摔角擂台，觀眾滿場', drag: 3.4, accelMul: 1, theme: 'arena' },
+  // eject：滑溜溜的台子速度掉得慢，翻出去的門檻要比較高，不然一撞就出局
+  { id: 'foam', name: '泡泡擂台', desc: '台上鋪滿肥皂泡，滑溜溜煞不住，丟出去掉進泡泡池', drag: 1.15, accelMul: 0.6, theme: 'foam', eject: [720, 420] },
   // 陣風：every 幾秒來一次、warn 先警告幾秒、blow 吹幾秒、force 把人推走的加速度
   {
-    id: 'typhoon', name: '颱風擂台', desc: '海上的木棧擂台，陣風會把所有人往同一邊吹', radius: 395, drag: 3.0, accelMul: 1, theme: 'typhoon',
+    id: 'roof', name: '屋頂擂台', desc: '暴風雨夜的大樓頂樓，陣風會把所有人往同一邊吹', drag: 3.0, accelMul: 1, theme: 'roof',
     wind: { first: 4, every: [5, 8], warn: 1.4, blow: 2.8, force: 330 },
   },
 ];
@@ -70,7 +86,7 @@ export class SumoMatch {
       x: CENTER.x, y: CENTER.y, vx: 0, vy: 0, face: 0,
       alive: true, falling: false, fallT: 0, fallX: 0, fallY: 0,
       dashT: 0, dashCd: 0, dashHeld: false, lastHitBy: null, lastHitAt: -99,
-      giantUntil: -99, chiliUntil: -99, slipT: 0,
+      giantUntil: -99, energyUntil: -99, chairUntil: -99, slipT: 0,
       input: { mx: 0, my: 0, d: 0 }, brain: null,
     }));
     this.startRound();
@@ -81,7 +97,8 @@ export class SumoMatch {
     this.state = 'countdown';
     this.time = -SUMO.countdown;
     this.lastCount = SUMO.countdown + 1;
-    this.R = this.stage.radius;
+    this.eject = this.ejectSpeed(0);
+    this.loose = 0;
     this.winner = null;
     this.items = [];
     this.itemSeq = this.itemSeq || 0;
@@ -92,7 +109,7 @@ export class SumoMatch {
     const off = this.rand() * Math.PI * 2;
     this.players.forEach((p, i) => {
       const a = off + (i / n) * Math.PI * 2;
-      const d = n === 1 ? 0 : this.R * 0.6;
+      const d = n === 1 ? 0 : RING.half * 0.58;
       p.x = CENTER.x + Math.cos(a) * d;
       p.y = CENTER.y + Math.sin(a) * d;
       p.vx = p.vy = 0;
@@ -100,7 +117,7 @@ export class SumoMatch {
       p.alive = true; p.falling = false; p.fallT = 0;
       p.dashT = 0; p.dashCd = 0; p.dashHeld = false;
       p.lastHitBy = null; p.lastHitAt = -99;
-      p.giantUntil = -99; p.chiliUntil = -99; p.slipT = 0;
+      p.giantUntil = -99; p.energyUntil = -99; p.chairUntil = -99; p.slipT = 0;
       p.brain = null;
     });
     this.events.push({ type: 'round', n: this.round });
@@ -113,10 +130,15 @@ export class SumoMatch {
     p.input = { mx: n(inp.mx), my: n(inp.my), d: inp.d ? 1 : 0 };
   }
 
-  // 目前擂台半徑：開打一陣子後慢慢縮小
-  ringRadius(t = this.time) {
-    const k = clamp((t - SUMO.shrinkStart) / SUMO.shrinkTime, 0, 1);
-    return this.stage.radius * (1 - (1 - SUMO.minScale) * k);
+  // 繩子鬆的程度 0～1：開打一陣子後慢慢變鬆
+  looseness(t = this.time) {
+    return clamp((t - SUMO.looseStart) / SUMO.looseTime, 0, 1);
+  }
+
+  // 撞繩要多快才會翻出場外
+  ejectSpeed(t = this.time) {
+    const [e0, e1] = this.stage.eject || [SUMO.eject0, SUMO.eject1];
+    return e0 + (e1 - e0) * this.looseness(t);
   }
 
   standing() {
@@ -133,7 +155,10 @@ export class SumoMatch {
       return;
     }
     if (this.state === 'fight') {
-      this.R = this.ringRadius();
+      this.eject = this.ejectSpeed();
+      const k = this.looseness();
+      if (k > 0 && this.loose === 0) this.events.push({ type: 'loose' });
+      this.loose = k;
       for (const p of this.standing()) {
         const inp = p.bot && this.botInput ? this.botInput(this, p, dt) : p.input;
         if (p.bot) p.input = inp;
@@ -169,7 +194,7 @@ export class SumoMatch {
       p.vx = Math.cos(a) * SUMO.dashSpeed;
       p.vy = Math.sin(a) * SUMO.dashSpeed;
       p.dashT = SUMO.dashTime;
-      p.dashCd = this.time < p.chiliUntil ? SUMO.chiliCd : SUMO.dashCd;
+      p.dashCd = this.time < p.energyUntil ? SUMO.energyCd : SUMO.dashCd;
       this.events.push({ type: 'dash', id: p.id, x: p.x, y: p.y, a });
     }
     p.dashHeld = !!inp.d;
@@ -209,8 +234,16 @@ export class SumoMatch {
         const jimp = (-(1 + SUMO.bounce) * rel) / (1 / ma + 1 / mb);
         a.vx -= (jimp / ma) * nx; a.vy -= (jimp / ma) * ny;
         b.vx += (jimp / mb) * nx; b.vy += (jimp / mb) * ny;
-        // 衝撞的額外擊退：大飯糰撞人更遠、被撞的大飯糰比較不會飛
-        const ka = SUMO.knock * ga / gb, kb = SUMO.knock * gb / ga;
+        // 衝撞的額外擊退：變大的撞人更遠、被撞的大個子比較不會飛；拿鐵椅衝撞擊退加倍（用一次就沒了）
+        const chairA = ad && this.time < a.chairUntil, chairB = bd && this.time < b.chairUntil;
+        const ka = SUMO.knock * (ga / gb) * (chairA ? SUMO.chairKnock : 1), kb = SUMO.knock * (gb / ga) * (chairB ? SUMO.chairKnock : 1);
+        if (chairA || chairB) {
+          const w = chairA ? a : b, v = chairA ? b : a;
+          w.chairUntil = -99;
+          // 鐵椅：連同碰撞本身的力道一起放大
+          v.vx += nx * (chairA ? 1 : -1) * SUMO.knock; v.vy += ny * (chairA ? 1 : -1) * SUMO.knock;
+          this.events.push({ type: 'chair', id: w.id, v: v.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        }
         if (ad && !bd) { b.vx += nx * ka; b.vy += ny * ka; a.dashT = 0; }
         else if (bd && !ad) { a.vx -= nx * kb; a.vy -= ny * kb; b.dashT = 0; }
         else if (ad && bd) {
@@ -238,26 +271,60 @@ export class SumoMatch {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.falling) {
+        // 翻出場外：往外飛，撞到場邊護欄就停在那裡
         p.fallT += dt;
-        p.vx *= Math.exp(-2 * dt); p.vy *= Math.exp(-2 * dt);
-        if (p.fallT >= SUMO.fallTime) p.alive = false;
+        p.vx *= Math.exp(-1.2 * dt); p.vy *= Math.exp(-1.2 * dt);
+        if (p.x < FLOOR.x0 || p.x > FLOOR.x1) { p.x = clamp(p.x, FLOOR.x0, FLOOR.x1); p.vx = 0; }
+        if (p.y < FLOOR.y0 || p.y > FLOOR.y1) { p.y = clamp(p.y, FLOOR.y0, FLOOR.y1); p.vy = 0; }
+        if (p.fallT >= SUMO.fallTime) { p.alive = false; p.vx = p.vy = 0; this.events.push({ type: 'land', id: p.id, x: p.x, y: p.y }); }
         continue;
       }
-      // 圓心超出擂台邊緣就掉下去
-      if (Math.hypot(p.x - CENTER.x, p.y - CENTER.y) > this.R) {
-        p.falling = true;
-        p.fallT = 0;
-        p.falls++;
-        p.dashT = 0;
-        p.slipT = 0;
-        const by = p.lastHitBy && this.time - p.lastHitAt < SUMO.creditTime ? p.lastHitBy : null;
-        const killer = by && this.players.find((q) => q.id === by);
-        if (killer) killer.ko++;
-        this.events.push({ type: 'out', id: p.id, by: killer ? killer.id : null, x: p.x, y: p.y });
-      }
-      p.x = clamp(p.x, -200, WORLD_W + 200);
-      p.y = clamp(p.y, -200, WORLD_H + 200);
+      this.ropes(p);
     }
+  }
+
+  // 四邊的圍繩：太快就翻過去淘汰，不然彈回來（夠快的話變成彈繩衝撞）
+  ropes(p) {
+    const lim = RING.half - this.radiusOf(p);
+    for (const axis of ['x', 'y']) {
+      const c = axis === 'x' ? CENTER.x : CENTER.y;
+      const d = p[axis] - c;
+      if (Math.abs(d) <= lim) continue;
+      const sgn = Math.sign(d);
+      const vk = axis === 'x' ? 'vx' : 'vy';
+      const vn = p[vk] * sgn;                        // 往繩子外面的速度
+      const side = axis === 'x' ? (sgn > 0 ? 'e' : 'w') : (sgn > 0 ? 's' : 'n');
+      if (vn > this.eject) {
+        this.ejectOut(p, side, vn);
+        return;
+      }
+      p[axis] = c + sgn * lim;
+      if (vn <= 0) continue;
+      const run = vn > SUMO.ropeRunMin && p.slipT <= 0;
+      p[vk] = -sgn * (run ? Math.max(vn * SUMO.ropeBack, SUMO.ropeRun) : vn * 0.5);
+      if (run) {
+        p.dashT = SUMO.ropeRunTime;
+        p.face = Math.atan2(p.vy, p.vx);
+      }
+      if (vn > 60) this.events.push({ type: 'rope', id: p.id, side, x: p.x, y: p.y, v: Math.round(vn), run });
+    }
+  }
+
+  ejectOut(p, side, vn) {
+    p.falling = true;
+    p.fallT = 0;
+    p.falls++;
+    p.dashT = 0;
+    p.slipT = 0;
+    // 翻過繩子至少要飛過台邊，落到場邊地板
+    const sp = Math.hypot(p.vx, p.vy) || 1;
+    const k = Math.max(1, 340 / sp);
+    p.vx *= k; p.vy *= k;
+    p.side = side;
+    const by = p.lastHitBy && this.time - p.lastHitAt < SUMO.creditTime ? p.lastHitBy : null;
+    const killer = by && this.players.find((q) => q.id === by);
+    if (killer) killer.ko++;
+    this.events.push({ type: 'out', id: p.id, by: killer ? killer.id : null, x: p.x, y: p.y, side, v: Math.round(vn) });
   }
 
   // 陣風：平靜 → 警告（顯示風向）→ 吹（所有站著的人被往同一邊推）→ 平靜
@@ -306,8 +373,6 @@ export class SumoMatch {
       }
     }
     this.items = this.items.filter((it) => !it.taken);
-    // 擂台縮小時，掉到圈外的道具就消失
-    this.items = this.items.filter((it) => Math.hypot(it.x - CENTER.x, it.y - CENTER.y) < this.R - 20);
   }
 
   spawnItem() {
@@ -315,8 +380,7 @@ export class SumoMatch {
     let r = this.rand(), kind = kinds[0];
     for (const k of kinds) { r -= SUMO_ITEMS[k].w; if (r <= 0) { kind = k; break; } }
     for (let tries = 0; tries < 30; tries++) {
-      const a = this.rand() * Math.PI * 2, d = Math.sqrt(this.rand()) * this.R * 0.6;
-      const x = CENTER.x + Math.cos(a) * d, y = CENTER.y + Math.sin(a) * d;
+      const x = CENTER.x + (this.rand() * 2 - 1) * RING.half * 0.62, y = CENTER.y + (this.rand() * 2 - 1) * RING.half * 0.62;
       if (this.standing().some((p) => Math.hypot(p.x - x, p.y - y) < 90)) continue;
       if (this.items.some((q) => Math.hypot(q.x - x, q.y - y) < 120)) continue;
       const it = { id: ++this.itemSeq, kind, x, y, born: this.time };
@@ -329,8 +393,9 @@ export class SumoMatch {
 
   useItem(p, it) {
     const def = SUMO_ITEMS[it.kind];
-    if (it.kind === 'giant') p.giantUntil = this.time + def.time;
-    else if (it.kind === 'chili') { p.chiliUntil = this.time + def.time; p.dashCd = Math.min(p.dashCd, SUMO.chiliCd); }
+    if (it.kind === 'protein') p.giantUntil = this.time + def.time;
+    else if (it.kind === 'energy') { p.energyUntil = this.time + def.time; p.dashCd = Math.min(p.dashCd, SUMO.energyCd); }
+    else if (it.kind === 'chair') p.chairUntil = this.time + def.time;
     else if (it.kind === 'banana') {
       p.slipT = SUMO.slipTime;
       p.dashT = 0;
@@ -384,7 +449,7 @@ export class SumoMatch {
 }
 
 // ── 電腦玩家 ─────────────────────────────────────────
-// 挑一個靠近邊緣或離自己近的對手，繞到他和擂台中心之間，對準了就衝撞把他往外推；
+// 挑一個靠近圍繩或離自己近的對手，繞到他和擂台中心之間，對準了就衝撞把他往繩外推；
 // 自己太靠邊時先往中間退。
 export function sumoBot(m, p, dt) {
   const b = p.brain || (p.brain = { t: 0, target: null, pressed: false, skill: 0.6 + m.rand() * 0.4, wait: m.rand() * 0.4 });
@@ -397,17 +462,19 @@ export function sumoBot(m, p, dt) {
     b.t = 0.3 + m.rand() * 0.3;
     let best = null, bestScore = Infinity;
     for (const q of others) {
-      const edge = Math.hypot(q.x - CENTER.x, q.y - CENTER.y) / m.R;
+      const edge = edgeOf(q);
       const s = Math.hypot(q.x - p.x, q.y - p.y) - edge * 260 + m.rand() * 80;
       if (s < bestScore) { bestScore = s; best = q; }
     }
     b.target = best;
   }
   const q = b.target;
-  const R = m.R;
   const rx = p.x - CENTER.x, ry = p.y - CENTER.y, rd = Math.hypot(rx, ry) || 1;
-  // 對手往外的方向
-  const ox = q.x - CENTER.x, oy = q.y - CENTER.y, od = Math.hypot(ox, oy) || 1;
+  // 對手往外的方向：往離他最近的那條繩子推（加一點從中心往外的方向）
+  const qx = q.x - CENTER.x, qy = q.y - CENTER.y;
+  const near = Math.abs(qx) > Math.abs(qy) ? [Math.sign(qx) || 1, 0] : [0, Math.sign(qy) || 1];
+  const qd = Math.hypot(qx, qy) || 1;
+  const ox = near[0] + (qx / qd) * 0.5, oy = near[1] + (qy / qd) * 0.5, od = Math.hypot(ox, oy) || 1;
   // 站位：對手內側（靠中心那邊）一點點
   const gx = q.x - (ox / od) * SUMO.radius * 2.2, gy = q.y - (oy / od) * SUMO.radius * 2.2;
   let mx = gx - p.x, my = gy - p.y;
@@ -428,14 +495,15 @@ export function sumoBot(m, p, dt) {
     if (bd < 110 && (bx * mx + by * my) / bd > 0.3) { mx -= (bx / bd) * 1.2; my -= (by / bd) * 1.2; }
   }
   // 太靠邊：往中間拉
-  const danger = clamp((rd / R - 0.62) / 0.3, 0, 1);
+  const edge = edgeOf(p);
+  const danger = clamp((edge - 0.62) / 0.3, 0, 1);
   mx = mx * (1 - danger) - (rx / rd) * danger;
   my = my * (1 - danger) - (ry / rd) * danger;
   // 起風了：逆著風站穩（離邊越近越用力）
   if (m.wind && m.wind.phase !== 'calm') {
     const wx = Math.cos(m.wind.a), wy = Math.sin(m.wind.a);
     const out = ((rx / rd) * wx + (ry / rd) * wy);
-    const k = (m.wind.phase === 'blow' ? 0.9 : 0.4) * clamp(rd / R + out * 0.5, 0.2, 1.2) * b.skill;
+    const k = (m.wind.phase === 'blow' ? 0.9 : 0.4) * clamp(edge + out * 0.5, 0.2, 1.2) * b.skill;
     mx -= wx * k; my -= wy * k;
   }
   // 冰上要提早煞車：速度太快就反向推
@@ -445,11 +513,16 @@ export function sumoBot(m, p, dt) {
   const tx = q.x - p.x, ty = q.y - p.y, td = Math.hypot(tx, ty) || 1;
   const outward = (tx / td) * (ox / od) + (ty / td) * (oy / od);
   let d = 0;
-  if (p.dashCd <= 0 && b.wait <= 0 && td < 150 + 60 * b.skill && outward > 0.15 && rd < R * 0.8 && m.rand() < 0.08 + b.skill * 0.1) {
+  if (p.dashCd <= 0 && b.wait <= 0 && td < 150 + 60 * b.skill && outward > 0.15 && edge < 0.8 && m.rand() < 0.08 + b.skill * 0.1) {
     d = 1;
     b.pressed = true;
     b.wait = 0.4 + m.rand() * 0.6;
     return { mx: tx / td, my: ty / td, d };
   }
   return { mx, my, d };
+}
+
+// 離圍繩多近：0 在正中間、1 貼著繩子（方形擂台用 x、y 比較大的那個）
+export function edgeOf(p) {
+  return Math.max(Math.abs(p.x - CENTER.x), Math.abs(p.y - CENTER.y)) / RING.half;
 }

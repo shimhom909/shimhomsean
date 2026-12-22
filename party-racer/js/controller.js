@@ -1,5 +1,5 @@
 // 手機搖桿：加入房間、角色設定、選車／選武器，比賽時當搖桿
-// （賽車按鍵、射擊雙搖桿、相撲／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
+// （賽車按鍵、射擊雙搖桿、摔角／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
 
 import { CARS, COLORS, FUN_NAMES, STAT_LABELS, carById, trackById } from './config.js';
 import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS } from './brawl.js';
@@ -10,8 +10,11 @@ import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaImage } fro
 import { dieHTML, minQtyFor, bidHigher } from './dice.js';
 import { stageById } from './sumo.js';
 import { TEAMS, pitchById } from './soccer.js';
+import { specialOf } from './dodge.js';
 import { ITEMS, ITEM_KINDS } from './items.js';
 import { PUNISH_KINDS } from './dice-cards.js';
+import { cardHTML, guideHTML } from './poker-guide.js';
+import { Tilt } from './tilt.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,16 +60,19 @@ let retryTimer = null;
 let retryDelay = 1000;
 let retryCount = 0;
 
-const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy'];
+const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker'];
 const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick'];      // 即時操作（一直送搖桿狀態）
 const inPad = () => PADS.includes(current);
 const GAMES = {
   racer: { name: '派對賽車', flag: 'flag', gear: '車庫' },
   brawl: { name: '彩彈大亂鬥', flag: 'flag paint', gear: '武器庫' },
-  sumo: { name: '相撲擂台', flag: 'flag sumo' },
+  sumo: { name: '摔角擂台', flag: 'flag sumo' },
   soccer: { name: '三對三足球', flag: 'flag ball' },
   dice: { name: '吹牛骰', flag: 'flag die' },
   spy: { name: '找臥底', flag: 'flag spy' },
+  dodge: { name: '躲避球', flag: 'flag dodge' },
+  draw: { name: '快槍手對決', flag: 'flag draw' },
+  poker: { name: '德州撲克', flag: 'flag poker' },
 };
 
 function show(id) {
@@ -202,13 +208,22 @@ function onMessage(m) {
       break;
     case 'st':
       if (m.g === 'brawl') onBrawlStatus(m);
-      else if (m.g === 'sumo' || m.g === 'soccer') onStickStatus(m);
+      else if (m.g === 'sumo' || m.g === 'soccer' || m.g === 'dodge') onStickStatus(m);
+      else if (m.g === 'draw') onDrawStatus(m);
+      else if (m.g === 'poker') onPokerStatus(m);
       else if (m.g === 'dice') onDiceStatus(m);
       else if (m.g === 'spy') onSpyStatus(m);
       else onRaceStatus(m);
       break;
     case 'fx':
       onFx(m);
+      break;
+    case 'trk':
+      onTrackMsg(m);
+      break;
+    case 'png':
+      // 快槍手：主機量網路延遲用，馬上回
+      send({ t: 'in', a: 'pong', i: m.i });
       break;
     case 'res':
       results = m.list;
@@ -353,7 +368,8 @@ function renderChara() {
   const c = charaById(profile.chara);
   if (charaShown !== c.id) {
     charaShown = c.id;
-    $('chara-art').innerHTML = charaImg(c.id, 'art');
+    // 立繪＋旁邊小一點的「拿到東西時」的樣子
+    $('chara-art').innerHTML = charaImg(c.id, 'art', 'idle') + `<span class="chara-hold">${charaImg(c.id, 'hold')}<small>拿到東西</small></span>`;
     $('chara-art').closest('.chara-stage').style.setProperty('--cc', c.color);
     $('chara-name').textContent = c.name;
     $('chara-desc').textContent = c.desc;
@@ -591,7 +607,7 @@ function renderWait() {
   } else if (game === 'racer') {
     const car = carById(profile.car);
     $('wait-car-name').textContent = `${car.name} · ${car.type}`;
-  } else if (game === 'soccer') {
+  } else if (game === 'soccer' || game === 'dodge') {
     const t = lobby && lobby.teams && lobby.teams[cid];
     $('wait-car-name').innerHTML = t ? `你在 <b class="team-tag ${t}">${TEAMS[t].name}</b>` : '';
   } else {
@@ -626,8 +642,12 @@ function enterPad() {
   releaseAll();
   document.documentElement.style.setProperty('--me', profile.color);
   const name = (me() && me().name) || profile.name || placeholderName;
-  if (game === 'sumo' || game === 'soccer') {
+  if (game === 'sumo' || game === 'soccer' || game === 'dodge') {
     enterStick(name);
+  } else if (game === 'draw') {
+    enterDraw(name);
+  } else if (game === 'poker') {
+    enterPoker(name);
   } else if (game === 'dice') {
     enterDice(name);
   } else if (game === 'spy') {
@@ -635,7 +655,8 @@ function enterPad() {
   } else if (game === 'brawl') {
     for (const k of Object.keys(bin)) bin[k] = 0;
     $('b-name').textContent = name;
-    $('b-face').innerHTML = charaImg(profile.chara, 'face');
+    $('b-face').dataset.key = '';
+    padFace($('b-face'));
     $('b-rank').textContent = '–';
     $('b-msg').textContent = '準備…';
     $('b-msg').className = 'pad-msg';
@@ -645,10 +666,14 @@ function enterPad() {
     for (const k of Object.keys(input)) input[k] = 0;
     $('pad-pos').textContent = '–';
     $('pad-pos').className = 'pad-pos';
-    $('pad-lap').textContent = 'LAP –';
+    $('pad-lap').textContent = '–';
+    $('pad-time').textContent = '0:00.0';
+    $('pad-lt').textContent = '–';
+    $('pad-best').textContent = '–';
     $('pad-name').textContent = name;
-    $('pad-speed').textContent = '0';
-    $('speedo-val').setAttribute('stroke-dasharray', '0 100');
+    $('wheel-face').innerHTML = charaImg(profile.chara, 'face');
+    setGauge(0);
+    showWheel(0);
     $('pad-msg').textContent = '準備…';
     $('pad-msg').className = 'pad-msg';
     show('c-pad');
@@ -677,7 +702,7 @@ function releaseAll() {
 
 // 長按不要跳出選單、不要選取文字
 document.addEventListener('contextmenu', (e) => { if (inPad()) e.preventDefault(); });
-document.addEventListener('touchmove', (e) => { if (inPad()) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (inPad() && !e.target.closest('.scroll-ok')) e.preventDefault(); }, { passive: false });
 // 切到背景時放開所有按鍵，免得角色一直衝
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') {
@@ -715,31 +740,63 @@ function flushInput() {
   send({ t: 'in', s: input.s, g: input.g, b: input.b, n: input.n, it: input.it });
 }
 
-// 方向區：手指在左半邊=左轉、右半邊=右轉，可以直接滑過去換邊
+// 方向區：手指離中間越遠轉越多（到半邊的一半就打滿），可以直接滑過去換邊；
+// 開了「體感」時沒碰方向區就用手機的傾斜角度。
 const steerEl = $('steer');
+const steerHalves = [...steerEl.querySelectorAll('.steer-half')];
 const steerTouches = new Map();
-function steerDir(x) {
+function steerVal(x) {
   const r = steerEl.getBoundingClientRect();
-  return x < r.left + r.width / 2 ? -1 : 1;
+  const off = (x - (r.left + r.width / 2)) / (r.width / 2 || 1);
+  const v = Math.max(-1, Math.min(1, off / 0.5));
+  return Math.abs(v) < 0.1 ? 0 : Math.round(v * 20) / 20;
+}
+function showWheel(v) {
+  $('wheel').style.transform = `rotate(${(v * 120).toFixed(1)}deg)`;
+  const d = v < -0.05 ? -1 : v > 0.05 ? 1 : 0;
+  for (const h of steerHalves) h.classList.toggle('active', +h.dataset.dir === d);
 }
 function updateSteer() {
   const vals = [...steerTouches.values()];
-  const s = vals.length ? vals[vals.length - 1] : 0;
-  for (const h of steerEl.children) h.classList.toggle('active', +h.dataset.dir === s);
-  if (s !== input.s && s !== 0) vibrate(8);
+  let s = vals.length ? vals[vals.length - 1] : 0;
+  if (!vals.length && tilt.on) s = Math.round(tilt.v * 20) / 20;
+  showWheel(s);
+  if (Math.sign(s) !== Math.sign(input.s) && s !== 0 && vals.length) vibrate(8);
   setInput('s', s);
 }
 steerEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try { steerEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   steerTouches.delete(e.pointerId);
-  steerTouches.set(e.pointerId, steerDir(e.clientX));
+  steerTouches.set(e.pointerId, steerVal(e.clientX));
   updateSteer();
 });
 steerEl.addEventListener('pointermove', (e) => {
   if (!steerTouches.has(e.pointerId)) return;
-  const d = steerDir(e.clientX);
+  const d = steerVal(e.clientX);
   if (steerTouches.get(e.pointerId) !== d) { steerTouches.set(e.pointerId, d); updateSteer(); }
+});
+
+// 體感方向盤：傾斜手機轉彎。感測器很密，最多每 50ms 送一次
+let tiltSentAt = 0, tiltTimer = null;
+const tilt = new Tilt(() => {
+  if (steerTouches.size || current !== 'c-pad') return;
+  const now = performance.now();
+  if (now - tiltSentAt >= 50) { tiltSentAt = now; updateSteer(); }
+  else if (!tiltTimer) tiltTimer = setTimeout(() => { tiltTimer = null; tiltSentAt = performance.now(); if (!steerTouches.size) updateSteer(); }, 50);
+});
+function markTilt() {
+  $('tilt-btn').classList.toggle('on', tilt.on);
+  $('tilt-btn').setAttribute('aria-pressed', tilt.on ? 'true' : 'false');
+  $('tilt-hint').classList.toggle('hidden', !tilt.on);
+  $('c-pad').classList.toggle('tilting', tilt.on);
+}
+$('tilt-btn').addEventListener('click', async () => {
+  if (tilt.on) { tilt.disable(); markTilt(); flashMsg('觸控方向盤'); return; }
+  const r = await tilt.enable();
+  markTilt();
+  if (r === 'ok') flashMsg('📱 傾斜手機轉彎！');
+  else flashMsg(r === 'denied' ? '沒有感測器權限' : '這支手機不支援');
 });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   steerEl.addEventListener(ev, (e) => { if (steerTouches.delete(e.pointerId)) updateSteer(); });
@@ -768,15 +825,145 @@ bindHold($('btn-brake'), (v) => setInput('b', v));
 bindHold($('btn-nitro'), (v) => setInput('n', v));
 bindHold($('btn-item'), (v) => setInput('it', v));
 
+// ── 賽車儀表板：轉速表（指針）、小地圖、時間 ─────────────
+
+const GAUGE_MAX = 240;
+const D2R = Math.PI / 180;
+const gaugeAng = (v) => 135 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 270;
+(function buildGauge() {
+  const pt = (v, r) => { const a = gaugeAng(v) * D2R; return `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`; };
+  let h = '<circle class="g-ink" r="57"/><circle class="g-face" r="53"/>';
+  h += `<path class="g-red" d="M ${pt(200, 47)} A 47 47 0 0 1 ${pt(GAUGE_MAX, 47)}"/>`;
+  for (let v = 0; v <= GAUGE_MAX; v += 10) {
+    const major = v % 40 === 0;
+    h += `<path class="${major ? 'g-tick major' : 'g-tick'}" d="M ${pt(v, major ? 39 : 44)} L ${pt(v, 51)}"/>`;
+    // 0 和最大值不標數字，留位置給下面的數字時速
+    if (major && v > 0 && v < GAUGE_MAX) { const [x, y] = pt(v, 30).split(' '); h += `<text class="g-num" x="${x}" y="${y}">${v}</text>`; }
+  }
+  h += '<g id="needle"><path class="g-needle" d="M -3.2 6 L 0 -47 L 3.2 6 Z"/></g><circle class="g-cap" r="6.5"/>';
+  $('gauge').innerHTML = h;
+})();
+function setGauge(kmh, boost) {
+  $('needle').style.transform = `rotate(${(gaugeAng(kmh) - 270).toFixed(1)}deg)`;
+  $('pad-speed').textContent = kmh;
+  const gear = kmh < 2 ? 'N' : 1 + [22, 50, 82, 118, 155].filter((t) => kmh >= t).length;
+  $('pad-gear').textContent = gear;
+  $('gauge-box').classList.toggle('boost', !!boost);
+  $('gauge-box').classList.toggle('redline', kmh >= 200);
+}
+const fmtRace = (ds) => {
+  if (ds == null || ds < 0) return '–';
+  const t = ds / 10, mm = Math.floor(t / 60), ss = t - mm * 60;
+  return `${mm}:${ss < 10 ? '0' : ''}${ss.toFixed(1)}`;
+};
+
+// 小地圖：賽道線（向主機要一次）＋每台車的點；自己是大一點、有白框的那個
+const map = { key: '', pts: null, w: 100, cars: [], cn: [], bg: null, fit: null, reqAt: 0, pos: null };
+function onTrackMsg(m) {
+  if (!Array.isArray(m.pts) || m.pts.length < 8) return;
+  Object.assign(map, { key: m.k, pts: m.pts, w: m.w || 100, cars: m.cars || [], cn: m.cn || [], night: !!m.night, bg: null });
+  drawMap();
+}
+function mapCanvas() {
+  const cv = $('pad-map');
+  const box = cv.parentElement;
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return null;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); map.bg = null;
+  }
+  return { cv, w, h, dpr };
+}
+function buildMapBg(c) {
+  const p = map.pts;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+  const pad = map.w * 0.6 + 14;
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const s = Math.min(c.w / (x1 - x0), c.h / (y1 - y0));
+  const ox = (c.w - (x1 - x0) * s) / 2 - x0 * s, oy = (c.h - (y1 - y0) * s) / 2 - y0 * s;
+  map.fit = { s, ox, oy };
+  const bg = document.createElement('canvas');
+  bg.width = c.cv.width; bg.height = c.cv.height;
+  const g = bg.getContext('2d');
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath();
+  for (let i = 0; i < p.length; i += 2) { const x = ox + p[i] * s, y = oy + p[i + 1] * s; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+  g.closePath();
+  const tw = Math.max(5, map.w * s);
+  g.strokeStyle = '#1b1a1f'; g.lineWidth = tw + 5; g.stroke();
+  g.strokeStyle = map.night ? '#c3c8d8' : '#e9e2cf'; g.lineWidth = tw; g.stroke();
+  g.strokeStyle = 'rgba(27,26,31,0.35)'; g.lineWidth = 1; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
+  // 起終點線（黑白格）
+  const ax = p[0], ay = p[1], bx = p[2], by = p[3];
+  const a = Math.atan2(by - ay, bx - ax);
+  g.save(); g.translate(ox + ax * s, oy + ay * s); g.rotate(a);
+  const cw = tw / 4;
+  for (let k = 0; k < 4; k++) for (let r = 0; r < 2; r++) { g.fillStyle = (k + r) % 2 ? '#1b1a1f' : '#fff'; g.fillRect(-cw + r * cw, -tw / 2 + k * cw, cw, cw); }
+  g.restore();
+  // 彎道編號（跟主畫面的黃色牌子一樣）
+  g.font = '900 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [x, y, n] of map.cn) {
+    const px = ox + x * s, py = oy + y * s;
+    g.fillStyle = '#ffcf33'; g.strokeStyle = '#1b1a1f'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(px, py, 6.5, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#1b1a1f'; g.fillText(String(n), px, py + 0.5);
+  }
+  map.bg = bg;
+}
+function drawMap() {
+  if (!map.pts || current !== 'c-pad') return;
+  const c = mapCanvas();
+  if (!c) return;
+  if (!map.bg) buildMapBg(c);
+  const g = c.cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, c.cv.width, c.cv.height);
+  g.drawImage(map.bg, 0, 0);
+  const pos = map.pos;
+  if (!pos) return;
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  const { s, ox, oy } = map.fit;
+  let mine = null;
+  for (let j = 0; j < map.cars.length && j * 2 + 1 < pos.length; j++) {
+    const [color, isMe] = map.cars[j];
+    const x = ox + pos[j * 2] * s, y = oy + pos[j * 2 + 1] * s;
+    if (isMe) { mine = [x, y, color]; continue; }
+    g.fillStyle = color; g.strokeStyle = '#1b1a1f'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+  if (mine) {
+    const [x, y, color] = mine;
+    const pulse = 9 + Math.sin(performance.now() / 160) * 2;
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2;
+    g.beginPath(); g.arc(x, y, pulse, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = color; g.strokeStyle = '#1b1a1f'; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+  }
+}
+window.addEventListener('resize', () => { map.bg = null; drawMap(); });
+
 function onRaceStatus(m) {
   if (current !== 'c-pad') return;
   const pos = $('pad-pos');
-  pos.innerHTML = `${m.p}<sup>${ORD(m.p)}</sup><small>/${m.n}</small>`;
+  pos.innerHTML = `${m.p}<small>/${m.n}</small>`;
   pos.className = 'pad-pos' + (m.p <= 3 ? ' p' + m.p : '');
-  $('pad-lap').textContent = m.f ? 'GOAL!' : `LAP ${m.l}/${m.L}`;
+  $('pad-lap').innerHTML = m.f ? 'GOAL' : `${m.l}<small>/${m.L}</small>`;
+  $('pad-time').textContent = fmtRace(m.rt || 0);
+  $('pad-lt').textContent = m.f ? '–' : fmtRace(m.lt);
+  $('pad-best').textContent = m.bl > 0 ? fmtRace(m.bl) : '–';
   const kmh = Math.round((m.sp || 0) * 0.72);
-  $('pad-speed').textContent = kmh;
-  $('speedo-val').setAttribute('stroke-dasharray', `${Math.min(100, (kmh / 260) * 100).toFixed(1)} 100`);
+  setGauge(kmh, m.bo || m.tu);
+  // 小地圖：沒有這場的賽道資料就跟主機要（最多一秒一次）
+  if (m.tk && m.tk !== map.key && performance.now() - map.reqAt > 1000) {
+    map.reqAt = performance.now();
+    send({ t: 'in', q: 'trk' });
+  }
+  if (Array.isArray(m.cx)) { map.pos = m.cx; drawMap(); }
   const nb = $('btn-nitro');
   nb.style.setProperty('--charge', m.ni);
   nb.classList.toggle('full', m.ni >= 0.99 && !m.bo);
@@ -889,6 +1076,7 @@ function onBrawlStatus(m) {
   $('b-buffs').innerHTML = (m.rapid ? `<span style="--pc:${POWERS.rapid.color}">連射加速</span>` : '') + (m.speed ? `<span style="--pc:${POWERS.speed.color}">加速鞋</span>` : '') +
     (m.tri ? `<span style="--pc:${POWERS.triple.color}">三向彈</span>` : '') +
     (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '') + (m.stk >= 2 ? `<span style="--pc:#e23a2c">🔥 ${m.stk} 連殺</span>` : '');
+  padFace($('b-face'), !m.dead && !!(m.rapid || m.speed || m.tri), m.tri ? '🔱' : m.rapid ? '⚡' : m.speed ? '👟' : '');
   const dead = $('b-dead');
   dead.classList.toggle('hidden', !m.dead);
   if (m.dead) $('b-dead-num').textContent = m.dead;
@@ -937,22 +1125,40 @@ addEventListener('keyup', (e) => {
   if (LIVE_PADS.includes(current)) applyKeys();
 });
 
-// ── 相撲擂台、三對三足球：單搖桿 ───────────────────────
+// ── 摔角擂台、三對三足球：單搖桿 ───────────────────────
+
+// 頭像：拿到球或道具時換成拿東西的頭像（表情也不一樣），右下角放一個小圖示；換的瞬間彈一下
+function padFace(el, holding = false, badge = '') {
+  const key = (holding ? 'hold:' : 'face:') + profile.chara + ':' + badge;
+  if (el.dataset.key === key) return;
+  const was = el.dataset.key;
+  el.dataset.key = key;
+  el.innerHTML = charaImg(profile.chara, holding ? 'holdFace' : 'face') + (holding && badge ? `<i class="face-badge">${badge}</i>` : '');
+  el.classList.toggle('holding', holding);
+  if (was) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
+}
 
 function enterStick(name) {
   for (const k of Object.keys(bin)) bin[k] = 0;
   const soccer = game === 'soccer';
+  const dodge = game === 'dodge';
   $('k-name').textContent = name;
-  $('k-face').innerHTML = charaImg(profile.chara, 'face');
+  $('k-face').dataset.key = '';
+  padFace($('k-face'));
   $('k-stat').textContent = '';
   $('k-score').innerHTML = '';
   $('k-msg').textContent = '準備…';
   $('k-msg').className = 'pad-msg';
   $('k-out').classList.add('hidden');
-  $('btn-kick').classList.toggle('hidden', !soccer);
+  const kick = $('btn-kick');
+  kick.classList.toggle('hidden', !soccer && !dodge);
+  kick.classList.remove('ready', 'max');
+  kick.style.setProperty('--pw', 0);
+  kick.querySelector('span').textContent = dodge ? '丟球' : '射門';
+  kick.dataset.sfx = dodge ? 'WHAM!' : 'BOOM!';
   const push = $('btn-push');
-  push.querySelector('span').textContent = soccer ? '衝刺' : '衝撞';
-  push.dataset.sfx = soccer ? 'ZOOM!' : 'BAM!';
+  push.querySelector('span').textContent = dodge ? '接球' : soccer ? '衝刺' : '衝撞';
+  push.dataset.sfx = dodge ? 'CATCH!' : soccer ? 'ZOOM!' : 'SLAM!';
   document.getElementById('c-stick').className = 'screen ' + game;
   show('c-stick');
 }
@@ -960,18 +1166,47 @@ function enterStick(name) {
 function onStickStatus(m) {
   if (current !== 'c-stick') return;
   const push = $('btn-push');
-  push.style.setProperty('--charge', 1 - m.dash);
-  push.classList.toggle('full', m.dash <= 0);
   const msg = $('k-msg');
-  if (m.g === 'sumo') {
+  if (m.g === 'dodge') {
+    // 躲避球：按住「丟球」蓄力、放開丟；「接球」在球飛來前一瞬間按
+    push.style.setProperty('--charge', 1 - m.cc);
+    push.classList.toggle('full', m.cc <= 0 && !m.has);
+    push.classList.toggle('stance', !!m.cat);
+    const kick = $('btn-kick');
+    kick.classList.toggle('ready', !!m.has && m.ch <= 0);
+    kick.classList.toggle('max', !!m.has && m.ch >= 1);
+    const spOk = m.sp >= 1;
+    kick.classList.toggle('sp', spOk && !!m.has);
+    kick.style.setProperty('--pw', m.has ? m.ch : 0);
+    kick.querySelector('span').textContent = !m.has ? '丟球' : m.ch >= 1 ? (spOk ? '必殺!' : 'MAX!') : m.ch > 0 ? '蓄力…' : spOk ? '必殺球' : '丟球';
+    kick.classList.toggle('empty', !m.has);
+    const t = TEAMS[m.tm];
+    $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${t.name}</b>・${m.out ? '<b class="ks-outfield">外場</b>' : '內場'}・打中 ${m.hits}・接住 ${m.catches}`;
+    const clock = `${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}`;
+    $('k-score').innerHTML = `<span class="sc red${m.tm === 'red' ? ' me' : ''}">紅 ${m.wr}</span><b>:</b><span class="sc blue${m.tm === 'blue' ? ' me' : ''}">${m.wb} 藍</span>`
+      + `<span class="ks-time${m.tl <= 10 && m.ph === 'run' ? ' urgent' : ''}">${clock}</span><span class="ks-in">場內 紅${m.ir}・藍${m.ib}</span>`
+      + `<span class="ks-sp${spOk ? ' full' : ''}" style="--sp:${Math.min(1, m.sp || 0)}"><i></i><em>${spOk ? '必殺OK' : '必殺'}</em></span>`
+      + (m.zz ? '<span class="ks-tip zz">被枕頭催眠了… Zzz（動不了、接不了球）</span>' : m.out ? '<span class="ks-tip">在外場撿球打中對手就能回內場</span>' : '');
+    $('k-out').classList.add('hidden');
+    $('c-stick').classList.toggle('outfield', !!m.out);
+    $('c-stick').classList.toggle('holding', !!m.has);
+    padFace($('k-face'), !!m.has, '<b class="fb-ball"></b>');
+  } else if (m.g === 'sumo') {
+    push.style.setProperty('--charge', 1 - m.dash);
+    push.classList.toggle('full', m.dash <= 0);
     $('k-stat').textContent = `ROUND ${m.rd}/${m.R}`;
-    const pw = { giant: '🍙 變大中', chili: '🌶️ 連續衝撞', banana: '🍌 滑倒了' }[m.pw];
-    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>撞下 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
+    const pw = { giant: '💪 變大中', energy: '⚡ 連續衝撞', chair: '🪑 拿著鐵椅', banana: '🍌 滑倒了' }[m.pw];
+    const held = { giant: '💪', energy: '⚡', chair: '🪑' }[m.pw];
+    padFace($('k-face'), !!held && !!m.up, held || '');
+    $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>丟出 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
       (pw ? `<span class="ks-pw ${m.pw}">${pw}</span>` : '') + (m.wd ? `<span class="ks-wind">強風 ${m.wd}</span>` : '');
     const out = $('k-out');
+    $('k-out-title').textContent = '被丟出場外了！';
     out.classList.toggle('hidden', !!m.up || m.ph === 'count');
     if (m.ph === 'end' && m.up) { msg.textContent = '你撐到最後！'; msg.className = 'pad-msg done'; }
   } else {
+    push.style.setProperty('--charge', 1 - m.dash);
+    push.classList.toggle('full', m.dash <= 0);
     const mine = TEAMS[m.tm];
     $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${mine.name}</b>・進球 ${m.gl}`;
     $('k-score').innerHTML = `<span class="sc red${m.tm === 'red' ? ' me' : ''}">紅 ${m.r}</span><b>:</b><span class="sc blue${m.tm === 'blue' ? ' me' : ''}">${m.b} 藍</span><span class="ks-time${m.tl <= 10 && m.ph === 'run' ? ' urgent' : ''}">${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}</span>`;
@@ -1171,6 +1406,168 @@ $('s-vote').addEventListener('click', (e) => {
   for (const x of $('s-vote').children) { x.disabled = true; x.classList.toggle('selected', x === b); }
 });
 
+// ── 快槍手對決 ───────────────────────────────────────
+// 手機只有一顆大按鈕，不顯示口令（一定要看主畫面），按下去馬上送出
+
+const dw = { st: null, shot: false };
+
+function enterDraw(name) {
+  $('w-name').textContent = name;
+  $('w-face').innerHTML = charaImg(profile.chara, 'face');
+  $('w-msg').textContent = '';
+  $('w-msg').className = 'pad-msg';
+  $('w-info').textContent = '看主畫面！';
+  $('btn-shoot').classList.remove('shot', 'foul');
+  dw.st = null; dw.shot = false;
+  show('c-draw');
+}
+
+function shoot() {
+  const m = dw.st;
+  if (!m || !m.in || dw.shot || m.sh !== 0) return;
+  dw.shot = true;
+  send({ t: 'in', a: 'shoot' });
+  vibrate(25);
+  const b = $('btn-shoot');
+  b.classList.remove('shot'); void b.offsetWidth; b.classList.add('shot');
+}
+$('btn-shoot').addEventListener('pointerdown', (e) => { e.preventDefault(); shoot(); });
+$('btn-shoot').addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('keydown', (e) => {
+  if (current === 'c-draw' && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); shoot(); }
+});
+
+function onDrawStatus(m) {
+  if (current !== 'c-draw') return;
+  dw.st = m;
+  if (m.sh === 0 && (m.ph === 'intro' || m.ph === 'result')) dw.shot = false;
+  const all = m.md === 'all';
+  $('w-round').textContent = all ? `第 ${Math.min(m.rd, m.R)}/${m.R} 回合` : '淘汰賽';
+  $('w-stat').textContent = all ? `${m.pts} 分・第 ${m.rk} 名` : !m.al ? '已淘汰' : m.best ? `最快 ${(m.best / 1000).toFixed(3)} 秒` : '還在場上';
+  const info = $('w-info');
+  let text;
+  if (!m.in) text = all ? '看主畫面' : m.al ? '等你上場…看主畫面' : '你被淘汰了，幫大家加油！';
+  else if (m.sh === -1) text = '犯規！';
+  else if (m.sh > 0) text = `${(m.sh / 1000).toFixed(3)} 秒`;
+  else if (m.ph === 'ready' || m.ph === 'fire') text = '盯著主畫面！';
+  else if (m.op && m.sc) text = `對手 ${m.op}　${m.sc[0]} : ${m.sc[1]}`;
+  else text = '準備…';
+  info.textContent = text;
+  info.className = 'w-info' + (m.sh === -1 ? ' foul' : m.sh > 0 ? ' hit' : m.in && (m.ph === 'ready' || m.ph === 'fire') ? ' tense' : '');
+  const b = $('btn-shoot');
+  b.classList.toggle('off', !m.in || m.ph === 'done');
+  b.classList.toggle('foul', m.sh === -1);
+  if (m.sh === 0 && m.ph !== 'ready' && m.ph !== 'fire') b.classList.remove('shot');
+}
+
+// ── 德州撲克 ─────────────────────────────────────────
+
+const pz = { st: null, hide: false, amt: 0, key: '' };
+const fmtN = (n) => Math.round(n).toLocaleString('en-US');
+
+function enterPoker(name) {
+  $('p-name').textContent = name;
+  $('p-face').innerHTML = charaImg(profile.chara, 'face');
+  $('p-msg').textContent = '';
+  $('p-msg').className = 'pad-msg';
+  $('p-actions').classList.add('hidden');
+  $('p-sheet').classList.add('hidden');
+  pz.st = null; pz.key = '';
+  show('c-poker');
+}
+
+function pokerRaiseTo(m, kind) {
+  const rb = m.rb;
+  const potAfterCall = m.pot + m.tc;
+  let to = kind === 'min' ? rb.min : kind === 'half' ? m.cb + Math.round(potAfterCall / 2) : kind === 'pot' ? m.cb + potAfterCall : rb.max;
+  return Math.max(rb.min, Math.min(rb.max, to));
+}
+
+function renderRaise() {
+  const m = pz.st;
+  if (!m || !m.rb) return;
+  pz.amt = Math.max(m.rb.min, Math.min(m.rb.max, pz.amt));
+  const all = pz.amt >= m.rb.max;
+  $('p-amt').textContent = fmtN(pz.amt);
+  $('p-raise').textContent = all ? `全下 ${fmtN(pz.amt)}` : m.cb === 0 ? `下注 ${fmtN(pz.amt)}` : `加注到 ${fmtN(pz.amt)}`;
+  $('p-raise').classList.toggle('allin', all);
+  for (const b of $('p-presets').children) b.classList.toggle('on', pokerRaiseTo(m, b.dataset.k) === pz.amt);
+}
+
+function onPokerStatus(m) {
+  if (current !== 'c-poker') return;
+  pz.st = m;
+  $('p-chips').innerHTML = m.out ? '籌碼輸光了' : `籌碼 <b>${fmtN(m.chips)}</b>${m.ai ? '・全下中' : ''}${m.mb ? `・已下 ${fmtN(m.mb)}` : ''}`;
+  const hk = `${m.hd}:${(m.hole || []).join(',')}:${pz.hide ? 1 : 0}:${m.fo}`;
+  if ($('p-hole').dataset.key !== hk) {
+    $('p-hole').dataset.key = hk;
+    $('p-hole').innerHTML = (m.hole && m.hole.length ? m.hole : [null, null]).map((c) => cardHTML(pz.hide ? null : c, 'big')).join('');
+  }
+  $('p-hole').classList.toggle('folded', !!m.fo);
+  const hint = $('p-hint');
+  if (m.hint && !m.fo && !m.out && !pz.hide) hint.innerHTML = `你目前：<b>${escapeHtml(m.hint.n)}</b><span class="p-eq">勝率約 ${m.hint.e}%</span>`;
+  else hint.innerHTML = '';
+  const bk = (m.board || []).join(',');
+  if ($('p-board').dataset.key !== bk) {
+    $('p-board').dataset.key = bk;
+    $('p-board').innerHTML = [0, 1, 2, 3, 4].map((i) => (m.board && m.board[i] != null ? cardHTML(m.board[i], 'mini') : '<span class="pcard slot mini"></span>')).join('');
+  }
+  const turn = $('p-turn');
+  const potTxt = `底池 ${fmtN(m.pot)}`;
+  turn.className = 'p-turn';
+  if (m.out) turn.innerHTML = '籌碼輸光了，看大家打吧';
+  else if (m.ph === 'deal') turn.innerHTML = '發牌中…';
+  else if (m.ph === 'showdown' || m.ph === 'win') { turn.innerHTML = m.win ? '<b>你贏了這一手！</b>' : m.fo ? '這手結束' : '這手結束，看主畫面'; if (m.win) turn.className = 'p-turn win'; }
+  else if (m.ph === 'done') turn.innerHTML = '牌局結束！';
+  else if (m.fo) turn.innerHTML = `你這手棄牌了，等下一手<small>${potTxt}</small>`;
+  else if (m.my) { turn.innerHTML = `<b>輪到你！</b>${m.tc ? `要跟 ${fmtN(m.tc)}` : '可以過牌'}<small>${potTxt}・${m.tl} 秒</small>`; turn.className = 'p-turn mine' + (m.tl <= 5 ? ' urgent' : ''); }
+  else if (m.ai) turn.innerHTML = `你全下了，等開牌！<small>${potTxt}</small>`;
+  else turn.innerHTML = `等 <b>${escapeHtml(m.tn || '…')}</b> 決定<small>${potTxt}</small>`;
+  const acts = $('p-actions');
+  acts.classList.toggle('hidden', !m.my);
+  if (!m.my) return;
+  const call = $('p-call');
+  call.textContent = m.tc <= 0 ? '過牌' : m.tc >= m.chips ? `全下跟 ${fmtN(m.chips)}` : `跟注 ${fmtN(m.tc)}`;
+  acts.querySelector('.p-raise').classList.toggle('hidden', !m.rb);
+  $('p-raise').classList.toggle('hidden', !m.rb);
+  if (m.rb) {
+    const key = `${m.hd}:${m.st}:${m.cb}:${m.mb}`;
+    if (key !== pz.key) {
+      pz.key = key;
+      pz.amt = m.rb.min;
+      const opts = [['min', '最小'], ['half', '½ 池'], ['pot', '1 池'], ['all', '全下']];
+      $('p-presets').innerHTML = opts.map(([k, t]) => `<button class="chip" type="button" data-k="${k}">${t}</button>`).join('');
+    }
+    renderRaise();
+  }
+}
+const pokerAct = (a, amt) => {
+  send({ t: 'in', a, amt });
+  vibrate(20);
+  $('p-actions').classList.add('hidden');
+};
+$('p-fold').onclick = () => pokerAct('fold');
+$('p-call').onclick = () => { const m = pz.st; if (m) pokerAct(m.tc > 0 ? 'call' : 'check'); };
+$('p-raise').onclick = () => { const m = pz.st; if (m && m.rb) pokerAct(pz.amt >= m.rb.max ? 'allin' : 'raise', pz.amt); };
+$('p-minus').onclick = () => { const m = pz.st; if (m && m.rb) { pz.amt -= m.bb; renderRaise(); } };
+$('p-plus').onclick = () => { const m = pz.st; if (m && m.rb) { pz.amt += m.bb; renderRaise(); } };
+$('p-presets').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k]');
+  if (!b || !pz.st || !pz.st.rb) return;
+  pz.amt = pokerRaiseTo(pz.st, b.dataset.k);
+  renderRaise();
+});
+$('p-hide').onclick = () => {
+  pz.hide = !pz.hide;
+  $('p-hide').textContent = pz.hide ? '看牌' : '蓋牌';
+  if (pz.st) onPokerStatus(pz.st);
+};
+$('p-help').onclick = () => {
+  if (!$('p-sheet-body').innerHTML) $('p-sheet-body').innerHTML = guideHTML();
+  $('p-sheet').classList.remove('hidden');
+};
+$('p-sheet-close').onclick = () => $('p-sheet').classList.add('hidden');
+
 // ── 新遊戲的提示、結果文字 ───────────────────────────
 
 function onPartyFx(m, msgId) {
@@ -1180,8 +1577,38 @@ function onPartyFx(m, msgId) {
       flashMsg(`第 ${m.n} 回合`, msgId);
       return true;
     case 'roundWin':
-      if (m.me) { vibrate([60, 40, 120]); flashMsg('你拿下這回合！', msgId); }
+      if (m.me) { vibrate([60, 40, 120]); flashMsg(game === 'dodge' ? '你們隊拿下這回合！' : '你拿下這回合！', msgId); }
+      else if (game === 'dodge') flashMsg(m.tie ? '平手！' : '這回合輸了…', msgId);
       return true;
+    // 躲避球
+    case 'pick': vibrate(15); flashMsg('拿到球！', msgId); return true;
+    case 'dhit': vibrate([30, 30, 60]); flashMsg(`打中 ${m.name}！`, msgId); return true;
+    case 'hitOut': vibrate([200, 80, 200]); flashMsg(m.name ? `被 ${m.name} 打中，去外場！` : '被打中，去外場！', msgId); return true;
+    case 'caught': vibrate([40, 30, 100]); flashMsg(m.special ? '接住必殺球！必殺氣集滿' : 'NICE CATCH!', msgId); return true;
+    case 'spReady': vibrate([30, 30, 30, 30, 80]); flashMsg(`必殺氣滿了！按住丟球蓄滿力＝「${specialOf(profile.chara).name}」`, msgId); return true;
+    case 'special': if (m.me) { vibrate([80, 40, 160]); flashMsg(`必殺「${m.name}」！`, msgId); } else flashMsg(`${m.who} 放出必殺「${m.name}」！小心`, msgId); return true;
+    case 'sleep': vibrate([300]); flashMsg('被枕頭催眠了… Zzz', msgId); return true;
+    case 'caughtOut': vibrate([200, 80, 200]); flashMsg(m.name ? `被 ${m.name} 接住，你出局！` : '被接住了，出局！', msgId); return true;
+    case 'revive': vibrate([60, 40, 120]); flashMsg(m.how === 'catch' ? '隊友接到球，你復活了！' : '打中了！回到內場！', msgId); return true;
+    // 快槍手
+    case 'duel': vibrate(30); dw.shot = false; return true;
+    case 'ready': dw.shot = false; $('btn-shoot').classList.remove('shot', 'foul'); return true;
+    case 'fire': return true;            // 手機不提示開槍，一律看主畫面
+    case 'foul': vibrate([200, 80, 200]); $('btn-shoot').classList.add('foul'); flashMsg(m.fake ? '被假口令騙了！犯規' : '太早了！犯規', msgId); return true;
+    case 'shot': vibrate(m.n === 1 ? [40, 30, 80] : 40); flashMsg(`${(m.ms / 1000).toFixed(3)} 秒${m.n === 1 ? '　最快！' : ''}`, msgId); return true;
+    case 'dres':
+      if (m.me) vibrate([60, 40, 120]);
+      if (m.foul) flashMsg(m.pts ? `犯規 ${m.pts} 分` : '犯規', msgId);
+      else if (m.pts != null && m.pts > 0) flashMsg(`第 ${m.rank} 名　+${m.pts} 分`, msgId);
+      else if (m.me) flashMsg('你贏了這一槍！', msgId);
+      return true;
+    // 德州撲克
+    case 'deal': vibrate(30); pz.key = ''; flashMsg(`第 ${m.n} 手`, msgId); return true;
+    case 'pwin':
+      if (m.me) { vibrate([60, 40, 160]); flashMsg(`贏了 ${m.amt.toLocaleString('en-US')}！`, msgId); }
+      else if (m.sd) flashMsg(`${m.name}：${m.hand}`, msgId);
+      return true;
+    case 'bust': vibrate([200, 80, 200]); flashMsg('籌碼輸光了…', msgId); return true;
     case 'goal':
       vibrate(m.mine ? [80, 50, 160] : 200);
       flashMsg(m.me && !m.own ? '你進球了！' : m.mine ? 'GOAL!' : m.own ? '烏龍球…' : '被進球了…', msgId);
@@ -1190,7 +1617,7 @@ function onPartyFx(m, msgId) {
     case 'kick': vibrate(m.fire ? [30, 20, 60] : 15); if (m.fire) flashMsg('火焰射門！🔥', msgId); return true;
     case 'item':
       vibrate(m.kind === 'banana' ? [120, 60, 120] : [30, 30, 30]);
-      flashMsg({ giant: '大飯糰！變大變重', chili: '辣椒！衝撞冷卻變短', banana: '踩到香蕉皮！' }[m.kind] || '', msgId);
+      flashMsg({ protein: '蛋白粉！變大變重', energy: '能量飲料！衝撞冷卻變短', chair: '拿到鐵椅！下一撞把人打飛', banana: '踩到香蕉皮！' }[m.kind] || '', msgId);
       return true;
     case 'wind': vibrate([40, 40, 40]); flashMsg(`強風要來了 ${m.a}`, msgId); return true;
     case 'tackle': vibrate([20, 20, 40]); flashMsg(`鏟到 ${m.name}！`, msgId); return true;
@@ -1211,9 +1638,12 @@ function onPartyFx(m, msgId) {
 }
 
 function partyResultSub(r) {
-  if (game === 'sumo') return `拿下 ${r.pts} 回合・撞下 ${r.ko} 人`;
+  if (game === 'sumo') return `拿下 ${r.pts} 回合・丟出場外 ${r.ko} 人`;
   if (game === 'soccer') return `紅隊 ${r.red} : ${r.blue} 藍隊・你進了 ${r.goals} 球`;
   if (game === 'dice') return `罰了 ${r.pen} 杯・被抓包 ${r.caught} 次`;
+  if (game === 'dodge') return `紅隊 ${r.red} : ${r.blue} 藍隊・打中 ${r.hits} 人・接住 ${r.catches} 球`;
+  if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分・最快 ${fmtShot(r.best)}・犯規 ${r.fouls} 次` : `贏 ${r.wins} 槍・最快 ${fmtShot(r.best)}`;
+  if (game === 'poker') return r.out ? `籌碼輸光・贏了 ${r.handsWon} 手` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.handsWon} 手`;
   if (game === 'spy') return `你是<b>${{ spy: '臥底', blank: '白板', civ: '平民' }[r.role]}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
   return '';
 }
@@ -1223,8 +1653,13 @@ function partyTail(r) {
   if (game === 'soccer') return `${TEAMS[r.team].name}・⚽ ${r.goals}`;
   if (game === 'dice') return `🍺 ${r.pen}`;
   if (game === 'spy') return { spy: '臥底', blank: '白板', civ: '平民' }[r.role] || '平民';
+  if (game === 'dodge') return `${TEAMS[r.team].name}・🎯 ${r.hits}`;
+  if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分` : fmtShot(r.best);
+  if (game === 'poker') return r.out ? '出局' : r.chips.toLocaleString('en-US');
   return '';
 }
+
+const fmtShot = (t) => (t == null ? '—' : `${t.toFixed(3)} 秒`);
 
 // 等待畫面：下一場的設定
 function waitInfo() {
@@ -1232,6 +1667,9 @@ function waitInfo() {
   if (game === 'sumo' && lobby.stage) return `下一場　<b>${escapeHtml(stageById(lobby.stage).name)}</b>・${lobby.rounds} 回合${lobby.items ? '・有道具' : ''}`;
   if (game === 'soccer' && lobby.minutes) return `下一場　<b>${escapeHtml(pitchById(lobby.pitch).name)}</b>・${lobby.minutes} 分鐘`;
   if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局${lobby.punish ? '・真心話大冒險' : ''}`;
+  if (game === 'dodge' && lobby.rounds) return `下一場　<b>躲避球</b>・搶 ${Math.floor(lobby.rounds / 2) + 1} 勝・${lobby.balls} 顆球`;
+  if (game === 'draw' && lobby.mode) return `下一場　<b>${lobby.mode === 'duel' ? '淘汰賽' : '大亂鬥'}</b>${lobby.mode === 'all' ? `・${lobby.rounds} 回合` : ''}${lobby.fakes ? '・有假口令' : ''}`;
+  if (game === 'poker' && lobby.hands) return `下一場　<b>德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
   if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? '・有白板' : ''}`;
   return '';
 }
@@ -1239,7 +1677,7 @@ function waitInfo() {
 // ── 震動與提示 ───────────────────────────────────────
 
 function onFx(m) {
-  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg' }[current] || 'pad-msg';
+  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg' }[current] || 'pad-msg';
   if (onPartyFx(m, msgId)) return;
   switch (m.k) {
     case 'count': vibrate(40); break;
@@ -1269,12 +1707,12 @@ function onFx(m) {
     case 'ko':
       vibrate([30, 30, 60]);
       if (current === 'c-brawl') flashMsg(`擊倒 ${m.name}！`, 'b-msg');
-      if (current === 'c-stick') flashMsg(`撞下 ${m.name}！`, 'k-msg');
+      if (current === 'c-stick') flashMsg(`把 ${m.name} 丟出場外！`, 'k-msg');
       break;
     case 'down':
       vibrate([200, 80, 200]);
       $('b-dead-by').textContent = m.name ? `被 ${m.name} 擊倒` : '';
-      $('k-out-by').textContent = m.name ? `被 ${m.name} 撞下去` : '自己滑出去了';
+      $('k-out-by').textContent = m.name ? `被 ${m.name} 丟出去` : '自己翻出去了';
       break;
     case 'power':
       vibrate(30);
@@ -1299,9 +1737,10 @@ function showResult() {
     if (game === 'brawl') $('r-sub').textContent = `擊倒 ${mine.ko}・被擊倒 ${mine.deaths}`;
     else if (game === 'racer') $('r-sub').textContent = mine.finished ? `完成時間 ${mine.time.toFixed(2)} 秒` : '沒能在時間內完成';
     else $('r-sub').innerHTML = partyResultSub(mine);
-    if (game === 'soccer' || game === 'spy') {
-      const win = game === 'soccer' ? mine.place === 1 && mine.red !== mine.blue : mine.place === 1;
-      const draw = game === 'soccer' && mine.red === mine.blue;
+    if (game === 'soccer' || game === 'spy' || game === 'dodge') {
+      const team = game === 'soccer' || game === 'dodge';
+      const win = team ? mine.place === 1 && mine.red !== mine.blue : mine.place === 1;
+      const draw = team && mine.red === mine.blue;
       rp.textContent = draw ? 'DRAW' : win ? 'WIN!' : 'LOSE';
       rp.className = 'r-place' + (win ? ' p1' : '');
     }

@@ -5,6 +5,7 @@ import { ARENAS, WEAPONS, BRAWL, POWERS, STREAKS, ARENA_W, ARENA_H, Match, point
 import { brawlBotInput } from '../js/brawl-ai.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaCard } from '../js/characters.js';
+import { flipFor, chibiGrip } from '../js/sprites.js';
 
 function rng(seed) {
   return () => {
@@ -227,7 +228,7 @@ test('六位角色：資料完整、圖檔都在、不合法的 id 會退回預�
   for (const c of CHARACTERS) {
     assert.match(c.color, /^#[0-9a-f]{6}$/i, `${c.id} 的代表色格式`);
     assert.ok(c.name && c.desc, `${c.id} 要有名字和介紹`);
-    for (const kind of ['art', 'sprite', 'face']) {
+    for (const kind of ['art', 'sprite', 'face', 'hold', 'holdFace']) {
       const file = new URL('../' + c[kind], import.meta.url);
       assert.ok(existsSync(file), `${c.id} 缺少圖檔 ${c[kind]}`);
       const head = readFileSync(file).subarray(0, 12).toString('latin1');
@@ -238,7 +239,32 @@ test('六位角色：資料完整、圖檔都在、不合法的 id 會退回預�
     assert.ok(charaCard(c.id).includes(c.name) && charaCard(c.id).includes(c.color));
   }
   assert.equal(charaById('<script>').id, CHARACTERS[0].id);
+  assert.ok(charaCard('cat', { kind: 'hold' }).includes(charaById('cat').hold), '冠軍卡片可以用拿東西的圖');
   assert.ok(!isChara('fox') && !isChara(undefined));
   const r = rng(4);
   for (let k = 0; k < 20; k++) assert.ok(isChara(randomChara(r)));
+});
+
+test('拿東西的圖：每個角色都有手上的東西、面向、手的位置；翻面和手的位置算得對', () => {
+  for (const c of CHARACTERS) {
+    assert.ok(c.prop, `${c.id} 要寫手上拿什麼`);
+    assert.ok([-1, 0, 1].includes(c.facing), `${c.id} 的面向`);
+    const [gx, gy] = c.grip;
+    assert.ok(gx >= 0 && gx <= 0.5 && gy > 0.2 && gy < 0.7, `${c.id} 的手要在身體前面、腰到胸口的高度`);
+    // 平常的圖：要面向左就翻
+    assert.equal(flipFor(c.id, 'sprite', true), true);
+    assert.equal(flipFor(c.id, 'sprite', false), false);
+    // 拿東西的圖：本來面向哪邊，決定要不要翻
+    const want = (left) => (c.facing === 0 ? left : left ? c.facing > 0 : c.facing < 0);
+    assert.equal(flipFor(c.id, 'hold', true), want(true), `${c.id} 面向左`);
+    assert.equal(flipFor(c.id, 'hold', false), want(false), `${c.id} 面向右`);
+    // 手在面向的那一邊、在腳的上面
+    const right = chibiGrip({ x: 500, y: 400, chara: c.id, scale: 0.2 });
+    const left = chibiGrip({ x: 500, y: 400, chara: c.id, scale: 0.2, faceLeft: true });
+    assert.ok(right.x >= 500 && left.x <= 500 && right.y < 400 && left.y === right.y, `${c.id} 手的位置`);
+    assert.ok(Math.abs((right.x - 500) + (left.x - 500)) < 1e-9, '左右對稱');
+  }
+  // 橘貓的圖本來往左跑：要面向右時要翻過來
+  assert.equal(flipFor('cat', 'hold', false), true);
+  assert.equal(flipFor('dog', 'hold', true), true);
 });

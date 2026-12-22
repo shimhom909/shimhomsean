@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""產生相撲擂台、三對三足球、吹牛骰、找臥底四個主機頁（共用同一個版型）。
+"""產生摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手、德州撲克的主機頁（共用同一個版型）。
 
 用法：python3 tools/make-hosts.py（在 party-racer 資料夾執行）
-改版型時改這裡再重新產生，四頁就會一起更新。
+改版型時改這裡再重新產生，各頁就會一起更新。
 """
 import os
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 
-def setting(label, id_, aria):
-    return f"""      <div class="setting-row">
+def setting(label, id_, aria, row=''):
+    rid = f' id="{row}"' if row else ''
+    return f"""      <div class="setting-row"{rid}>
         <span class="setting-label">{label}</span>
         <div id="{id_}" class="chips" role="radiogroup" aria-label="{aria}"></div>
       </div>
@@ -42,7 +43,7 @@ HUD_COMMON = """  <div id="hud-count" class="hud-count"></div>
 
 GAMES = [
     dict(
-        file='sumo.html', title='相撲擂台', cls='host sumo', flag='flag sumo', start='開打！', script='sumo-host.js',
+        file='sumo.html', title='摔角擂台', cls='host sumo', flag='flag sumo', start='開打！', script='sumo-host.js',
         settings='      <div id="track-list" class="track-list arena-list"></div>\n      <div id="track-info" class="track-info"></div>\n'
         + setting('回合數', 'round-chips', '回合數') + setting('道具', 'item-chips', '擂台道具') + BOTS,
         stage="""  <canvas id="game"></canvas>
@@ -92,6 +93,60 @@ GAMES = [
     <div id="spy-center" class="spy-center"></div>
     <div id="spy-seats" class="seats"></div>
   </div>
+""",
+    ),
+    dict(
+        file='dodge.html', title='躲避球', cls='host dodge', flag='flag dodge', start='開打！', script='dodge-host.js',
+        settings='      <canvas id="dodge-thumb" class="lobby-thumb"></canvas>\n      <div id="track-info" class="track-info"></div>\n      <div id="team-preview" class="team-preview"></div>\n'
+        + setting('賽制', 'round-chips', '幾勝制') + setting('球數', 'ball-chips', '場上幾顆球') + BOTS,
+        stage="""  <canvas id="game"></canvas>
+  <div class="hud-score">
+    <span class="sc-team red"><b>紅隊</b><i id="sc-red">0</i></span>
+    <span id="hud-timer" class="clock">1:20</span>
+    <span class="sc-team blue"><i id="sc-blue">0</i><b>藍隊</b></span>
+  </div>
+  <div id="hud-alive" class="hud-alive"></div>
+""",
+    ),
+    dict(
+        file='draw.html', title='快槍手對決', cls='host draw', flag='flag draw', start='決鬥！', script='draw-host.js',
+        settings='      <canvas id="draw-thumb" class="lobby-thumb"></canvas>\n      <div id="track-info" class="track-info"></div>\n'
+        + setting('模式', 'mode-chips', '比賽模式') + setting('回合數', 'round-chips', '回合數', 'round-row') + setting('假口令', 'fake-chips', '假口令') + BOTS,
+        stage="""  <canvas id="game"></canvas>
+  <div class="hud-clock"><div id="hud-timer" class="clock">第 1 回合</div></div>
+  <div id="draw-cue" class="draw-cue"></div>
+  <div id="hud-standings" class="hud-rank brawl-rank"></div>
+  <div id="draw-bracket" class="draw-bracket hidden"></div>
+""",
+    ),
+    dict(
+        file='poker.html', title='德州撲克', cls='host poker', flag='flag poker', start='發牌！', script='poker-host.js',
+        settings='      <div id="track-info" class="track-info"></div>\n      <button id="guide-btn" class="btn blue guide-btn" type="button">📖 玩法說明＋牌型表</button>\n'
+        + setting('手數', 'hand-chips', '打幾手') + setting('思考時間', 'turn-chips', '每次思考時間') + setting('新手提示', 'hint-chips', '手機顯示牌型與勝率') + BOTS,
+        stage="""  <div id="pk-stage" class="pk-stage">
+    <div class="dice-top">
+      <div id="pk-hand" class="clock">第 1 手</div>
+      <div id="pk-blinds" class="rule-tag"></div>
+    </div>
+    <div class="pk-table">
+      <div class="pk-felt">
+        <div id="pk-board" class="pk-board"></div>
+        <div id="pk-pot" class="pk-pot"></div>
+        <div id="pk-msg" class="pk-msg"></div>
+      </div>
+      <div id="pk-seats" class="pk-seats"></div>
+    </div>
+    <button id="pk-side-btn" class="btn small pk-side-btn" type="button">牌型表</button>
+    <div id="pk-side" class="pk-side hidden"></div>
+  </div>
+""",
+        extra="""<div id="pk-guide" class="pk-guide hidden">
+  <div class="pk-guide-box">
+    <div class="panel-title blue"><span>德州撲克怎麼玩</span></div>
+    <button id="pk-guide-close" class="icon-btn pk-guide-close" type="button" title="關閉">✕</button>
+    <div id="pk-guide-body" class="pk-guide-body"></div>
+  </div>
+</div>
 """,
     ),
 ]
@@ -157,7 +212,7 @@ for g in GAMES:
 <section id="h-race" class="screen hidden">
 {g['stage']}{HUD_COMMON}{RESULTS}</section>
 
-<div id="net-status" class="net-status hidden"></div>
+{g.get('extra', '')}<div id="net-status" class="net-status hidden"></div>
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
