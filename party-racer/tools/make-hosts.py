@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""產生摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手、德州撲克的主機頁（共用同一個版型）。
+"""產生摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手、德州撲克、泛舟的主機頁（共用同一個版型）。
 
 用法：python3 tools/make-hosts.py（在 party-racer 資料夾執行）
 改版型時改這裡再重新產生，各頁就會一起更新。
@@ -147,6 +147,19 @@ GAMES = [
     <div id="pk-guide-body" class="pk-guide-body"></div>
   </div>
 </div>
+""",
+    ),
+    dict(
+        file='raft.html', title='激流泛舟', cls='host raft', flag='flag raft', start='出發！', script='raft-host.js',
+        settings='      <canvas id="raft-thumb" class="lobby-thumb"></canvas>\n'
+        + setting('難度（水流速度）', 'level-chips', '難度') + '      <div id="track-info" class="track-info"></div>\n' + BOTS,
+        stage="""  <canvas id="game"></canvas>
+  <div class="hud-clock"><div id="hud-timer" class="clock">0 m</div></div>
+  <div class="raft-prog">
+    <div class="rp-track"><i id="rp-fill"></i><span class="rp-start">START</span><span class="rp-flag"></span><div id="rp-faces" class="rp-faces"></div></div>
+    <div id="rp-speed" class="rp-speed"></div>
+  </div>
+  <div id="hud-standings" class="hud-rank brawl-rank"></div>
 """,
     ),
 ]

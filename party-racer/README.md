@@ -1,7 +1,7 @@
 # 🎮 派對遊戲 Party Games
 
 一台裝置當主畫面，朋友用手機掃 QR code 就變成搖桿，最多 8 人一起玩。
-純網頁、免安裝 App、免架伺服器。目前有九個遊戲：
+純網頁、免安裝 App、免架伺服器。目前有十個遊戲：
 
 - **🏁 派對賽車**：4 款車、5 條賽道（海岸草原、夜景城市、彩繪樂園、埃及沙漠）的俯視競速，賽道圖像桌遊一樣有編號彎道牌；手機是賽車儀表板＋方向盤（可切換**體感**傾斜轉彎）；可選**道具賽**（渦輪、油漬、彩彈砲、護盾）
 - **🎨 彩彈大亂鬥**：俯視雙搖桿射擊混戰，限時內擊倒最多人獲勝；三向彈、彩漆炸彈、連殺與終結
@@ -12,6 +12,7 @@
 - **🔴 躲避球**：紅藍兩隊互丟，按住蓄力丟出火球、抓準時機接球救隊友；被打中去外場，打中人就能回來；必殺氣集滿放**角色必殺球**
 - **🤠 快槍手對決**：夕陽下的西部小鎮，看到「開槍！」才能按，比誰手最快；小心假口令。大亂鬥或一對一淘汰賽
 - **🃏 德州撲克**：底牌只在自己手機上，五張公牌大家共用；附**完整玩法說明、牌型表**和新手勝率提示，邊池、盲注升級都自動算
+- **🛶 激流泛舟**：第三人稱、從船隊後面看出去的河道，大家一起往下漂；手機只有 **◀ ▶ 和「跳」**，閃岩石、跳過漂流木和鱷魚，**撞到就翻船出局**；主機選難度決定水流多快
 
 每位玩家在手機上從**六位擬人化動物角色**選一位（加班橘貓、帽T柴柴、躺平兔、佛系水豚、想睡浣熊、崩潰羊駝），所有遊戲共用。
 人不夠時可以在等候室加入電腦玩家（找臥底的電腦會把描述打在主畫面上）。
@@ -48,6 +49,8 @@
    - 位置滿了又有朋友加入時，電腦會自動讓位；朋友離開後再補回來
    - 主機的設定會記在這台裝置上，下次開房自動沿用
 5. 倒數 3、2、1，手機變成搖桿（吹牛骰是自己的骰盅、找臥底是自己的詞、德州撲克是自己的底牌）！比完上頒獎台，可以「再來一場」或「回等候室」
+
+**手機一律橫著拿**：按「準備好了！」之後，等待、搖桿、結果畫面都是橫向。手機直拿（或鎖定了直向）時畫面會自己轉 90°，把手機往左轉成橫的就是正的；Android 會直接鎖成橫向。選角色、輸入名字的設定畫面直拿橫拿都可以。
 
 ---
 
@@ -122,9 +125,9 @@
 |---|---|
 | ![等候室](docs/host-lobby.png) | ![比賽畫面](docs/host-race.png) |
 
-| 手機：車庫 | 手機：直拿 |
+| 手機：車庫 | 手機直拿：搖桿自動轉成橫向 |
 |---|---|
-| <img src="docs/phone-setup.png" width="260" alt="手機車庫"> | <img src="docs/phone-gamepad-portrait.png" width="220" alt="直拿的手機搖桿"> |
+| <img src="docs/phone-setup.png" width="260" alt="手機車庫"> | <img src="docs/phone-gamepad-portrait.png" width="220" alt="直拿時轉成橫向的手機搖桿"> |
 
 **手機：橫拿（賽車儀表板）**
 
@@ -217,7 +220,7 @@
 
 | 手機：武器庫 | 手機：雙搖桿 |
 |---|---|
-| <img src="docs/phone-armory.png" width="260" alt="武器庫"> | <img src="docs/phone-brawl-pad.png" width="260" alt="雙搖桿"> |
+| <img src="docs/phone-armory.png" width="260" alt="武器庫"> | <img src="docs/phone-brawl-pad.png" width="420" alt="雙搖桿"> |
 
 **規則**：大家各自為戰，被彩彈打中扣血，血量歸零就被「擊倒」，3 秒後在離對手最遠的地方復活（復活後有短暫無敵）。
 時間到時**擊倒數最多**的人獲勝（同分比被擊倒次數少的）。比賽時間可選 1／2／3／5 分鐘。
@@ -263,7 +266,7 @@
 
 | 主畫面 | 手機 |
 |---|---|
-| ![摔角擂台](docs/sumo.png) | <img src="docs/phone-sumo.png" width="220" alt="摔角手機"> |
+| ![摔角擂台](docs/sumo.png) | <img src="docs/phone-sumo.png" width="400" alt="摔角手機"> |
 
 **規則**：用搖桿走位，按**衝撞**往前飛撲（有冷卻）。方形擂台四邊有三條圍繩：
 
@@ -298,7 +301,7 @@
 
 | 主畫面 | 手機 |
 |---|---|
-| ![三對三足球](docs/soccer.png) | <img src="docs/phone-soccer.png" width="220" alt="足球手機"> |
+| ![三對三足球](docs/soccer.png) | <img src="docs/phone-soccer.png" width="400" alt="足球手機"> |
 
 **規則**：紅隊往右攻、藍隊往左攻，球整顆過線才算進球。手機上左邊搖桿跑位，**射門**踢球（往搖桿方向），**衝刺**加速、撞到對手會讓他暈一下、球被撞掉。
 時間到（2／3／5 分鐘）進球多的隊伍贏。真人照加入順序輪流分隊，電腦補到兩隊人數一樣（第一次開房預設 5 台電腦，一個人也能玩 3 對 3）。
@@ -322,7 +325,7 @@
 |---|---|
 | ![吹牛骰](docs/dice.png) | ![開骰](docs/dice-reveal.png) |
 
-<img src="docs/phone-dice.png" width="220" alt="吹牛骰手機" align="right">
+<img src="docs/phone-dice.png" width="380" alt="吹牛骰手機" align="right">
 
 **規則**：每人 5 顆骰子，只有自己的手機看得到（可以「蓋起來」防偷看）。輪流喊「全場至少有**幾個幾點**」：
 
@@ -345,7 +348,7 @@
 
 | 主畫面：翻卡 | 手機：選一種 |
 |---|---|
-| ![懲罰卡](docs/dice-card.png) | <img src="docs/phone-dice-punish.png" width="220" alt="選真心話或大冒險"> |
+| ![懲罰卡](docs/dice-card.png) | <img src="docs/phone-dice-punish.png" width="400" alt="選真心話或大冒險"> |
 
 ## 🕵️ 找臥底
 
@@ -353,7 +356,7 @@
 |---|---|
 | ![描述](docs/spy-talk.png) | ![開票](docs/spy-reveal.png) |
 
-<img src="docs/phone-spy.png" width="220" alt="找臥底手機" align="right">
+<img src="docs/phone-spy.png" width="380" alt="找臥底手機" align="right">
 
 **規則**：大家的手機拿到同一個詞，只有臥底拿到一個很像但不一樣的詞——**臥底自己不知道**（7 人以上有 2 個臥底）。
 
@@ -374,7 +377,7 @@
 
 | 體育館 | 手機 |
 |---|---|
-| ![躲避球](docs/dodge.png) | <img src="docs/phone-dodge.png" width="220" alt="躲避球手機"> |
+| ![躲避球](docs/dodge.png) | <img src="docs/phone-dodge.png" width="400" alt="躲避球手機"> |
 
 紅藍兩隊各占半場，**把對方內場的人全部打到外場**就拿下一局（可選搶 2／3／4 勝）。人數會自動分成兩隊，電腦補人。
 
@@ -389,7 +392,7 @@
 
 | 切入畫面 | 比賽中（水豚的球停完衝出去 → 打中時的衝擊畫面） | 手機 |
 |---|---|---|
-| ![必殺技切入](docs/dodge-cutin.png) | ![必殺球](docs/dodge-special.png) | <img src="docs/phone-dodge-special.png" width="160" alt="手機必殺OK"> |
+| ![必殺技切入](docs/dodge-cutin.png) | ![必殺球](docs/dodge-special.png) | <img src="docs/phone-dodge-special.png" width="300" alt="手機必殺OK"> |
 
 每個人名字下面有一條**必殺氣**：時間經過會慢慢漲，打中人、接到球、被打中都會漲一截，**接住別人的必殺球直接集滿**。集滿時腳下冒金光、名字下面變「必殺OK」，手機的丟球鈕變成「必殺球」；這時**蓄滿力丟出去**就是角色的必殺技：
 
@@ -410,7 +413,7 @@
 |---|---|
 | ![快槍手大亂鬥](docs/draw.png) | ![快槍手淘汰賽](docs/draw-duel.png) |
 
-<img src="docs/phone-draw.png" width="220" alt="快槍手手機" align="right">
+<img src="docs/phone-draw.png" width="380" alt="快槍手手機" align="right">
 
 主畫面的木牌先喊**「預備…」**，等一段隨機的時間後變成**「開槍！」**——這時才能按手機上的大按鈕，**越快越好**。
 
@@ -431,7 +434,7 @@
 
 | 玩法說明（等候室、遊戲中都能打開） | 手機：底牌與下注 | 手機：牌型說明 |
 |---|---|---|
-| ![玩法說明](docs/poker-guide.png) | <img src="docs/phone-poker.png" width="220" alt="撲克手機"> | <img src="docs/phone-poker-help.png" width="220" alt="手機上的牌型說明"> |
+| ![玩法說明](docs/poker-guide.png) | <img src="docs/phone-poker.png" width="300" alt="撲克手機"> | <img src="docs/phone-poker-help.png" width="300" alt="手機上的牌型說明"> |
 
 無限注德州撲克，2–8 人。主機等候室有「📖 玩法說明＋牌型表」按鈕，手機上隨時可以按「牌型說明」；遊戲中主畫面左下角的「牌型表」可以一直開著。
 
@@ -484,6 +487,50 @@
 - **電腦玩家**也是這樣估勝率，再跟「底池賠率」比划不划算來決定跟、加注或棄牌；每台電腦的個性（積極、愛跟、會不會詐唬）不太一樣
 
 ---
+
+## 🛶 激流泛舟
+
+| 漂流中 | 撞上岩石翻船 |
+|---|---|
+| ![激流泛舟](docs/raft.png) | ![翻船](docs/raft-crash.png) |
+
+| 手機：只有 ◀ ▶ 和跳 | 翻船後 |
+|---|---|
+| <img src="docs/phone-raft.png" width="400" alt="泛舟手機"> | <img src="docs/phone-raft-out.png" width="400" alt="翻船後的手機"> |
+
+每個人坐自己的橡皮艇，**一起順著水流往下漂**（前進的速度就是水流速度，大家都一樣），鏡頭在船隊後上方往下游看。手機上只有三顆按鈕：
+
+- **◀ ▶**：按住往左、往右划；放開會被水拖慢停下來。撞到岸邊會彈回來
+- **跳**：按一下跳起來（按住不會連跳；落水前一點點先按也算）。在空中比較難轉向
+
+河上的東西：
+
+| | 怎麼過 |
+|---|---|
+| 🪨 岩石 | **跳不過**，只能左右閃開；擦身而過會跳出「CLOSE!」 |
+| 🪵 漂流木、🛢️ 木桶、🐊 鱷魚（會左右游） | **跳過去**，或繞開 |
+| 整條河橫著的大木頭 | 一定要跳，上面會閃「JUMP!」提醒 |
+| ⭐ 星星 | 吃到加分；橘色的高星星要跳起來才吃得到 |
+
+- **撞到障礙物就翻船出局**：船翻過來卡在原地，看著大家漂走，手機顯示撞上什麼、漂了多遠
+- 橡皮艇之間可以**互撞**，把別人擠去撞石頭（撞人的會放出自己的出招特效）
+- 彎道的水流會把船往外側推，難度越高推得越大力
+- 漂到終點、或全部翻船就結束：**撐到終點的人排前面（比星星）**，翻船的人比漂多遠
+- 人多時船排成前後兩、三排交錯，同一排才會互撞
+- 上方的河道進度條看得到每個人漂到哪裡，翻船的頭像會變灰打叉
+
+主機在等候室選**難度**，決定水流速度（越到終點越快）：
+
+| 難度 | 水流 | 河長 | 障礙物 |
+|---|---|---|---|
+| 悠閒漂流 | 8 m/s | 700 m | 少，沒有整排的大木頭，第一次玩選這個 |
+| 湍急溪流 | 11 m/s | 950 m | 開始有整排的大木頭 |
+| 激流勇進 | 15 m/s | 1300 m | 又快又密，三顆一排的岩石 |
+| 地獄激流 | 20 m/s | 1700 m | 眨眼就撞上，撐到終點就是傳說 |
+
+![泛舟結果](docs/raft-results.png)
+
+每一排障礙物都保證留一個過得去的空隙（矮的可以跳），而且跟上一排的空隙不會隔太遠，來得及划過去。
 
 ## 網址
 
@@ -545,6 +592,7 @@ python3 -m http.server 8080
   - 摔角、足球：WASD／方向鍵移動、空白鍵衝撞／衝刺、J 或 K 射門
   - 躲避球：WASD／方向鍵移動、按住 J／K／Enter 蓄力（放開丟球）、空白鍵接球
   - 快槍手：空白鍵或 Enter 開槍
+  - 泛舟：← →／A D 左右、空白鍵／↑／Enter 跳
 
 想用真的手機測試：電腦和手機連同一個 Wi-Fi，用電腦的區網 IP 開
 （例如 `http://192.168.1.23:8080/`），不要加 `net=local`。
@@ -553,8 +601,8 @@ python3 -m http.server 8080
 
 ```bash
 cd party-racer
-npm test             # 邏輯測試：九個遊戲的規則與電腦玩家（撲克的牌型、邊池、說話順序、最小加注…）（不需安裝套件）
-npm run test:e2e     # 瀏覽器實際操作主機＋手機，把九個遊戲各走一遍完整流程（需要 Playwright）
+npm test             # 邏輯測試：十個遊戲的規則與電腦玩家（撲克的牌型、邊池、說話順序、最小加注…）（不需安裝套件）
+npm run test:e2e     # 瀏覽器實際操作主機＋手機，把十個遊戲各走一遍完整流程（需要 Playwright）
 ```
 
 ---
@@ -574,7 +622,8 @@ npm run test:e2e     # 瀏覽器實際操作主機＋手機，把九個遊戲各
 - **出招特效**：`js/moves.js` — 每個角色特效的長短 `LIFE`、狀聲字 `MOVE_WORDS`；擊中爆炸框的透明度在 `js/fx.js` 的 `POP_ALPHA`
 - **快槍手**：`js/draw.js` — `DRAW`（預備多久、假口令機率、電腦反應時間、延遲補償上限）、假口令 `FAKES`、得分 `POINTS`
 - **德州撲克**：`js/poker.js` — `POKER`（起始籌碼、盲注表 `blinds`、幾手升一級、各種停頓時間）、手數 `HAND_OPTIONS`、思考時間 `TURN_OPTIONS`；說明文字在 `js/poker-guide.js`
-- **主機頁** `sumo.html`、`soccer.html`、`dice.html`、`spy.html`、`dodge.html`、`draw.html`、`poker.html` 由 `tools/make-hosts.py` 產生，改版型改那裡再執行一次
+- **激流泛舟**：`js/raft.js` — 難度 `LEVELS`（水流速度 `speed`、越到終點快多少 `ramp`、障礙物間距 `gap`、河長 `length`、彎道推力 `drift`、各種障礙物排列的機率 `mix`）、操作手感 `RAFT`（左右加速、跳多高 `jumpH`、跳一次漂多遠 `jumpDist`、跳的按鍵緩衝 `jumpBuf`、互撞推力）、河寬與判定 `RIVER`、障礙物高度 `OBSTACLES`；鏡頭位置在 `js/raft-render.js` 的 `CAM`
+- **主機頁** `sumo.html`、`soccer.html`、`dice.html`、`spy.html`、`dodge.html`、`draw.html`、`poker.html`、`raft.html` 由 `tools/make-hosts.py` 產生，改版型改那裡再執行一次
 - **角色**：`js/characters.js` 的 `CHARACTERS`（名字、代表色、介紹）和 `HOLD`（拿的東西、圖本來面向哪邊 `facing`、前面那隻手的位置 `grip`）；圖檔在 `img/chara/`：`{id}.webp` 全身立繪、`{id}-chibi.webp` Q 版、`{id}-face.webp` 頭像、`{id}-hold.webp` 拿東西的 Q 版、`{id}-hold-face.webp` 拿東西的頭像（都由 `tools/cut-sprites.py` 產生）
 
 ## 檔案說明
@@ -591,14 +640,15 @@ npm run test:e2e     # 瀏覽器實際操作主機＋手機，把九個遊戲各
 | `dodge.html`、`js/dodge-host.js` | 躲避球主機畫面（`js/dodge.js` 規則與電腦、`js/dodge-render.js` 體育館與球員繪圖） |
 | `draw.html`、`js/draw-host.js` | 快槍手對決主機畫面（`js/draw.js` 規則、淘汰賽籤表與電腦、`js/draw-render.js` 西部小鎮與槍手繪圖） |
 | `poker.html`、`js/poker-host.js` | 德州撲克主機畫面（`js/poker.js` 牌型判斷、下注與邊池、勝率估計與電腦；`js/poker-guide.js` 撲克牌與玩法說明） |
-| `play.html`、`js/controller.js` | 手機：選角色、選車／選武器，以及每個遊戲的搖桿／骰盅／看詞與投票／開槍按鈕／底牌與下注 |
+| `raft.html`、`js/raft-host.js` | 激流泛舟主機畫面（`js/raft.js` 規則、障礙物排列與電腦；`js/raft-render.js` 第三人稱河道、橡皮艇與障礙物繪圖） |
+| `play.html`、`js/controller.js` | 手機：選角色、選車／選武器，以及每個遊戲的搖桿／骰盅／看詞與投票／開槍按鈕／底牌與下注／泛舟的 ◀ ▶ 跳 |
 | `js/room.js` | 所有遊戲共用的房間：連線、玩家、電腦玩家、等候室、QR code |
 | `js/host-kit.js`、`js/sprites.js` | 主機頁共用的小工具（設定按鈕、頒獎台、迴圈）、俯視遊戲的 Q 版角色與漫畫爆炸框 |
 | `tools/make-hosts.py` | 產生摔角以後七個遊戲的主機頁 |
 | `tools/cut-sprites.py`、`tools/sheets/` | 從兩張角色卡切出去背的角色圖（立繪、Q 版、頭像、拿東西的版本） |
 | `js/hud.js` | 主機畫面共用的提示、倒數、橫幅、彩帶 |
 | `js/fx.js` | 即時遊戲共用的漫畫特效（半透明爆炸框、火花、塵土、水花、彩帶、紙張、泡沫、羽毛、畫面震動）與飄落的花瓣／雪／雨／風 |
-| `js/moves.js` | 六個角色的出招特效（躲避球、摔角、足球、大亂鬥共用） |
+| `js/moves.js` | 六個角色的出招特效（躲避球、摔角、足球、大亂鬥、泛舟共用） |
 | `js/backdrop.js` | 所有頁面的漫畫背景（新聞紙、放射光芒、網點、速度線） |
 | `css/style.css`、`fonts/` | 介面樣式；漫畫字 Bangers（SIL Open Font License 1.1，授權在 `fonts/OFL.txt`） |
 | `js/characters.js`、`img/chara/` | 六位角色的資料與圖（立繪、Q 版、頭像、拿東西的 Q 版與頭像） |

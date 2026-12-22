@@ -44,7 +44,7 @@ function check(cond, msg) {
     for (let i = 0; i < 2; i++) {
       const p = await ctx.newPage();
       watch(p, 'phone' + i);
-      await p.setViewportSize({ width: 390, height: 780 });
+      await p.setViewportSize({ width: 844, height: 390 });   // 手機一律橫拿；直拿的情況下面另外測
       await p.goto(url);
       await p.waitForSelector('#c-setup:not(.hidden)', { timeout: 5000 });
       phones.push(p);
@@ -144,6 +144,31 @@ function check(cond, msg) {
     await host.waitForTimeout(250);
     const sZero = await host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
     check(sFull === -1 && sPart < 0 && sPart > -1 && sZero === 0, `方向盤：最左打滿、靠中間轉一點、放開回正（${sFull}, ${sPart}, ${sZero}）`);
+    check(await a.evaluate(() => document.body.classList.contains('land') && !document.body.classList.contains('rot')), '橫拿：搖桿畫面直接是橫向，不用轉');
+
+    // 直拿（或手機鎖定直向）：整個搖桿畫面轉 90°，轉過來橫著拿剛好是正的；手指座標要換算回來
+    await a.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : null));
+    await a.setViewportSize({ width: 390, height: 844 });
+    await a.waitForFunction(() => document.body.classList.contains('rot'));
+    const turned = await a.evaluate(() => {
+      const st = document.getElementById('stage'), r = st.getBoundingClientRect();
+      return { w: st.clientWidth, h: st.clientHeight, fits: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 };
+    });
+    check(turned.w === 844 && turned.h === 390 && turned.fits, `直拿：搖桿畫面轉成橫向（${turned.w}×${turned.h}）而且完整在螢幕裡`);
+    const rs = await (await a.$('#steer')).boundingBox();
+    const steerAt = async (fx, fy) => {
+      await a.mouse.move(rs.x + rs.width * fx, rs.y + rs.height * fy);
+      await a.mouse.down();
+      await host.waitForTimeout(250);
+      const v = await host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
+      await a.mouse.up();
+      await host.waitForTimeout(150);
+      return v;
+    };
+    // 轉 90° 後，方向盤的「左邊」在螢幕上方、「右邊」在螢幕下方
+    const sTop = await steerAt(0.5, 0.06), sBottom = await steerAt(0.5, 0.94);
+    check(sTop === -1 && sBottom === 1, `直拿轉成橫向後，按方向盤的左邊轉左、右邊轉右（${sTop}, ${sBottom}）`);
+    await a.setViewportSize({ width: 844, height: 390 });
 
     await host.click('#end-btn');
     await host.waitForSelector('#results:not(.hidden)', { timeout: 4000 });
