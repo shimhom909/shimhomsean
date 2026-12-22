@@ -89,6 +89,14 @@
       <p class="game-ctrl">📱 手機看底牌・跟注・加注・棄牌</p>
       <button class="btn go big host-btn" data-href="poker.html">建立房間</button>
     </div>
+    <div class="panel game-card" data-game="raft">
+      <div class="panel-title pink"><span>遊戲 10</span></div>
+      <div class="game-art"><canvas id="art-raft"></canvas></div>
+      <h2 class="game-title">激流泛舟</h2>
+      <p class="game-desc">大家一起順著激流往下漂！閃開岩石、跳過漂流木和鱷魚，撞到就翻船出局。主機選難度決定水流有多快。</p>
+      <p class="game-ctrl">🛶 手機只有 ◀ ▶ 和「跳」</p>
+      <button class="btn go big host-btn" data-href="raft.html">建立房間</button>
+    </div>
   </div>
 
   <div class="panel">
@@ -132,6 +140,7 @@
   import { drawDodgeThumb } from './js/dodge-render.js';
   import { drawDrawThumb } from './js/draw-render.js';
   import { cardHTML } from './js/poker-guide.js';
+  import { drawRaftThumb } from './js/raft-render.js';
 
   const extra = passthroughQuery();
   const q = extra ? '&' + extra : '';
@@ -159,6 +168,7 @@
       drawSoccerThumb(document.getElementById('art-soccer'), { chibis: ['cat', 'rabbit', 'alpaca', 'raccoon'] });
       drawDodgeThumb(document.getElementById('art-dodge'), { chibis: ['dog', 'capybara', 'rabbit', 'cat'] });
       drawDrawThumb(document.getElementById('art-draw'), { chibis: ['raccoon', 'alpaca'] });
+      drawRaftThumb(document.getElementById('art-raft'), 'normal');
     };
     thumbs();
     for (const id of ['capybara', 'dog', 'cat', 'rabbit', 'alpaca', 'raccoon']) {

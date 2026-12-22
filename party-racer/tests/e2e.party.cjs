@@ -1,4 +1,4 @@
-// 摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克的瀏覽器端對端測試：
+// 摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克、激流泛舟的瀏覽器端對端測試：
 // 每個遊戲都是 首頁選遊戲 → 主機開房 → 手機加入選角色 → 加電腦 → 開始 → 手機操作 → 結果 → 回等候室。
 // 用 ?net=local，不需要網路。需要 Playwright：node tests/e2e.party.cjs
 const http = require('http');
@@ -308,6 +308,69 @@ function check(cond, msg) {
       check(true, '德州撲克：主畫面座位顯示剛剛的動作');
       await finish('德州撲克', host, phone, async () => {
         check(/籌碼/.test(await phone.textContent('#r-sub')), '德州撲克：手機結果顯示籌碼');
+      });
+    }
+
+    // ── 激流泛舟 ──
+    {
+      const { host, phone } = await open('raft', 2);
+      await host.click('#level-chips .chip[data-v="easy"]');
+      check(await phone.waitForFunction(() => /悠閒漂流/.test(document.getElementById('wait-track').textContent)).then(() => true), '泛舟：主機選難度，手機等待畫面顯示「悠閒漂流」');
+      check(/8<\/b> m\/s/.test(await host.innerHTML('#track-info')), '泛舟：等候室顯示這個難度的水流速度');
+      await host.click('#start-btn');
+      await phone.waitForSelector('#c-raft:not(.hidden)', { timeout: 8000 });
+      const btns = await phone.$$eval('#c-raft button', (els) => els.map((e) => e.id));
+      check(JSON.stringify(btns) === JSON.stringify(['btn-rl', 'btn-rr', 'btn-rj']), '泛舟：手機只有 ◀ ▶ 和「跳」三顆按鈕');
+      const fits = async (w, h) => {
+        await phone.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : null));
+        await phone.setViewportSize({ width: w, height: h });
+        await phone.waitForTimeout(150);
+        return phone.evaluate(() => [...document.querySelectorAll('#c-raft .pbtn')].every((b) => {
+          const r = b.getBoundingClientRect();
+          return r.width > 60 && r.height > 60 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        }));
+      };
+      check(await fits(844, 390) && await fits(390, 844), '泛舟：三顆按鈕在手機直拿、橫拿都完整放得下');
+      check(await host.$$eval('#rp-faces .rp-face', (els) => els.length) === 3, '泛舟：主畫面上方的河道進度條有每個人的頭像');
+      await host.waitForFunction(() => window.__host.match.state === 'run', null, { timeout: 8000 });
+      // 清空河道，方便測操作
+      await host.evaluate(() => { const m = window.__host.match; m.obstacles = []; m.stars = []; m.nextRow = Infinity; m.level = { ...m.level, drift: 0 }; });
+      const me = () => host.evaluate(() => { const p = window.__host.match.players.find((q) => !q.bot); return { x: p.x, jumps: p.jumps, out: p.out }; });
+      const hold = async (id, ms) => {
+        const box = await (await phone.$('#' + id)).boundingBox();
+        await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await phone.mouse.down();
+        await phone.waitForTimeout(ms);
+        await phone.mouse.up();
+      };
+      let a = await me();
+      await hold('btn-rr', 450);
+      let b = await me();
+      check(b.x > a.x + 0.8, `泛舟：按住 ▶ 船往右（${a.x.toFixed(1)} → ${b.x.toFixed(1)} 公尺）`);
+      await hold('btn-rl', 700);
+      a = await me();
+      check(a.x < b.x - 0.8, `泛舟：按住 ◀ 船往左（${b.x.toFixed(1)} → ${a.x.toFixed(1)} 公尺）`);
+      await hold('btn-rj', 30);
+      await host.waitForFunction(() => window.__host.match.players.find((q) => !q.bot).jumps === 1, null, { timeout: 3000 });
+      check(true, '泛舟：點一下「跳」船就跳起來');
+      await phone.waitForTimeout(1300);
+      await phone.keyboard.press('Space');
+      await host.waitForFunction(() => window.__host.match.players.find((q) => !q.bot).jumps === 2, null, { timeout: 3000 });
+      check(true, '泛舟：鍵盤空白鍵也能跳（電腦測試用）');
+      // 前面放一顆岩石：撞上就翻船出局
+      await host.evaluate(() => {
+        const m = window.__host.match;
+        const p = m.players.find((q) => !q.bot);
+        m.obstacles.push({ id: 99999, kind: 'rock', x: p.x, z: m.zOf(p) + 9, w: 1.1, dz: 0.8, r: 1.1 });
+      });
+      await phone.waitForSelector('#rf-out:not(.hidden)', { timeout: 5000 });
+      check(/岩石/.test(await phone.textContent('#rf-out-by')), '泛舟：撞上岩石翻船，手機顯示「翻船了！撞上岩石」');
+      check((await me()).out, '泛舟：撞到障礙物的人出局');
+      check(await host.$eval('#hud-toasts', (el) => /翻船/.test(el.textContent)), '泛舟：主畫面跳出誰翻船的訊息');
+      await host.waitForFunction(() => document.querySelector('#rp-faces .rp-face.out'), null, { timeout: 3000 });
+      check(true, '泛舟：進度條上翻船的人變灰、打叉');
+      await finish('raft', host, phone, async () => {
+        check(/撞上岩石/.test(await phone.textContent('#r-sub')), '泛舟：手機結果顯示漂了幾公尺、撞上什麼');
       });
     }
 

@@ -60,8 +60,8 @@ let retryTimer = null;
 let retryDelay = 1000;
 let retryCount = 0;
 
-const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker'];
-const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick'];      // 即時操作（一直送搖桿狀態）
+const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker', 'c-raft'];
+const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-raft'];      // 即時操作（一直送搖桿狀態）
 const inPad = () => PADS.includes(current);
 const GAMES = {
   racer: { name: '派對賽車', flag: 'flag', gear: '車庫' },
@@ -73,6 +73,7 @@ const GAMES = {
   dodge: { name: '躲避球', flag: 'flag dodge' },
   draw: { name: '快槍手對決', flag: 'flag draw' },
   poker: { name: '德州撲克', flag: 'flag poker' },
+  raft: { name: '激流泛舟', flag: 'flag raft' },
 };
 
 function show(id) {
@@ -210,6 +211,7 @@ function onMessage(m) {
       if (m.g === 'brawl') onBrawlStatus(m);
       else if (m.g === 'sumo' || m.g === 'soccer' || m.g === 'dodge') onStickStatus(m);
       else if (m.g === 'draw') onDrawStatus(m);
+      else if (m.g === 'raft') onRaftStatus(m);
       else if (m.g === 'poker') onPokerStatus(m);
       else if (m.g === 'dice') onDiceStatus(m);
       else if (m.g === 'spy') onSpyStatus(m);
@@ -646,6 +648,8 @@ function enterPad() {
     enterStick(name);
   } else if (game === 'draw') {
     enterDraw(name);
+  } else if (game === 'raft') {
+    enterRaft(name);
   } else if (game === 'poker') {
     enterPoker(name);
   } else if (game === 'dice') {
@@ -688,6 +692,7 @@ setInterval(() => {
   if (connected && performance.now() - lastSent >= gap) {
     if (current === 'c-pad') flushInput();
     else if (current === 'c-brawl' || current === 'c-stick') flushBrawl();
+    else if (current === 'c-raft') flushRaft();
     else { lastSent = performance.now(); send({ t: 'ping' }); }
   }
 }, 100);
@@ -709,8 +714,10 @@ document.addEventListener('visibilitychange', () => {
     releaseAll();
     for (const k of Object.keys(input)) input[k] = 0;
     for (const k of Object.keys(bin)) bin[k] = 0;
+    for (const k of Object.keys(rin)) rin[k] = 0;
     if (current === 'c-pad') flushInput();
     if (current === 'c-brawl' || current === 'c-stick') flushBrawl();
+    if (current === 'c-raft') flushRaft();
   } else {
     keepAwake();
   }
@@ -1103,6 +1110,11 @@ function applyKeys() {
     bin.d = k('Space', 'ShiftLeft') ? 1 : 0;
     bin.k = k('KeyJ', 'KeyK', 'Enter') ? 1 : 0;
     queueBrawl(true);
+  } else if (current === 'c-raft') {
+    rin.l = k('ArrowLeft', 'KeyA') ? 1 : 0;
+    rin.r = k('ArrowRight', 'KeyD') ? 1 : 0;
+    rin.j = k('Space', 'ArrowUp', 'KeyW', 'Enter', 'KeyJ', 'KeyK') ? 1 : 0;
+    flushRaft();
   } else if (current === 'c-brawl') {
     bin.mx = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
     bin.my = (k('KeyS') ? 1 : 0) - (k('KeyW') ? 1 : 0);
@@ -1216,6 +1228,61 @@ function onStickStatus(m) {
   }
   if (m.ph === 'count') { msg.textContent = m.c > 0 ? String(m.c) : ''; msg.className = 'pad-msg count'; }
   else if (msg.classList.contains('count')) { msg.textContent = ''; msg.className = 'pad-msg'; }
+}
+
+// ── 激流泛舟：◀ ▶ 和跳 ────────────────────────────────
+
+const rin = { l: 0, r: 0, j: 0 };
+const rs = { c: -1, out: false };
+
+function flushRaft() {
+  lastSent = performance.now();
+  send({ t: 'in', l: rin.l, r: rin.r, j: rin.j });
+}
+function setRaft(k, v) {
+  if (rin[k] === v) return;
+  rin[k] = v;
+  if (k === 'j' && v) vibrate(15);
+  flushRaft();
+}
+bindHold($('btn-rl'), (v) => setRaft('l', v));
+bindHold($('btn-rr'), (v) => setRaft('r', v));
+bindHold($('btn-rj'), (v) => setRaft('j', v));
+
+function enterRaft(name) {
+  for (const k of Object.keys(rin)) rin[k] = 0;
+  rs.c = -1; rs.out = false;
+  $('rf-name').textContent = name;
+  $('rf-face').innerHTML = charaImg(profile.chara, 'face');
+  $('rf-stat').textContent = '準備出發';
+  $('rf-msg').textContent = '準備…';
+  $('rf-msg').className = 'pad-msg';
+  $('rf-out').classList.add('hidden');
+  $('rf-fill').style.width = '0%';
+  $('rf-me').style.left = '0%';
+  $('c-raft').classList.remove('air', 'out');
+  show('c-raft');
+}
+
+function onRaftStatus(m) {
+  if (current !== 'c-raft') return;
+  const k = Math.min(1, m.d / m.L);
+  $('rf-fill').style.width = `${k * 100}%`;
+  $('rf-me').style.left = `${k * 100}%`;
+  $('rf-dist').textContent = `${m.d} / ${m.L} m`;
+  $('rf-left').textContent = `還在漂 ${m.left} 人`;
+  $('rf-stat').innerHTML = m.out ? `${escapeHtml(m.lv)}・翻船` : `${escapeHtml(m.lv)}・<b class="rf-star">★ ${m.st}</b>・${m.sp} m/s`;
+  $('c-raft').classList.toggle('air', !!m.air);
+  $('c-raft').classList.toggle('out', !!m.out);
+  if (m.out !== rs.out) {
+    rs.out = !!m.out;
+    $('rf-out').classList.toggle('hidden', !m.out);
+    if (m.out) for (const b of ['btn-rl', 'btn-rr', 'btn-rj']) $(b).classList.remove('active');
+  }
+  const msg = $('rf-msg');
+  if (m.ph === 'count') {
+    if (m.c !== rs.c) { rs.c = m.c; msg.textContent = m.c > 0 ? String(m.c) : ''; msg.className = 'pad-msg count'; }
+  } else if (msg.classList.contains('count')) { msg.textContent = ''; msg.className = 'pad-msg'; }
 }
 
 // ── 吹牛骰 ───────────────────────────────────────────
@@ -1590,6 +1657,16 @@ function onPartyFx(m, msgId) {
     case 'sleep': vibrate([300]); flashMsg('被枕頭催眠了… Zzz', msgId); return true;
     case 'caughtOut': vibrate([200, 80, 200]); flashMsg(m.name ? `被 ${m.name} 接住，你出局！` : '被接住了，出局！', msgId); return true;
     case 'revive': vibrate([60, 40, 120]); flashMsg(m.how === 'catch' ? '隊友接到球，你復活了！' : '打中了！回到內場！', msgId); return true;
+    // 激流泛舟
+    case 'crash':
+      vibrate([250, 80, 250]);
+      $('rf-out-by').textContent = `撞上${m.what}・漂了 ${m.d} m`;
+      return true;
+    case 'close': vibrate(20); flashMsg('好險！', msgId); return true;
+    case 'hop': vibrate([20, 20, 40]); flashMsg('跳過去了！', msgId); return true;
+    case 'star': vibrate(25); flashMsg(`★ ${m.n}`, msgId); return true;
+    case 'faster': vibrate([40, 40, 40]); flashMsg(m.n === 1 ? '水流變急了！' : '最後一段！', msgId); return true;
+    case 'last': vibrate([60, 40, 60, 40, 120]); flashMsg('只剩你了！撐下去', msgId); return true;
     // 快槍手
     case 'duel': vibrate(30); dw.shot = false; return true;
     case 'ready': dw.shot = false; $('btn-shoot').classList.remove('shot', 'foul'); return true;
@@ -1644,6 +1721,7 @@ function partyResultSub(r) {
   if (game === 'dodge') return `紅隊 ${r.red} : ${r.blue} 藍隊・打中 ${r.hits} 人・接住 ${r.catches} 球`;
   if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分・最快 ${fmtShot(r.best)}・犯規 ${r.fouls} 次` : `贏 ${r.wins} 槍・最快 ${fmtShot(r.best)}`;
   if (game === 'poker') return r.out ? `籌碼輸光・贏了 ${r.handsWon} 手` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.handsWon} 手`;
+  if (game === 'raft') return r.finished ? `抵達終點！★ ${r.stars}・跳了 ${r.jumps} 次` : `漂了 ${r.dist} m・撞上${RAFT_HIT[r.kind] || '障礙物'}・★ ${r.stars}`;
   if (game === 'spy') return `你是<b>${{ spy: '臥底', blank: '白板', civ: '平民' }[r.role]}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
   return '';
 }
@@ -1656,9 +1734,11 @@ function partyTail(r) {
   if (game === 'dodge') return `${TEAMS[r.team].name}・🎯 ${r.hits}`;
   if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分` : fmtShot(r.best);
   if (game === 'poker') return r.out ? '出局' : r.chips.toLocaleString('en-US');
+  if (game === 'raft') return r.finished ? `🏁 ★ ${r.stars}` : `${r.dist} m`;
   return '';
 }
 
+const RAFT_HIT = { rock: '岩石', log: '漂流木', wall: '大木頭', barrel: '木桶', croc: '鱷魚' };
 const fmtShot = (t) => (t == null ? '—' : `${t.toFixed(3)} 秒`);
 
 // 等待畫面：下一場的設定
@@ -1670,6 +1750,7 @@ function waitInfo() {
   if (game === 'dodge' && lobby.rounds) return `下一場　<b>躲避球</b>・搶 ${Math.floor(lobby.rounds / 2) + 1} 勝・${lobby.balls} 顆球`;
   if (game === 'draw' && lobby.mode) return `下一場　<b>${lobby.mode === 'duel' ? '淘汰賽' : '大亂鬥'}</b>${lobby.mode === 'all' ? `・${lobby.rounds} 回合` : ''}${lobby.fakes ? '・有假口令' : ''}`;
   if (game === 'poker' && lobby.hands) return `下一場　<b>德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
+  if (game === 'raft' && lobby.levelName) return `下一場　<b>激流泛舟</b>・${escapeHtml(lobby.levelName)}`;
   if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? '・有白板' : ''}`;
   return '';
 }
@@ -1677,20 +1758,23 @@ function waitInfo() {
 // ── 震動與提示 ───────────────────────────────────────
 
 function onFx(m) {
-  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg' }[current] || 'pad-msg';
+  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg', 'c-raft': 'rf-msg' }[current] || 'pad-msg';
   if (onPartyFx(m, msgId)) return;
   switch (m.k) {
     case 'count': vibrate(40); break;
     case 'go':
       vibrate(150);
-      if (inPad()) flashMsg(game === 'racer' ? 'GO!' : game === 'soccer' ? '開球！' : '開打！', msgId);
+      if (inPad()) flashMsg(game === 'racer' ? 'GO!' : game === 'soccer' ? '開球！' : game === 'raft' ? '出發！' : '開打！', msgId);
       break;
     case 'bump': vibrate(Math.min(80, 15 + (m.p || 0) / 4)); break;
     case 'lap':
       vibrate([40, 40, 40]);
       if (current === 'c-pad' && !$('pad-msg').classList.contains('warn')) flashMsg(m.final ? '最後一圈！' : `LAP ${m.lap}`);
       break;
-    case 'finish': vibrate([100, 60, 100, 60, 200]); break;
+    case 'finish':
+      vibrate([100, 60, 100, 60, 200]);
+      if (current === 'c-raft') flashMsg('抵達終點！', msgId);
+      break;
     // 道具賽
     case 'box': vibrate(20); break;
     case 'itemReady': vibrate([20, 30, 20]); break;

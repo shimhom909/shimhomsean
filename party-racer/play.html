@@ -209,6 +209,27 @@
   <div id="k-out" class="b-dead hidden"><div id="k-out-title" class="b-dead-title">被丟出場外了！</div><div id="k-out-by" class="b-dead-by"></div><div class="b-dead-sub">等下一回合…</div></div>
 </section>
 
+<!-- 激流泛舟：只有 ◀ ▶ 和跳 -->
+<section id="c-raft" class="screen hidden">
+  <div class="rpad">
+    <div class="rf-lr">
+      <button id="btn-rl" class="pbtn rl" type="button" aria-label="往左"><span>◀</span><small>左</small></button>
+      <button id="btn-rr" class="pbtn rr" type="button" aria-label="往右"><span>▶</span><small>右</small></button>
+    </div>
+    <div class="rpad-info">
+      <div class="b-top">
+        <div id="rf-face" class="b-face"></div>
+        <div class="b-who"><div id="rf-name" class="pad-name"></div><div id="rf-stat" class="k-stat"></div></div>
+      </div>
+      <div class="rf-river"><i id="rf-fill"></i><b id="rf-me" class="rf-me"></b><span class="rf-goal"></span></div>
+      <div class="rf-nums"><span id="rf-dist">0 m</span><span id="rf-left"></span></div>
+      <div id="rf-msg" class="pad-msg"></div>
+    </div>
+    <button id="btn-rj" class="pbtn rj" type="button" data-sfx="SPLASH!"><span>跳</span><small>JUMP</small></button>
+  </div>
+  <div id="rf-out" class="b-dead hidden"><div class="b-dead-title">翻船了！</div><div id="rf-out-by" class="b-dead-by"></div><div class="b-dead-sub">看主畫面幫大家加油…</div></div>
+</section>
+
 <!-- 吹牛骰 -->
 <section id="c-dice" class="screen hidden">
   <div class="dpad">

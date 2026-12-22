@@ -1968,3 +1968,66 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   #c-poker .pkpad { gap: 6px; }
   #c-poker .p-hole-wrap { padding: 8px; }
 }
+
+/* ══ 激流泛舟 ══════════════════════════════════════════ */
+
+.flag.raft { width: 1.1em; height: .9em; position: relative; background: none !important; border: none; box-shadow: none; }
+.flag.raft::before { content: ''; position: absolute; left: 0; right: 0; bottom: 8%; height: 48%; background: var(--orange); border: 2.5px solid var(--ink); border-radius: 50% / 60%; box-shadow: 2px 2px 0 var(--ink); }
+.flag.raft::after { content: ''; position: absolute; left: 16%; right: 16%; bottom: 26%; height: 18%; background: #2c3a4a; border: 2px solid var(--ink); border-radius: 50%; }
+
+/* ── 主機：河道進度條 ── */
+.raft-prog { position: absolute; top: clamp(56px, 7vw, 74px); left: 50%; transform: translateX(-50%); width: min(58vw, 780px); pointer-events: none; }
+.rp-track {
+  position: relative; height: 16px; border: 3px solid var(--ink); border-radius: 10px; box-shadow: 3px 4px 0 var(--ink);
+  background: repeating-linear-gradient(90deg, #3ea6d4 0 18px, #3599c6 18px 36px);
+}
+.rp-track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px 0 0 6px; background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .55) 0 6px, rgba(255, 255, 255, .25) 6px 12px); }
+.rp-start { position: absolute; left: -2px; top: -22px; font-family: var(--comic); font-size: 13px; color: #fff; text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); }
+.rp-flag { position: absolute; right: -10px; top: -14px; width: 22px; height: 40px; border-left: 3px solid var(--ink); }
+.rp-flag::after { content: ''; position: absolute; left: 0; top: 0; width: 20px; height: 14px; border: 2px solid var(--ink); background: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0) 0 0 / 10px 7px; }
+.rp-faces { position: absolute; inset: 0 10px; }
+.rp-face {
+  position: absolute; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; overflow: hidden;
+  background: #fbf1d8; border: 3px solid var(--pc); box-shadow: 0 0 0 2px var(--ink), 2px 3px 0 2px var(--ink); transition: left .12s linear;
+}
+.rp-face img { width: 100%; height: 100%; object-fit: cover; }
+.rp-face.out { filter: grayscale(1) brightness(.75); opacity: .75; width: 26px; height: 26px; margin: -13px 0 0 -13px; z-index: -1; }
+.rp-face.out::after { content: '✖'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--red); font-weight: 900; font-size: 18px; text-shadow: 1px 1px 0 #fff; }
+.rp-speed { margin-top: 10px; text-align: center; color: #fff; font-weight: 900; font-size: clamp(12px, 1.3vw, 16px); text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); }
+.raft-spec { display: inline-block; margin-top: 2px; font-size: .92em; }
+
+/* ── 手機：激流泛舟（◀ ▶ 跳） ── */
+#c-raft { height: 100dvh; position: relative; }
+.rpad {
+  height: 100%; display: grid; gap: 12px;
+  grid-template-columns: 1.3fr 1fr .95fr; grid-template-rows: 1fr; grid-template-areas: "lr info jump";
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.rf-lr { grid-area: lr; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+.pbtn.rl, .pbtn.rr { --fill: var(--blue); }
+.pbtn.rl > span, .pbtn.rr > span { font-size: clamp(48px, 19vmin, 96px); line-height: 1; }
+.pbtn.rj { grid-area: jump; --fill: var(--orange); }
+.pbtn.rj > span { font-size: clamp(44px, 15vmin, 88px); line-height: 1; }
+.pbtn.rj small { font-family: var(--comic); font-size: clamp(13px, 3.6vmin, 18px); letter-spacing: 2px; }
+#c-raft.air .pbtn.rj { --fill: var(--yellow); }
+#c-raft.out .pbtn { filter: grayscale(.85) brightness(.8); }
+.rpad-info { grid-area: info; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; }
+.rf-river {
+  position: relative; height: 20px; margin: 4px 10px 0; border: 3px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink);
+  background: repeating-linear-gradient(90deg, #3ea6d4 0 12px, #3599c6 12px 24px);
+}
+.rf-river > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px 0 0 7px; background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .6) 0 5px, rgba(255, 255, 255, .25) 5px 10px); transition: width .12s linear; }
+.rf-me {
+  position: absolute; top: 50%; width: 26px; height: 18px; margin: -9px 0 0 -13px; border-radius: 50% / 60%;
+  background: var(--me, var(--orange)); border: 2.5px solid var(--ink); box-shadow: 0 0 0 2px #fff; transition: left .12s linear;
+}
+.rf-goal { position: absolute; right: -8px; top: -14px; width: 16px; height: 34px; border-left: 3px solid var(--ink); }
+.rf-goal::after { content: ''; position: absolute; left: 0; top: 0; width: 15px; height: 11px; border: 2px solid var(--ink); background: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0) 0 0 / 8px 6px; }
+.rf-nums { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; font-weight: 900; background: var(--panel2); border: 2.5px solid var(--ink); border-radius: 3px; padding: 2px 8px; box-shadow: 2px 2px 0 var(--ink); }
+#rf-dist { font-family: var(--comic); font-weight: 400; font-size: 17px; letter-spacing: 1px; }
+.rf-star { color: #c77700; }
+#rf-msg { text-align: center; }
+#rf-out { pointer-events: none; }
+@media (orientation: portrait) {
+  .rpad { grid-template-columns: 2fr 1fr; grid-template-rows: auto 1fr; grid-template-areas: "info info" "lr jump"; }
+}
