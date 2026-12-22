@@ -3,6 +3,7 @@
 import { ARENA_W, ARENA_H, BRAWL, POWERS } from './brawl.js';
 import { charaImage } from './characters.js';
 import { flipFor, posePop } from './sprites.js';
+import { attacking } from './moves.js';
 
 const INK = '#1d1c22';
 
@@ -562,7 +563,8 @@ const FOOT = 15;                       // 腳底在角色中心下方多少
 
 export function drawFighter(ctx, p, time, { hitFlash = 0 } = {}) {
   // 吃到道具（連射、加速鞋、三向彈）的期間：換成手上拿東西的圖
-  const holding = time < p.rapidUntil || time < p.speedUntil || time < p.tripleUntil;
+  // 剛出招（開槍時角色的出招特效）也換
+  const holding = time < p.rapidUntil || time < p.speedUntil || time < p.tripleUntil || attacking('brawl' + p.id);
   const pose = holding ? 'hold' : 'sprite';
   const img = charaImage(p.chara, pose);
   const ready = img && img.complete && img.naturalWidth;

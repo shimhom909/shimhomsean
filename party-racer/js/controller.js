@@ -10,6 +10,7 @@ import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaImage } fro
 import { dieHTML, minQtyFor, bidHigher } from './dice.js';
 import { stageById } from './sumo.js';
 import { TEAMS, pitchById } from './soccer.js';
+import { specialOf } from './dodge.js';
 import { ITEMS, ITEM_KINDS } from './items.js';
 import { PUNISH_KINDS } from './dice-cards.js';
 import { cardHTML, guideHTML } from './poker-guide.js';
@@ -1174,15 +1175,18 @@ function onStickStatus(m) {
     const kick = $('btn-kick');
     kick.classList.toggle('ready', !!m.has && m.ch <= 0);
     kick.classList.toggle('max', !!m.has && m.ch >= 1);
+    const spOk = m.sp >= 1;
+    kick.classList.toggle('sp', spOk && !!m.has);
     kick.style.setProperty('--pw', m.has ? m.ch : 0);
-    kick.querySelector('span').textContent = !m.has ? '丟球' : m.ch >= 1 ? 'MAX!' : m.ch > 0 ? '蓄力…' : '丟球';
+    kick.querySelector('span').textContent = !m.has ? '丟球' : m.ch >= 1 ? (spOk ? '必殺!' : 'MAX!') : m.ch > 0 ? '蓄力…' : spOk ? '必殺球' : '丟球';
     kick.classList.toggle('empty', !m.has);
     const t = TEAMS[m.tm];
     $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${t.name}</b>・${m.out ? '<b class="ks-outfield">外場</b>' : '內場'}・打中 ${m.hits}・接住 ${m.catches}`;
     const clock = `${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}`;
     $('k-score').innerHTML = `<span class="sc red${m.tm === 'red' ? ' me' : ''}">紅 ${m.wr}</span><b>:</b><span class="sc blue${m.tm === 'blue' ? ' me' : ''}">${m.wb} 藍</span>`
       + `<span class="ks-time${m.tl <= 10 && m.ph === 'run' ? ' urgent' : ''}">${clock}</span><span class="ks-in">場內 紅${m.ir}・藍${m.ib}</span>`
-      + (m.out ? '<span class="ks-tip">在外場撿球打中對手就能回內場</span>' : '');
+      + `<span class="ks-sp${spOk ? ' full' : ''}" style="--sp:${Math.min(1, m.sp || 0)}"><i></i><em>${spOk ? '必殺OK' : '必殺'}</em></span>`
+      + (m.zz ? '<span class="ks-tip zz">被枕頭催眠了… Zzz（動不了、接不了球）</span>' : m.out ? '<span class="ks-tip">在外場撿球打中對手就能回內場</span>' : '');
     $('k-out').classList.add('hidden');
     $('c-stick').classList.toggle('outfield', !!m.out);
     $('c-stick').classList.toggle('holding', !!m.has);
@@ -1580,7 +1584,10 @@ function onPartyFx(m, msgId) {
     case 'pick': vibrate(15); flashMsg('拿到球！', msgId); return true;
     case 'dhit': vibrate([30, 30, 60]); flashMsg(`打中 ${m.name}！`, msgId); return true;
     case 'hitOut': vibrate([200, 80, 200]); flashMsg(m.name ? `被 ${m.name} 打中，去外場！` : '被打中，去外場！', msgId); return true;
-    case 'caught': vibrate([40, 30, 100]); flashMsg('NICE CATCH!', msgId); return true;
+    case 'caught': vibrate([40, 30, 100]); flashMsg(m.special ? '接住必殺球！必殺氣集滿' : 'NICE CATCH!', msgId); return true;
+    case 'spReady': vibrate([30, 30, 30, 30, 80]); flashMsg(`必殺氣滿了！按住丟球蓄滿力＝「${specialOf(profile.chara).name}」`, msgId); return true;
+    case 'special': if (m.me) { vibrate([80, 40, 160]); flashMsg(`必殺「${m.name}」！`, msgId); } else flashMsg(`${m.who} 放出必殺「${m.name}」！小心`, msgId); return true;
+    case 'sleep': vibrate([300]); flashMsg('被枕頭催眠了… Zzz', msgId); return true;
     case 'caughtOut': vibrate([200, 80, 200]); flashMsg(m.name ? `被 ${m.name} 接住，你出局！` : '被接住了，出局！', msgId); return true;
     case 'revive': vibrate([60, 40, 120]); flashMsg(m.how === 'catch' ? '隊友接到球，你復活了！' : '打中了！回到內場！', msgId); return true;
     // 快槍手

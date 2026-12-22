@@ -1,8 +1,9 @@
 // 摔角擂台的主機畫面：等候室（共用的 room.js）、比賽畫面、結果頒獎台。（內部代號 sumo）
 
 import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, CENTER, SUMO, SUMO_ITEMS, SumoMatch, stageById } from './sumo.js';
-import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf } from './sumo-render.js';
+import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf, wrestlerGrip } from './sumo-render.js';
 import { FX, Ambient } from './fx.js';
+import { playMove, markAttack } from './moves.js';
 import { charaImg } from './characters.js';
 import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
@@ -126,9 +127,18 @@ function handleEvents() {
         for (const id of [e.a, e.b]) room.sendTo(id, { t: 'fx', k: 'bump', p: e.p });
         break;
       }
-      case 'dash':
+      case 'dash': {
         fx.dust(e.x - Math.cos(e.a) * 26, e.y + 14 - Math.sin(e.a) * 14, { n: 5, color: dustColor(), vx: -Math.cos(e.a) * 90, vy: -Math.sin(e.a) * 60, size: 10 });
+        // 衝撞＝出招：角色換拿東西的圖、放出自己的出招特效
+        const p = m.players.find((q) => q.id === e.id);
+        if (p) {
+          const big = m.time < p.giantUntil ? SUMO.giantScale : 1;
+          const g = wrestlerGrip(p, e.a, big);
+          markAttack('sumo' + p.id);
+          playMove(fx, p.chara, g.x, g.y, e.a, { scale: 1.35 * big });
+        }
         break;
+      }
       case 'rope': {
         wobble.push({ side: e.side, x: e.x, y: e.y, t0: performance.now() / 1000, amp: Math.min(30, 6 + e.v / 22) });
         if (wobble.length > 12) wobble.shift();
@@ -138,7 +148,15 @@ function handleEvents() {
         }
         break;
       }
-      case 'chair':
+      case 'chair': {
+        const w = m.players.find((q) => q.id === e.id);
+        if (w) {
+          const a = Math.atan2(e.y - w.y, e.x - w.x);
+          const g = wrestlerGrip(w, a);
+          markAttack('sumo' + w.id);
+          playMove(fx, w.chara, g.x, g.y, a, { scale: 1.2, big: true });
+        }
+      }
         fx.pop(e.x, e.y - 30, 'CLANG!', { r: 52, fill: '#c3c6cf', color: '#e23a2c', life: 0.8, dy: -70 });
         fx.sparks(e.x, e.y - 40, { n: 18, speed: 480, color: '#fbf1d8' });
         fx.shake(10, 0.3);

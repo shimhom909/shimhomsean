@@ -3,6 +3,7 @@
 // 全部畫在世界座標（1600×900）裡；主機每個畫面呼叫 update(dt)，再分層呼叫 drawGround / drawAir。
 
 import { INK, drawBurst } from './sprites.js';
+import { drawMove } from './moves.js';
 
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
 export const CONFETTI = ['#e23a2c', '#ffcf33', '#2a5db0', '#3fa34d', '#f5891f', '#ff70a6', '#fbf1d8'];
@@ -18,6 +19,7 @@ export class FX {
 
   clear() {
     this.parts = [];
+    this.moves = [];          // 出招特效（js/moves.js 的 playMove 加進來）
     this.pops = [];
     this.rings = [];
     this.texts = [];
@@ -133,6 +135,7 @@ export class FX {
         if (p.z < 0) {
           if (p.kind === 'confetti') { p.z = 0; p.vz = 0; p.vx *= 0.5; p.vy *= 0.5; }
           else if (p.kind === 'chip') { p.z = 0; p.vz = -p.vz * 0.3; p.vx *= 0.6; p.vy *= 0.6; }
+          else if (p.kind === 'paper') { p.z = 0; p.vz = 0; p.vx *= 0.3; p.vy *= 0.3; p.spin *= 0.2; }
           else { p.z = 0; p.age = p.life; }
         }
         // 彩帶落下時飄啊飄
@@ -142,7 +145,8 @@ export class FX {
       keep.push(p);
     }
     this.parts = keep;
-    for (const list of [this.pops, this.rings, this.texts]) for (const e of list) e.age += dt;
+    for (const list of [this.pops, this.rings, this.texts, this.moves]) for (const e of list) e.age += dt;
+    this.moves = this.moves.filter((e) => e.age < e.life);
     this.pops = this.pops.filter((e) => e.age < e.life);
     this.rings = this.rings.filter((e) => e.age < e.life);
     this.texts = this.texts.filter((e) => e.age < e.life);
@@ -221,21 +225,52 @@ export class FX {
           ctx.fillStyle = p.color; ctx.fill();
           ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
           break;
+        case 'paper': {
+          // 飛散的紙張：白紙＋幾條字的橫線，翻轉
+          ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+          ctx.save();
+          ctx.translate(p.x, y); ctx.rotate(p.rot);
+          ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(p.age * 7 + p.rot)));
+          const w = p.size, h = p.size * 1.3;
+          ctx.fillStyle = '#fbf8ef'; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+          ctx.fillRect(-w / 2, -h / 2, w, h); ctx.strokeRect(-w / 2, -h / 2, w, h);
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          for (let i = 1; i <= 3; i++) { ctx.moveTo(-w / 2 + 2, -h / 2 + (h * i) / 4.2); ctx.lineTo(w / 2 - 2 - (i === 3 ? w * 0.3 : 0), -h / 2 + (h * i) / 4.2); }
+          ctx.stroke();
+          ctx.restore();
+          break;
+        }
+        case 'puff': {
+          // 泡沫／煙：會膨脹的圓團
+          const rad = p.size * (1 + k * p.grow);
+          ctx.globalAlpha = (1 - k) * 0.95;
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, y, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(27,26,31,0.08)';
+          ctx.beginPath(); ctx.arc(p.x + rad * 0.2, y + rad * 0.25, rad * 0.7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.3; ctx.globalAlpha = (1 - k) * 0.6;
+          ctx.beginPath(); ctx.arc(p.x, y, rad, Math.PI * 0.05, Math.PI * 1.05); ctx.stroke();
+          break;
+        }
+        case 'feather':
+          ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1;
+          ctx.save();
+          ctx.translate(p.x, y + Math.sin(p.age * 6 + p.rot) * 3); ctx.rotate(p.rot);
+          ctx.fillStyle = p.color; ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(-p.size, 0); ctx.lineTo(p.size * 0.8, 0); ctx.stroke();
+          ctx.restore();
+          break;
         default:
           break;
       }
     }
     ctx.restore();
 
-    for (const e of this.pops) {
-      const k = e.age / e.life;
-      const pop = k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15;
-      ctx.save();
-      ctx.globalAlpha = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
-      if (this.textRot) { ctx.translate(e.x, e.y); ctx.rotate(this.textRot); ctx.translate(-e.x, -e.y); }
-      drawBurst(ctx, e.x, e.y, e.r * pop, e.text, { fill: e.fill, textColor: e.color, rot: e.rot, seed: e.seed });
-      ctx.restore();
-    }
+    for (const m of this.moves) drawMove(ctx, m);
+
+    this.drawPops(ctx);
 
     for (const e of this.texts) {
       const k = e.age / e.life;
@@ -258,6 +293,45 @@ export class FX {
     }
   }
 }
+
+// 狀聲字爆炸框（SLAM!、POW!）：半透明，不要擋住角色。
+// 先整張畫在另一張透明畫布上再一次貼上，框、字、外框疊在一起的地方才不會透出底下的線。
+FX.prototype.drawPops = function drawPops(ctx) {
+  if (!this.pops.length) return;
+  const one = (c, e) => {
+    const k = e.age / e.life;
+    const pop = k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15;
+    c.save();
+    if (this.textRot) { c.translate(e.x, e.y); c.rotate(this.textRot); c.translate(-e.x, -e.y); }
+    drawBurst(c, e.x, e.y, e.r * pop, e.text, { fill: e.fill, textColor: e.color, rot: e.rot, seed: e.seed });
+    c.restore();
+  };
+  const fade = (e) => {
+    const k = e.age / e.life;
+    return POP_ALPHA * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1);
+  };
+  const cv = ctx.canvas;
+  if (typeof document === 'undefined' || !cv || !cv.width || !ctx.getTransform) {
+    for (const e of this.pops) { ctx.save(); ctx.globalAlpha = fade(e); one(ctx, e); ctx.restore(); }
+    return;
+  }
+  const L = this.popLayer || (this.popLayer = document.createElement('canvas'));
+  if (L.width !== cv.width || L.height !== cv.height) { L.width = cv.width; L.height = cv.height; }
+  const lc = L.getContext('2d');
+  const m = ctx.getTransform();
+  for (const e of this.pops) {
+    lc.setTransform(1, 0, 0, 1, 0, 0);
+    lc.clearRect(0, 0, L.width, L.height);
+    lc.setTransform(m);
+    one(lc, e);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = fade(e);
+    ctx.drawImage(L, 0, 0);
+    ctx.restore();
+  }
+};
+const POP_ALPHA = 0.55;
 
 function starPath(ctx, x, y, r, rot = 0) {
   ctx.beginPath();

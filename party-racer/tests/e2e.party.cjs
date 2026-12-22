@@ -221,6 +221,25 @@ function check(cond, msg) {
       await host.waitForFunction(() => window.__host.match.balls.some((b) => b.live) || !window.__host.match.players.find((q) => !q.bot).ball, null, { timeout: 3000 });
       check(true, '躲避球：放開就把球丟出去');
       check(await phone.waitForFunction(() => !document.getElementById('k-face').classList.contains('holding'), null, { timeout: 3000 }).then(() => true), '躲避球：球丟出去後頭像換回來');
+      // 必殺球：必殺氣集滿、拿到球 → 手機按鈕變「必殺球」、槽變「必殺OK」；蓄滿丟出去主機放切入畫面
+      await host.evaluate(() => {
+        const m = window.__host.match;
+        const p = m.players.find((q) => !q.bot);
+        const b = m.balls.find((x) => x.holder === null && !x.live) || m.balls.find((x) => x.holder === null) || m.balls[0];
+        const h = m.players.find((q) => q.ball === b.id);
+        if (h) h.ball = null;
+        b.holder = p.id; b.live = false; p.ball = b.id; p.stunT = 0; p.sleepT = 0; p.sp = 1; p.out = false; p.throwCd = 0;
+      });
+      check(await phone.waitForFunction(() => document.querySelector('#btn-kick span').textContent === '必殺球'
+        && document.querySelector('#btn-kick').classList.contains('sp') && /必殺OK/.test(document.getElementById('k-score').textContent), null, { timeout: 3000 }).then(() => true),
+      '躲避球：必殺氣滿了，手機按鈕變「必殺球」');
+      await phone.mouse.move(kick.x + kick.width / 2, kick.y + kick.height / 2);
+      await phone.mouse.down();
+      await phone.waitForFunction(() => document.querySelector('#btn-kick span').textContent === '必殺!', null, { timeout: 3000 });
+      await phone.mouse.up();
+      check(await host.waitForFunction(() => window.__host.match.balls.some((b) => b.live && b.special) || window.__host.match.players.find((q) => !q.bot).specials > 0, null, { timeout: 3000 }).then(() => true),
+        '躲避球：蓄滿力放開丟出必殺球');
+      check(await phone.waitForFunction(() => /必殺「/.test(document.getElementById('k-msg').textContent), null, { timeout: 3000 }).then(() => true), '躲避球：手機顯示放出的必殺技名稱');
       await finish('躲避球', host, phone, async () => {
         check(/WIN|LOSE|DRAW/.test(await phone.textContent('#r-place')), '躲避球：手機結果顯示隊伍輸贏');
       });

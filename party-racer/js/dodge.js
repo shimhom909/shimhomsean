@@ -2,6 +2,7 @@
 // 搖桿跑位、碰到地上的球就撿起來；按住「丟球」蓄力、放開丟出去；「接球」擺好架式接住飛來的球。
 // 被丟中（沒接住）的人到外場（對方場地的外圍），外場的人丟中對手就能回內場；
 // 接住對方的球＝丟的人出局，自己隊上一位外場的人回到內場。把對方內場全部打光拿下這一局。
+// 必殺球：每個人有一條「必殺氣」（時間、打中人、接住球都會漲），集滿後蓄滿力丟出去就是自己角色的必殺球。
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
 
 export const WORLD_W = 1600;
@@ -38,7 +39,38 @@ export const DODGE = {
   roundTime: 80,        // 一局最多幾秒；時間到內場人多的贏
   roundEnd: 3,
   midGap: 6,            // 內場的人離中線至少多遠
+  // 必殺氣
+  spFill: 1 / 38,       // 每秒自己漲多少（大約 38 秒集滿）
+  spHit: 0.34,          // 打中人
+  spCatch: 0.5,         // 接住球（接住必殺球直接集滿）
+  spHurt: 0.2,          // 被打中
+  // 必殺球
+  homingTurn: 4.2,      // 死線追擊：每秒最多轉幾弧度
+  homingSpeed: 980,
+  homingDist: 1900,     // 會轉彎，飛得比較遠才落地
+  bulletSpeed: 1680,    // 連發子彈球
+  bulletWindow: 0.15,   // 接子彈球的時機要非常準
+  pierceMax: 3,         // 全壘打：最多打穿幾個人
+  zenSlow: 430,         // 佛系一停：先慢慢飄
+  zenHold: 0.6,         // 停在半空多久
+  zenSpeed: 1520,       // 然後突然衝出去
+  sleepR: 150,          // 催眠枕頭：打中的地方多大範圍的對手會睡著
+  sleepTime: 1.7,
+  zigSpeed: 1000,       // 崩潰亂竄：往前的速度
+  zigAmp: 62,           // 左右亂竄的幅度
+  zigFreq: 12,          // 每秒擺動（弧度）
 };
+
+// 每個角色的必殺球
+export const SPECIALS = {
+  cat: { kind: 'homing', name: '死線追擊', desc: '球會轉彎，一路追著最近的對手', color: '#c8702a' },
+  dog: { kind: 'bullet', name: '連發子彈球', desc: '超高速直球，接球時機要非常準', color: '#ffcf33' },
+  rabbit: { kind: 'pierce', name: '全壘打', desc: '一棒打穿，路上最多打中三個人', color: '#fbf1d8' },
+  capybara: { kind: 'zen', name: '佛系一停', desc: '球停在半空一下，再突然衝向對手', color: '#ffd86b' },
+  raccoon: { kind: 'sleep', name: '催眠枕頭', desc: '打中時，旁邊的對手也會睡著一下', color: '#9c63c9' },
+  alpaca: { kind: 'zigzag', name: '崩潰亂竄', desc: '球左右亂竄，很難抓準接球時機', color: '#f4efe2' },
+};
+export const specialOf = (chara) => SPECIALS[chara] || SPECIALS.dog;
 export const ROUND_OPTIONS = [3, 5, 7];
 export const BALL_OPTIONS = [1, 3, 5];
 export const TEAMS = {
@@ -136,8 +168,8 @@ export class DodgeMatch {
       id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, team: tm.get(e.id) || 'red',
       x: 0, y: 0, vx: 0, vy: 0, face: 0, slot: 0,
       out: false, outAt: 0, ball: null, charge: 0, kHeld: false, dHeld: false,
-      catchT: 0, catchCd: 0, throwCd: 0, stunT: 0,
-      hits: 0, catches: 0, outs: 0, saves: 0, revives: 0,
+      catchT: 0, catchCd: 0, throwCd: 0, stunT: 0, sleepT: 0, sp: 0,
+      hits: 0, catches: 0, outs: 0, saves: 0, revives: 0, specials: 0,
       input: { mx: 0, my: 0, k: 0, d: 0 }, brain: null,
     }));
     for (const t of ['red', 'blue']) this.players.filter((p) => p.team === t).forEach((p, i) => { p.slot = i; });
@@ -160,7 +192,7 @@ export class DodgeMatch {
     this.outSeq = 0;
     for (const p of this.players) {
       const s = startSpot(p.team, p.slot);
-      Object.assign(p, { x: s.x, y: s.y, vx: 0, vy: 0, face: p.team === 'red' ? 0 : Math.PI, out: false, ball: null, charge: 0, kHeld: false, dHeld: false, catchT: 0, catchCd: 0, throwCd: 0, stunT: 0, brain: null });
+      Object.assign(p, { x: s.x, y: s.y, vx: 0, vy: 0, face: p.team === 'red' ? 0 : Math.PI, out: false, ball: null, charge: 0, kHeld: false, dHeld: false, catchT: 0, catchCd: 0, throwCd: 0, stunT: 0, sleepT: 0, brain: null });
     }
     // 四人以上的隊伍，最後一位從外場開始（國小規則：開局就有外場）
     for (const t of ['red', 'blue']) {
@@ -186,7 +218,7 @@ export class DodgeMatch {
       for (let i = 0; i < k; i++) {
         const y = MID_Y + (k === 1 ? 0 : (i / (k - 1) - 0.5) * Math.min(420, k * 150));
         const x = t === 'red' ? MID_X - 210 : MID_X + 210;
-        this.balls.push({ id: id++, x, y, vx: 0, vy: 0, z: 0, holder: null, live: false, team: null, by: null, power: false, dist: 0, spin: 0, idle: 0 });
+        this.balls.push({ id: id++, x, y, vx: 0, vy: 0, z: 0, holder: null, live: false, team: null, by: null, power: false, dist: 0, spin: 0, idle: 0, special: null });
       }
     }
     this.events.push({ type: 'round', n: this.round });
@@ -272,7 +304,16 @@ export class DodgeMatch {
     else clampToBoxes(p, [innerBox(p.team)]);
   }
 
+  // 必殺氣：集滿時發一個事件（只發一次）
+  addSp(p, v) {
+    if (p.sp >= 1) return;
+    p.sp = Math.min(1, p.sp + v);
+    if (p.sp >= 1) this.events.push({ type: 'spReady', id: p.id });
+  }
+
   movePlayer(p, inp, dt, live) {
+    if (live && this.state === 'play') this.addSp(p, DODGE.spFill * dt);
+    p.sleepT = Math.max(0, p.sleepT - dt);
     p.throwCd = Math.max(0, p.throwCd - dt);
     p.catchCd = Math.max(0, p.catchCd - dt);
     p.catchT = Math.max(0, p.catchT - dt);
@@ -324,6 +365,7 @@ export class DodgeMatch {
       const score = Math.hypot(f.x - p.x, f.y - p.y) * (1 + diff * 1.5);
       if (score < bestScore) { bestScore = score; best = f; }
     }
+    this.aimTarget = best;
     if (!best) {
       if (want !== null) return want;
       const box = innerBox(other(p.team));
@@ -341,26 +383,93 @@ export class DodgeMatch {
     const b = this.balls[p.ball];
     const full = p.charge >= DODGE.chargeTime - 0.001;
     const k = clamp(p.charge / DODGE.chargeTime, 0, 1);
-    const speed = DODGE.throwSpeed + (DODGE.powerSpeed - DODGE.throwSpeed) * k;
+    // 必殺氣滿了＋蓄滿力＝必殺球
+    const sp = full && p.sp >= 1 ? specialOf(p.chara) : null;
+    let speed = DODGE.throwSpeed + (DODGE.powerSpeed - DODGE.throwSpeed) * k;
     const a = this.aim(p, mx, my, ml);
     p.face = a;
     b.holder = null;
     b.x = p.x + Math.cos(a) * (DODGE.pr + DODGE.br + 2);
     b.y = p.y + Math.sin(a) * (DODGE.pr + DODGE.br + 2);
+    b.live = true; b.team = p.team; b.by = p.id; b.power = full; b.dist = 0; b.z = 1;
+    b.special = null; b.t = 0;
+    if (sp) {
+      p.sp = 0;
+      p.specials++;
+      b.special = sp.kind;
+      b.hitIds = [];
+      b.target = this.aimTarget ? this.aimTarget.id : null;
+      speed = { homing: DODGE.homingSpeed, bullet: DODGE.bulletSpeed, zen: DODGE.zenSlow, zigzag: DODGE.zigSpeed }[sp.kind] || DODGE.powerSpeed;
+    }
     b.vx = Math.cos(a) * speed;
     b.vy = Math.sin(a) * speed;
-    b.live = true; b.team = p.team; b.by = p.id; b.power = full; b.dist = 0; b.z = 1;
+    if (b.special === 'zigzag') { b.bvx = b.vx; b.bvy = b.vy; }
     p.ball = null;
     p.charge = 0;
     p.throwCd = DODGE.throwCd;
-    this.events.push({ type: 'throw', id: p.id, x: b.x, y: b.y, a, power: full });
+    this.events.push({ type: 'throw', id: p.id, x: b.x, y: b.y, a, power: full, special: b.special });
+    if (sp) this.events.push({ type: 'special', id: p.id, chara: p.chara, kind: sp.kind, name: sp.name, team: p.team, x: b.x, y: b.y, a });
+  }
+
+  // 必殺球在空中的特殊動作；回傳這一格往前飛的速度（算飛多遠用）
+  steerSpecial(b, dt) {
+    b.t += dt;
+    const foes = this.inner(other(b.team));
+    const nearest = () => foes.reduce((best, f) => (!best || Math.hypot(f.x - b.x, f.y - b.y) < Math.hypot(best.x - b.x, best.y - b.y) ? f : best), null);
+    const sp = Math.hypot(b.vx, b.vy) || 1;
+    if (b.special === 'homing') {
+      // 死線追擊：轉向目標（目標沒了就找最近的）
+      let tg = foes.find((f) => f.id === b.target);
+      if (!tg) { tg = nearest(); b.target = tg ? tg.id : null; }
+      if (tg) {
+        const cur = Math.atan2(b.vy, b.vx);
+        const want = Math.atan2(tg.y - b.y, tg.x - b.x);
+        const diff = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+        const turn = clamp(diff, -DODGE.homingTurn * dt, DODGE.homingTurn * dt);
+        b.vx = Math.cos(cur + turn) * DODGE.homingSpeed;
+        b.vy = Math.sin(cur + turn) * DODGE.homingSpeed;
+      }
+      return DODGE.homingSpeed;
+    }
+    if (b.special === 'zen') {
+      if (!b.go) {
+        // 佛系一停：越飄越慢，停在半空
+        const k = Math.exp(-5 * dt);
+        b.vx *= k; b.vy *= k;
+        if (b.t >= DODGE.zenHold) {
+          b.go = true;
+          const tg = nearest();
+          const a = tg ? Math.atan2(tg.y - b.y, tg.x - b.x) : Math.atan2(b.vy, b.vx);
+          b.vx = Math.cos(a) * DODGE.zenSpeed; b.vy = Math.sin(a) * DODGE.zenSpeed;
+          this.events.push({ type: 'zenGo', x: b.x, y: b.y, a });
+        }
+        return 0;
+      }
+      return sp;
+    }
+    if (b.special === 'zigzag') {
+      // 崩潰亂竄：往前的速度不變，左右的速度照正弦擺動
+      const bs = Math.hypot(b.bvx, b.bvy) || 1;
+      const nx = -b.bvy / bs, ny = b.bvx / bs;
+      const lat = DODGE.zigAmp * DODGE.zigFreq * Math.cos(DODGE.zigFreq * b.t);
+      b.vx = b.bvx + nx * lat; b.vy = b.bvy + ny * lat;
+      return bs;
+    }
+    return sp;
   }
 
   moveBalls(dt, live) {
     for (const b of this.balls) {
       if (b.holder !== null) { b.spin += dt * 2; continue; }
       const sp = Math.hypot(b.vx, b.vy);
-      if (b.live) {
+      if (b.live && b.special) {
+        // 必殺球：不會因為阻力慢下來
+        const fwd = this.steerSpecial(b, dt);
+        b.dist += fwd * dt;
+        const maxD = b.special === 'homing' ? DODGE.homingDist : DODGE.liveMaxDist;
+        b.z = Math.max(0.15, 1 - b.dist / maxD);
+        if (b.dist > maxD || (fwd > 0 && fwd < DODGE.liveMin)) this.deaden(b, 'floor');
+      } else if (b.live) {
         const drag = Math.exp(-DODGE.liveDrag * dt);
         b.vx *= drag; b.vy *= drag;
         b.dist += sp * dt;
@@ -408,13 +517,15 @@ export class DodgeMatch {
   }
 
   deaden(b) {
-    b.live = false; b.z = 0; b.power = false;
+    b.live = false; b.z = 0; b.power = false; b.special = null; b.go = false;
   }
 
   // 活球碰到人：對手內場＝打中（或被接住）；隊友＝傳球接到
   ballHits(b) {
     for (const p of this.players) {
-      if (p.id === b.by || p.stunT > 0) continue;
+      // 剛被打中、剛復活的人一下下打不到；睡著的人照樣會被打中
+      if (p.id === b.by || (p.stunT > 0 && p.sleepT <= 0)) continue;
+      if (b.hitIds && b.hitIds.includes(p.id)) continue;
       const d = Math.hypot(b.x - p.x, b.y - p.y);
       if (d > DODGE.pr * 0.8 + DODGE.br) continue;
       const thrower = this.players.find((q) => q.id === b.by);
@@ -424,8 +535,8 @@ export class DodgeMatch {
         continue;
       }
       if (p.out) continue;                    // 外場的人不會被打
-      const win = b.power ? DODGE.catchPowerWindow : DODGE.catchWindow;
-      if (p.catchT > 0 && DODGE.catchWindow - p.catchT <= win && p.ball === null) {
+      const win = b.special === 'bullet' ? DODGE.bulletWindow : b.power ? DODGE.catchPowerWindow : DODGE.catchWindow;
+      if (p.catchT > 0 && DODGE.catchWindow - p.catchT <= win && p.ball === null && p.sleepT <= 0) {
         this.caught(p, b, thrower);
       } else {
         this.hit(p, b, thrower);
@@ -435,7 +546,7 @@ export class DodgeMatch {
   }
 
   give(p, b) {
-    b.holder = p.id; b.live = false; b.team = p.team; b.by = p.id; b.z = 0; b.power = false;
+    b.holder = p.id; b.live = false; b.team = p.team; b.by = p.id; b.z = 0; b.power = false; b.special = null; b.go = false;
     b.vx = b.vy = 0;
     p.ball = b.id;
     p.charge = 0;
@@ -443,25 +554,49 @@ export class DodgeMatch {
 
   hit(p, b, thrower) {
     const sp = Math.hypot(b.vx, b.vy) || 1;
-    p.vx = (b.vx / sp) * DODGE.hitKnock; p.vy = (b.vy / sp) * DODGE.hitKnock;
+    const special = b.special;
+    p.vx = (b.vx / sp) * DODGE.hitKnock * (special ? 1.5 : 1); p.vy = (b.vy / sp) * DODGE.hitKnock * (special ? 1.5 : 1);
     p.stunT = DODGE.hitStun;
-    // 球彈開落地
-    b.vx = -b.vx * 0.25 + (this.rand() - 0.5) * 120; b.vy = -b.vy * 0.25 + (this.rand() - 0.5) * 120;
-    this.deaden(b);
+    p.sleepT = 0;
+    if (special === 'pierce' && b.hitIds.length + 1 < DODGE.pierceMax) {
+      // 全壘打：打穿過去繼續飛（慢一點）
+      b.hitIds.push(p.id);
+      b.vx *= 0.88; b.vy *= 0.88;
+    } else {
+      // 球彈開落地
+      b.vx = -b.vx * 0.25 + (this.rand() - 0.5) * 120; b.vy = -b.vy * 0.25 + (this.rand() - 0.5) * 120;
+      this.deaden(b);
+    }
     if (p.ball !== null) this.drop(p);
-    if (thrower) thrower.hits++;
+    if (thrower) { thrower.hits++; this.addSp(thrower, DODGE.spHit); }
+    this.addSp(p, DODGE.spHurt);
     const x = p.x, y = p.y;
     this.sendOut(p);
-    this.events.push({ type: 'hit', id: p.id, by: thrower ? thrower.id : null, x, y, power: b.power });
+    this.events.push({ type: 'hit', id: p.id, by: thrower ? thrower.id : null, x, y, power: b.power || !!special, special });
+    // 催眠枕頭：旁邊的對手睡著
+    if (special === 'sleep') {
+      const ids = [];
+      for (const q of this.inner(p.team)) {
+        if (Math.hypot(q.x - x, q.y - y) > DODGE.sleepR) continue;
+        q.sleepT = q.stunT = DODGE.sleepTime;
+        q.catchT = 0; q.charge = 0;
+        q.vx = q.vy = 0;
+        ids.push(q.id);
+      }
+      this.events.push({ type: 'sleep', ids, x, y });
+    }
     // 外場的人打中對手：回到內場
     if (thrower && thrower.out && this.state === 'play') this.revive(thrower, 'hit');
   }
 
   caught(p, b, thrower) {
+    const special = b.special;
     this.give(p, b);
     p.catches++;
     p.catchT = 0;
-    this.events.push({ type: 'catch', id: p.id, by: thrower ? thrower.id : null, x: p.x, y: p.y });
+    // 接住必殺球：必殺氣直接集滿
+    this.addSp(p, special ? 1 : DODGE.spCatch);
+    this.events.push({ type: 'catch', id: p.id, by: thrower ? thrower.id : null, x: p.x, y: p.y, special });
     // 接住內場丟的球：丟的人出局；自己隊上最早出局的外場回內場
     if (thrower && !thrower.out) {
       this.sendOut(thrower);
@@ -524,7 +659,7 @@ export class DodgeMatch {
     const w = this.winner();
     const rows = this.players.map((p) => ({
       id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, team: p.team,
-      hits: p.hits, catches: p.catches, outs: p.outs, saves: p.saves,
+      hits: p.hits, catches: p.catches, outs: p.outs, saves: p.saves, specials: p.specials,
       place: !w || p.team === w ? 1 : 2, red: this.wins.red, blue: this.wins.blue,
     }));
     return rows.sort((a, b) => a.place - b.place || (b.hits + b.catches * 2) - (a.hits + a.catches * 2) || a.outs - b.outs);
@@ -602,7 +737,9 @@ export function dodgeBot(m, p, dt) {
   if (p.ball !== null) {
     br.hold += dt;
     if (br.release) { br.release = false; br.hold = 0; br.wait = undefined; return out; }
-    if (!br.wantCharge) br.wantCharge = m.rand() < 0.35 * br.skill ? DODGE.chargeTime : 0.01 + m.rand() * 0.25;
+    // 必殺氣滿了一定蓄滿力（丟必殺球）
+    if (p.sp >= 1) br.wantCharge = DODGE.chargeTime;
+    else if (!br.wantCharge) br.wantCharge = m.rand() < 0.35 * br.skill ? DODGE.chargeTime : 0.01 + m.rand() * 0.25;
     const target = foes.reduce((best, f) => (!best || Math.hypot(f.x - p.x, f.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? f : best), null);
     if (!p.out) {
       // 往中線靠近一點再丟

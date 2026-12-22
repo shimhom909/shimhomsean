@@ -2,6 +2,7 @@
 
 import { ARENAS, ARENA_W, ARENA_H, BRAWL, Match, arenaById, weaponById, POWERS } from './brawl.js';
 import { FX, Ambient } from './fx.js';
+import { playMove, markAttack } from './moves.js';
 import { brawlBotInput } from './brawl-ai.js';
 import { drawArena, drawArenaOverlay, drawArenaThumb, splat, drawFighter, drawFighterTag, drawBullet, drawPower } from './brawl-render.js';
 import { charaImg, charaCard } from './characters.js';
@@ -117,6 +118,7 @@ function startMatch() {
 }
 
 let shotSfxAt = 0;
+const moveAt = new Map();          // 每個人上次放出招特效的時間
 function handleEvents() {
   const m = S.match;
   const byId = (id) => m.players.find((p) => p.id === id);
@@ -133,6 +135,13 @@ function handleEvents() {
       case 'shot': {
         const now = performance.now();
         if (now - shotSfxAt > 90) { shotSfxAt = now; sfx.shot(); }
+        // 開槍＝出招：每個人隔一段時間放一次自己的出招特效（不然連射會滿畫面都是）
+        const p = byId(e.id);
+        if (p && now - (moveAt.get(p.id) || -1e9) > 1300) {
+          moveAt.set(p.id, now);
+          markAttack('brawl' + p.id);
+          playMove(fx, p.chara, p.x + Math.cos(p.aim) * 22, p.y - 8 + Math.sin(p.aim) * 22, p.aim, { scale: 1 });
+        }
         break;
       }
       case 'splat':

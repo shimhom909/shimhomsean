@@ -1693,6 +1693,16 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 #c-stick.dodge.outfield .spad-info { background: repeating-linear-gradient(-45deg, rgba(27, 26, 31, .06) 0 8px, transparent 8px 16px); border-radius: 6px; }
 .k-score .ks-tip { flex-basis: 100%; text-align: center; font-size: 12px; background: var(--yellow) !important; }
 .k-stat .ks-outfield { background: var(--ink); color: var(--yellow); padding: 0 6px; border-radius: 2px; }
+.sp-chip { display: inline-block; margin: 2px 3px 0 0; padding: 0 6px; font-size: .9em; font-weight: 900; background: var(--sc); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; box-shadow: 1px 2px 0 var(--ink); }
+/* 必殺氣：一條小槽，滿了變紅底黃字、會閃 */
+.k-score .ks-sp { position: relative; display: inline-flex; align-items: center; min-width: 5.2em; padding: 0 6px !important; overflow: hidden; background: #d9cfb8 !important; }
+.k-score .ks-sp i { position: absolute; inset: 0 auto 0 0; width: calc(var(--sp, 0) * 100%); background: var(--yellow); }
+.k-score .ks-sp em { position: relative; font-style: normal; font-weight: 900; margin: 0 auto; }
+.k-score .ks-sp.full { background: var(--red) !important; color: var(--yellow); animation: boost-ready .7s ease-in-out infinite; }
+.k-score .ks-sp.full i { display: none; }
+.k-score .ks-tip.zz { background: #c9a6ff !important; }
+#c-stick.dodge.holding .pbtn.kick.sp { box-shadow: 0 0 0 4px var(--yellow), 0 0 18px 6px rgba(255, 207, 51, .8), 3px 5px 0 var(--ink); }
+#c-stick.dodge.holding .pbtn.kick.sp.max { background: linear-gradient(135deg, #ffcf33, #f5891f 50%, #e23a2c); }
 
 /* ── 主機：快槍手對決 ── */
 .draw-cue {

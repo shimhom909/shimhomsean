@@ -1,8 +1,9 @@
 // 三對三足球的主機畫面：等候室（分隊預覽）、比賽畫面（比分、時間）、結果。
 
 import { WORLD_W, WORLD_H, SOC, TEAMS, TIME_OPTIONS, PITCHES, FIELD, GOAL, SoccerMatch, assignTeams, pitchById } from './soccer.js';
-import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot } from './soccer-render.js';
+import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip } from './soccer-render.js';
 import { FX, Ambient } from './fx.js';
+import { playMove, markAttack } from './moves.js';
 import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
@@ -109,6 +110,12 @@ function handleEvents() {
         sfx.shot();
         const p = byId(e.id);
         fx.dust(e.x, e.y + 8, { n: e.fire ? 6 : 3, color: DUST[m.pitch.theme], size: 7, speed: 60 });
+        if (e.fire && p) {
+          // 大腳射門＝出招
+          const g = playerGrip(p, e.a);
+          markAttack('soccer' + p.id);
+          playMove(fx, p.chara, g.x, g.y, e.a, { scale: 1.1 });
+        }
         if (e.fire) {
           fx.pop(e.x, e.y, 'FIRE!', { r: 34, fill: '#f5891f', color: '#ffcf33', dy: -40 });
           fx.sparks(e.x, e.y, { n: 10, color: '#ffcf33', dir: e.a + Math.PI, arc: 1.6, speed: 260 });
@@ -136,6 +143,12 @@ function handleEvents() {
       case 'tackle': {
         const a = byId(e.by), v = byId(e.id);
         sfx.bump();
+        if (a) {
+          const ang = Math.atan2(e.y - a.y, e.x - a.x);
+          const g = playerGrip(a, ang);
+          markAttack('soccer' + a.id);
+          playMove(fx, a.chara, g.x, g.y, ang, { scale: 1 });
+        }
         fx.pop(e.x, e.y, ['TACKLE!', '鏟！', 'WHAM!'][Math.floor(Math.random() * 3)], { r: 30, dy: -50 });
         fx.stars(e.x, e.y - 40, { n: 5, speed: 100 });
         fx.dust(e.x, e.y + 10, { n: 4, color: DUST[m.pitch.theme], size: 9 });

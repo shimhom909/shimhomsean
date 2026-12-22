@@ -4,7 +4,8 @@
 // 角色用 Q 版圖；翻出場外會飛一個弧線，落地後躺在場邊。
 
 import { WORLD_W, WORLD_H, CENTER, SUMO, RING, FLOOR } from './sumo.js';
-import { INK, drawChibi, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { attacking } from './moves.js';
 
 const SCALE = 0.34;          // Q 版圖縮放（世界單位／像素）
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
@@ -827,7 +828,7 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
   const bob = moving ? Math.abs(Math.sin(time * 13 + p.x * 0.01)) * 3 : 0;
   if (fx.energy > 0 && !p.falling) energyAura(ctx, p, time, big);
   // 有道具在身上（鐵椅、蛋白粉、能量飲料）：換成手上拿東西的圖
-  const holding = !p.falling && (fx.chair > 0 || fx.giant > 0 || fx.energy > 0);
+  const holding = !p.falling && (fx.chair > 0 || fx.giant > 0 || fx.energy > 0 || attacking('sumo' + p.id));
   const H = drawChibi(ctx, {
     x: p.x, y: p.y + 12 - z, chara: p.chara, color: p.color, scale: s, faceLeft: Math.cos(p.face) < -0.1,
     rot, squash: fx.squash || 0, ringW: p.falling ? 0.1 : 38 * big, bob, ring: p.falling ? null : p.color,
@@ -900,6 +901,11 @@ function chairShape(ctx, k) {
 }
 
 // 名牌：領先的人（拿最多回合）頭上有冠軍腰帶
+// 出招時手的位置（出招特效從這裡開始）
+export function wrestlerGrip(p, a, big = 1) {
+  return chibiGrip({ x: p.x, y: p.y + 12, chara: p.chara, scale: SCALE * big, faceLeft: Math.cos(a) < -0.1 });
+}
+
 export function drawSumoTag(ctx, p, rank, big = 1, champ = false) {
   if (p.falling || !p.alive) return;
   const y = p.y - 122 * big;

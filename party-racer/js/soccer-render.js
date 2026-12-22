@@ -2,7 +2,8 @@
 // 黑白足球（火焰射門會著火）、Q 版球員（腳下是隊伍顏色的圈）。
 
 import { WORLD_W, WORLD_H, FIELD, GOAL, MID, SOC, TEAMS, PITCHES } from './soccer.js';
-import { INK, drawChibi, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { attacking } from './moves.js';
 
 // 三種球場的配色
 const PAL = {
@@ -247,14 +248,21 @@ export function drawBall(ctx, b) {
   ctx.restore();
 }
 
+// 出招時手的位置（出招特效從這裡開始）
+export function playerGrip(p, a) {
+  return chibiGrip({ x: p.x, y: p.y + 10, chara: p.chara, scale: SCALE, faceLeft: Math.cos(a) < -0.1 });
+}
+
 export function drawPlayer(ctx, p, time) {
   if (p.dashT > 0) drawSpeedLines(ctx, p.x, p.y - 22, p.vx, p.vy, 40, 3, 15);
   const moving = Math.hypot(p.vx, p.vy) > 40;
   const bob = moving ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
   const team = TEAMS[p.team];
+  // 大腳射門、鏟球的那一下：換成手上拿東西的圖（出招）
+  const pose = attacking('soccer' + p.id) ? 'hold' : 'sprite';
   drawChibi(ctx, {
     x: p.x, y: p.y + 10, chara: p.chara, color: team.color, scale: SCALE, faceLeft: Math.cos(p.face) < -0.1,
-    ring: team.color, ringW: 28, bob, rot: p.stunT > 0 ? Math.sin(time * 20) * 0.15 : 0,
+    ring: team.color, ringW: 28, bob, rot: p.stunT > 0 ? Math.sin(time * 20) * 0.15 : 0, pose, key: 'soccer' + p.id,
   });
   if (p.stunT > 0) {
     // 暈：頭上轉圈的星星

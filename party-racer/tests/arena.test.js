@@ -1,7 +1,7 @@
 // 躲避球、快槍手對決、德州撲克的規則測試
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DodgeMatch, DODGE, COURT, MID_X, MID_Y, zoneOf, innerBox, assignTeams } from '../js/dodge.js';
+import { DodgeMatch, DODGE, COURT, MID_X, MID_Y, zoneOf, innerBox, assignTeams, SPECIALS, specialOf } from '../js/dodge.js';
 import { DrawGame, DRAW, CUE, FAKES } from '../js/draw.js';
 import { PokerGame, POKER, evaluate, equity, card, holeName, CAT_NAMES } from '../js/poker.js';
 
@@ -34,11 +34,12 @@ function dodgeDuel(balls = 1) {
   ball.holder = r1.id; r1.ball = ball.id;
   return { m, r1, b1, r2, b2, ball };
 }
-function throwAt(m, p, charge = 0) {
+// forward：放開時搖桿還推著往前（只瞄前面 ±0.6 弧度內的對手）；不然自動瞄最近的對手
+function throwAt(m, p, charge = 0, forward = false) {
   m.setInput(p.id, { mx: 1, my: 0, k: 1 });
   m.step(1 / 60);
   steps(m, charge);
-  m.setInput(p.id, { mx: 0, my: 0, k: 0 });
+  m.setInput(p.id, { mx: forward ? 1 : 0, my: 0, k: 0 });
   m.step(1 / 60);      // 放開的那一格丟出去
 }
 const until = (m, type, max = 2) => {
@@ -172,6 +173,170 @@ test('躲避球：電腦打完整場（各種人數、球數），先拿到過�
 });
 
 // ── 快槍手對決 ───────────────────────────────────────
+
+// ── 必殺球 ──
+// r1 換成某個角色、必殺氣集滿、蓄滿力往右丟
+function special(chara, setup, forward = false) {
+  const d = dodgeDuel();
+  d.r1.chara = chara;
+  d.r1.sp = 1;
+  if (setup) setup(d);
+  throwAt(d.m, d.r1, DODGE.chargeTime + 0.05, forward);
+  return d;
+}
+// 球飛到離某人剩 dist 時，那個人按接球
+function catchWhenNear(m, p, ball, dist, max = 2) {
+  const seen = [];
+  for (let t = 0; t < max; t += 1 / 60) {
+    if (Math.hypot(ball.x - p.x, ball.y - p.y) <= dist && !p.input.d) m.setInput(p.id, { mx: 0, my: 0, k: 0, d: 1 });
+    m.step(1 / 60);
+    seen.push(...m.drainEvents());
+    if (seen.some((e) => e.type === 'hit' || e.type === 'catch')) break;
+  }
+  return seen;
+}
+
+test('必殺球：必殺氣會隨時間、打中人增加；集滿＋蓄滿力才是必殺球，丟完歸零', () => {
+  assert.deepEqual(Object.keys(SPECIALS).sort(), ['alpaca', 'capybara', 'cat', 'dog', 'rabbit', 'raccoon']);
+  assert.equal(new Set(Object.values(SPECIALS).map((v) => v.kind)).size, 6, '六種必殺球都不一樣');
+  for (const v of Object.values(SPECIALS)) assert.ok(v.name && v.desc && /^#[0-9a-f]{6}$/i.test(v.color));
+  assert.equal(specialOf('fox').kind, 'bullet', '不認得的角色也有一招');
+  const { m, r1 } = dodgeDuel();
+  r1.sp = 0;
+  steps(m, 2);
+  assert.ok(Math.abs(r1.sp - DODGE.spFill * 2) < 0.01, '每秒自己漲一點');
+  // 沒集滿：蓄滿力只是火球
+  r1.sp = 0.9;
+  throwAt(m, r1, DODGE.chargeTime + 0.05);
+  let ev = until(m, 'hit');
+  assert.ok(!ev.some((e) => e.type === 'special'));
+  // 打中人：必殺氣多一截
+  assert.ok(r1.sp >= 0.9 + DODGE.spHit - 0.001 || r1.sp === 1);
+  // 集滿但沒蓄滿力：普通球、氣還在
+  const d2 = dodgeDuel();
+  d2.r1.sp = 1;
+  throwAt(d2.m, d2.r1, 0.1);
+  ev = d2.m.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'throw') && !ev.some((e) => e.type === 'special'));
+  assert.equal(d2.r1.sp, 1);
+  // 集滿＋蓄滿力：必殺球
+  const d3 = special('cat');
+  ev = d3.m.drainEvents();
+  const sp = ev.find((e) => e.type === 'special');
+  assert.ok(sp && sp.kind === 'homing' && sp.name === SPECIALS.cat.name);
+  assert.equal(d3.ball.special, 'homing');
+  assert.equal(d3.r1.sp, 0);
+  assert.equal(d3.r1.specials, 1);
+});
+
+test('必殺球（橘貓）死線追擊：球會轉彎追到不在正前方的對手', () => {
+  // 對手站在瞄準輔助的範圍外（另一個藍隊在外場）
+  const offside = (d) => {
+    Object.assign(d.b1, { x: MID_X + 270, y: COURT.b - 30 });
+    Object.assign(d.b2, { out: true, x: COURT.r + 80, y: COURT.t - 60 });
+  };
+  // 先確認普通火球往正前方丟打不到
+  const plain = dodgeDuel();
+  offside(plain);
+  throwAt(plain.m, plain.r1, DODGE.chargeTime + 0.05, true);
+  assert.ok(!until(plain.m, 'hit', 1.5).some((e) => e.type === 'hit'));
+  const { m, b1 } = special('cat', offside, true);
+  const ev = until(m, 'hit', 2);
+  const hit = ev.find((e) => e.type === 'hit');
+  assert.ok(hit && hit.id === b1.id && hit.special === 'homing', '轉彎打中');
+});
+
+test('必殺球（柴柴）連發子彈球：超快，接球時機要比火球更準', () => {
+  const { m, b1, ball } = special('dog', (d) => { d.b1.x = MID_X + 420; });
+  assert.ok(Math.abs(Math.hypot(ball.vx, ball.vy) - DODGE.bulletSpeed) < 1);
+  // 還差 0.2 秒才到就按接球：子彈球接不住
+  const ev = catchWhenNear(m, b1, ball, 0.2 * DODGE.bulletSpeed + 34);
+  assert.ok(ev.some((e) => e.type === 'hit' && e.id === b1.id), '子彈球：太早按就被打中');
+  // 同樣提早 0.2 秒，普通火球接得住
+  const d2 = dodgeDuel();
+  d2.b1.x = MID_X + 420;
+  throwAt(d2.m, d2.r1, DODGE.chargeTime + 0.05);
+  assert.ok(d2.ball.power && !d2.ball.special);
+  const ev2 = catchWhenNear(d2.m, d2.b1, d2.ball, 0.2 * DODGE.powerSpeed + 34);
+  assert.ok(ev2.some((e) => e.type === 'catch'), '火球：提早 0.2 秒接得住');
+});
+
+test('必殺球（躺平兔）全壘打：一路打穿，同一顆球打中兩個人', () => {
+  const { m, b1, b2, ball } = special('rabbit', (d) => {
+    Object.assign(d.b1, { x: MID_X + 120, y: MID_Y });
+    Object.assign(d.b2, { x: MID_X + 330, y: MID_Y });
+  });
+  const ev = until(m, 'roundWin', 2);
+  const hits = ev.filter((e) => e.type === 'hit').map((e) => e.id);
+  assert.deepEqual(hits, [b1.id, b2.id]);
+  assert.ok(b1.out && b2.out);
+  assert.ok(!ball.live || ball.special === 'pierce');
+});
+
+test('必殺球（水豚）佛系一停：球先停在半空，再突然衝向對手', () => {
+  const { m, b1, ball } = special('capybara', (d) => { d.b1.y = MID_Y + 200; });
+  steps(m, DODGE.zenHold * 0.7);
+  assert.ok(ball.live && Math.hypot(ball.vx, ball.vy) < DODGE.zenSlow * 0.4, '停在半空');
+  const ev = until(m, 'zenGo', 1);
+  assert.ok(ev.some((e) => e.type === 'zenGo'));
+  assert.ok(Math.abs(Math.hypot(ball.vx, ball.vy) - DODGE.zenSpeed) < 1);
+  const hit = until(m, 'hit', 1).find((e) => e.type === 'hit');
+  assert.ok(hit && hit.id === b1.id, '衝向偏旁邊的對手也打得中');
+});
+
+test('必殺球（浣熊）催眠枕頭：打中時旁邊的對手睡著，睡著不能動也不能接', () => {
+  const { m, b1, b2 } = special('raccoon', (d) => {
+    Object.assign(d.b2, { x: MID_X + 260, y: MID_Y + 90 });
+  });
+  const ev = until(m, 'sleep', 2);
+  const sl = ev.find((e) => e.type === 'sleep');
+  assert.ok(ev.some((e) => e.type === 'hit' && e.id === b1.id));
+  assert.ok(sl && sl.ids.includes(b2.id));
+  assert.ok(b2.sleepT > 0);
+  const x = b2.x, y = b2.y;
+  m.setInput(b2.id, { mx: -1, my: 0, k: 0, d: 1 });
+  steps(m, 0.5);
+  assert.ok(Math.hypot(b2.x - x, b2.y - y) < 2, '睡著不能動');
+  assert.equal(b2.catchT, 0, '睡著不能擺接球架式');
+  steps(m, DODGE.sleepTime);
+  assert.equal(b2.sleepT, 0);
+});
+
+test('必殺球（羊駝）崩潰亂竄：球左右亂竄，還是往前飛', () => {
+  const { m, ball, b1 } = special('alpaca', (d) => { d.b1.x = MID_X + 520; d.b1.y = COURT.t + 60; });
+  let maxDev = 0, x0 = ball.x;
+  for (let i = 0; i < 30 && ball.live; i++) { m.step(1 / 60); maxDev = Math.max(maxDev, Math.abs(ball.y - MID_Y)); }
+  assert.ok(maxDev > 25, `左右亂竄（偏了 ${maxDev.toFixed(0)}）`);
+  assert.ok(ball.x > x0 + 250, '還是往前飛');
+  assert.ok(!b1.out);
+});
+
+test('必殺球：接住對手的必殺球，自己的必殺氣直接集滿', () => {
+  const { m, b1, ball } = special('cat', (d) => { d.b1.sp = 0; });
+  const ev = catchWhenNear(m, b1, ball, 0.1 * DODGE.homingSpeed + 34);
+  const c = ev.find((e) => e.type === 'catch');
+  assert.ok(c && c.special === 'homing');
+  assert.equal(b1.sp, 1);
+});
+
+test('必殺球：電腦也會丟必殺球；六種角色一起打完整場不出錯', () => {
+  const charas = Object.keys(SPECIALS);
+  const entries = Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, name: 'B' + i, color: '#f00', chara: charas[i % 6], bot: true }));
+  const kinds = new Set();
+  let specials = 0, done = false;
+  for (let seed = 1; seed <= 3; seed++) {
+    const m = new DodgeMatch(entries, 5, { rand: rng(seed), balls: 3 });
+    for (let t = 0; t < 900 && m.state !== 'done'; t += 1 / 30) {
+      m.step(1 / 30);
+      for (const e of m.drainEvents()) if (e.type === 'special') { specials++; kinds.add(e.kind); }
+      for (const b of m.balls) assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y), '球的位置正常');
+    }
+    done = done || m.state === 'done';
+  }
+  assert.ok(done, '比賽打得完');
+  assert.ok(specials >= 6, `電腦丟了 ${specials} 次必殺球`);
+  assert.ok(kinds.size >= 4, `出現過 ${[...kinds].join('、')}`);
+});
 
 const runTo = (g, state, max = 20) => { for (let t = 0; t < max && g.state !== state; t += 1 / 60) g.step(1 / 60); };
 
@@ -532,4 +697,81 @@ test('德州撲克：提早結束時這一手的籌碼退回', () => {
   assert.equal(g.state, 'done');
   assert.equal(g.players.reduce((s, p) => s + p.chips, 0), 4000);
   assert.equal(g.pot, 0);
+});
+
+// ── 出招特效（js/moves.js）─────────────────────────────
+// 不開瀏覽器：用一個什麼都接受的假畫布，確定六個角色的出招都畫得出來、時間到會消失
+
+function fakeCtx() {
+  const calls = { n: 0 };
+  const grad = { addColorStop() {} };
+  const ctx = new Proxy({}, {
+    get(t, k) {
+      if (k === 'calls') return calls;
+      if (k in t) return t[k];
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => grad;
+      if (k === 'measureText') return () => ({ width: 10 });
+      return () => { calls.n++; };
+    },
+    set(t, k, v) { t[k] = v; return true; },
+  });
+  return ctx;
+}
+
+test('出招特效：六個角色都有自己的出招，畫得出來、時間到會消失', async () => {
+  const { FX } = await import('../js/fx.js');
+  const { playMove, MOVE_WORDS } = await import('../js/moves.js');
+  const { CHARACTERS } = await import('../js/characters.js');
+  for (const c of CHARACTERS) {
+    assert.ok(MOVE_WORDS[c.id], `${c.id} 要有出招的狀聲字`);
+    for (const big of [false, true]) {
+      const fx = new FX();
+      const mv = playMove(fx, c.id, 400, 300, big ? Math.PI : 0.3, { scale: 1, big });
+      assert.equal(mv.chara, c.id);
+      assert.equal(fx.moves.length, 1);
+      assert.ok(fx.parts.length > 0, `${c.id} 出招要噴東西出來`);
+      const ctx = fakeCtx();
+      for (let i = 0; i < 90; i++) {
+        fx.update(1 / 60);
+        fx.drawGround(ctx);
+        fx.drawAir(ctx);
+      }
+      assert.ok(ctx.calls.n > 50, `${c.id} 出招要有畫東西`);
+      assert.equal(fx.moves.length, 0, `${c.id} 出招 1.5 秒內要結束`);
+    }
+  }
+  // 不認得的角色：退回柴柴的出招，不會壞掉
+  const fx = new FX();
+  assert.equal(playMove(fx, 'nobody', 0, 0, 0).chara, 'dog');
+});
+
+test('出招特效：必殺版比較大、比較久', async () => {
+  const { FX } = await import('../js/fx.js');
+  const { playMove } = await import('../js/moves.js');
+  const a = playMove(new FX(), 'rabbit', 0, 0, 0);
+  const b = playMove(new FX(), 'rabbit', 0, 0, 0, { big: true });
+  assert.ok(b.life > a.life);
+  assert.ok(b.z > a.z);
+});
+
+test('出招特效：剛出招的角色短時間內換成拿東西的圖', async () => {
+  const { markAttack, attacking } = await import('../js/moves.js');
+  assert.equal(attacking('test-x'), false);
+  markAttack('test-x');
+  assert.equal(attacking('test-x'), true);
+  assert.equal(attacking('test-x', 0), false);
+});
+
+test('躲避球：必殺球出手時送出 special 事件（主機用來播切入畫面）', () => {
+  for (const c of Object.keys(SPECIALS)) {
+    const d = special(c);
+    const ev = d.m.drainEvents();
+    const sp = ev.find((e) => e.type === 'special');
+    assert.ok(sp, c);
+    assert.equal(sp.chara, c);
+    assert.equal(sp.name, SPECIALS[c].name);
+    assert.ok(Number.isFinite(sp.a));
+    const th = ev.find((e) => e.type === 'throw');
+    assert.equal(th.special, SPECIALS[c].kind);
+  }
 });
