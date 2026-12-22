@@ -26,7 +26,9 @@ export function screenAngle() {
 }
 
 export class Tilt {
-  constructor(onChange) {
+  // extraAngle：畫面另外被 CSS 轉了幾度（手機直拿、遊戲畫面轉成橫向時是 90）
+  constructor(onChange, extraAngle = () => 0) {
+    this.extraAngle = extraAngle;
     this.on = false;
     this.v = 0;
     this.lastEvt = 0;
@@ -68,7 +70,7 @@ export class Tilt {
   }
 
   read(e) {
-    const v = tiltSteer(e.beta, e.gamma, screenAngle());
+    const v = tiltSteer(e.beta, e.gamma, (screenAngle() + this.extraAngle()) % 360);
     if (v === null) return;
     this.lastEvt = performance.now();
     this.v += (v - this.v) * TILT.smooth;

@@ -50,6 +50,8 @@
    - 主機的設定會記在這台裝置上，下次開房自動沿用
 5. 倒數 3、2、1，手機變成搖桿（吹牛骰是自己的骰盅、找臥底是自己的詞、德州撲克是自己的底牌）！比完上頒獎台，可以「再來一場」或「回等候室」
 
+**手機一律橫著拿**：按「準備好了！」之後，等待、搖桿、結果畫面都是橫向。手機直拿（或鎖定了直向）時畫面會自己轉 90°，把手機往左轉成橫的就是正的；Android 會直接鎖成橫向。選角色、輸入名字的設定畫面直拿橫拿都可以。
+
 ---
 
 ## 角色（六位擬人化動物）
@@ -123,9 +125,9 @@
 |---|---|
 | ![等候室](docs/host-lobby.png) | ![比賽畫面](docs/host-race.png) |
 
-| 手機：車庫 | 手機：直拿 |
+| 手機：車庫 | 手機直拿：搖桿自動轉成橫向 |
 |---|---|
-| <img src="docs/phone-setup.png" width="260" alt="手機車庫"> | <img src="docs/phone-gamepad-portrait.png" width="220" alt="直拿的手機搖桿"> |
+| <img src="docs/phone-setup.png" width="260" alt="手機車庫"> | <img src="docs/phone-gamepad-portrait.png" width="220" alt="直拿時轉成橫向的手機搖桿"> |
 
 **手機：橫拿（賽車儀表板）**
 
@@ -218,7 +220,7 @@
 
 | 手機：武器庫 | 手機：雙搖桿 |
 |---|---|
-| <img src="docs/phone-armory.png" width="260" alt="武器庫"> | <img src="docs/phone-brawl-pad.png" width="260" alt="雙搖桿"> |
+| <img src="docs/phone-armory.png" width="260" alt="武器庫"> | <img src="docs/phone-brawl-pad.png" width="420" alt="雙搖桿"> |
 
 **規則**：大家各自為戰，被彩彈打中扣血，血量歸零就被「擊倒」，3 秒後在離對手最遠的地方復活（復活後有短暫無敵）。
 時間到時**擊倒數最多**的人獲勝（同分比被擊倒次數少的）。比賽時間可選 1／2／3／5 分鐘。
@@ -264,7 +266,7 @@
 
 | 主畫面 | 手機 |
 |---|---|
-| ![摔角擂台](docs/sumo.png) | <img src="docs/phone-sumo.png" width="220" alt="摔角手機"> |
+| ![摔角擂台](docs/sumo.png) | <img src="docs/phone-sumo.png" width="400" alt="摔角手機"> |
 
 **規則**：用搖桿走位，按**衝撞**往前飛撲（有冷卻）。方形擂台四邊有三條圍繩：
 
@@ -299,7 +301,7 @@
 
 | 主畫面 | 手機 |
 |---|---|
-| ![三對三足球](docs/soccer.png) | <img src="docs/phone-soccer.png" width="220" alt="足球手機"> |
+| ![三對三足球](docs/soccer.png) | <img src="docs/phone-soccer.png" width="400" alt="足球手機"> |
 
 **規則**：紅隊往右攻、藍隊往左攻，球整顆過線才算進球。手機上左邊搖桿跑位，**射門**踢球（往搖桿方向），**衝刺**加速、撞到對手會讓他暈一下、球被撞掉。
 時間到（2／3／5 分鐘）進球多的隊伍贏。真人照加入順序輪流分隊，電腦補到兩隊人數一樣（第一次開房預設 5 台電腦，一個人也能玩 3 對 3）。
@@ -323,7 +325,7 @@
 |---|---|
 | ![吹牛骰](docs/dice.png) | ![開骰](docs/dice-reveal.png) |
 
-<img src="docs/phone-dice.png" width="220" alt="吹牛骰手機" align="right">
+<img src="docs/phone-dice.png" width="380" alt="吹牛骰手機" align="right">
 
 **規則**：每人 5 顆骰子，只有自己的手機看得到（可以「蓋起來」防偷看）。輪流喊「全場至少有**幾個幾點**」：
 
@@ -346,7 +348,7 @@
 
 | 主畫面：翻卡 | 手機：選一種 |
 |---|---|
-| ![懲罰卡](docs/dice-card.png) | <img src="docs/phone-dice-punish.png" width="220" alt="選真心話或大冒險"> |
+| ![懲罰卡](docs/dice-card.png) | <img src="docs/phone-dice-punish.png" width="400" alt="選真心話或大冒險"> |
 
 ## 🕵️ 找臥底
 
@@ -354,7 +356,7 @@
 |---|---|
 | ![描述](docs/spy-talk.png) | ![開票](docs/spy-reveal.png) |
 
-<img src="docs/phone-spy.png" width="220" alt="找臥底手機" align="right">
+<img src="docs/phone-spy.png" width="380" alt="找臥底手機" align="right">
 
 **規則**：大家的手機拿到同一個詞，只有臥底拿到一個很像但不一樣的詞——**臥底自己不知道**（7 人以上有 2 個臥底）。
 
@@ -375,7 +377,7 @@
 
 | 體育館 | 手機 |
 |---|---|
-| ![躲避球](docs/dodge.png) | <img src="docs/phone-dodge.png" width="220" alt="躲避球手機"> |
+| ![躲避球](docs/dodge.png) | <img src="docs/phone-dodge.png" width="400" alt="躲避球手機"> |
 
 紅藍兩隊各占半場，**把對方內場的人全部打到外場**就拿下一局（可選搶 2／3／4 勝）。人數會自動分成兩隊，電腦補人。
 
@@ -390,7 +392,7 @@
 
 | 切入畫面 | 比賽中（水豚的球停完衝出去 → 打中時的衝擊畫面） | 手機 |
 |---|---|---|
-| ![必殺技切入](docs/dodge-cutin.png) | ![必殺球](docs/dodge-special.png) | <img src="docs/phone-dodge-special.png" width="160" alt="手機必殺OK"> |
+| ![必殺技切入](docs/dodge-cutin.png) | ![必殺球](docs/dodge-special.png) | <img src="docs/phone-dodge-special.png" width="300" alt="手機必殺OK"> |
 
 每個人名字下面有一條**必殺氣**：時間經過會慢慢漲，打中人、接到球、被打中都會漲一截，**接住別人的必殺球直接集滿**。集滿時腳下冒金光、名字下面變「必殺OK」，手機的丟球鈕變成「必殺球」；這時**蓄滿力丟出去**就是角色的必殺技：
 
@@ -411,7 +413,7 @@
 |---|---|
 | ![快槍手大亂鬥](docs/draw.png) | ![快槍手淘汰賽](docs/draw-duel.png) |
 
-<img src="docs/phone-draw.png" width="220" alt="快槍手手機" align="right">
+<img src="docs/phone-draw.png" width="380" alt="快槍手手機" align="right">
 
 主畫面的木牌先喊**「預備…」**，等一段隨機的時間後變成**「開槍！」**——這時才能按手機上的大按鈕，**越快越好**。
 
@@ -432,7 +434,7 @@
 
 | 玩法說明（等候室、遊戲中都能打開） | 手機：底牌與下注 | 手機：牌型說明 |
 |---|---|---|
-| ![玩法說明](docs/poker-guide.png) | <img src="docs/phone-poker.png" width="220" alt="撲克手機"> | <img src="docs/phone-poker-help.png" width="220" alt="手機上的牌型說明"> |
+| ![玩法說明](docs/poker-guide.png) | <img src="docs/phone-poker.png" width="300" alt="撲克手機"> | <img src="docs/phone-poker-help.png" width="300" alt="手機上的牌型說明"> |
 
 無限注德州撲克，2–8 人。主機等候室有「📖 玩法說明＋牌型表」按鈕，手機上隨時可以按「牌型說明」；遊戲中主畫面左下角的「牌型表」可以一直開著。
 

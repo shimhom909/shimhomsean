@@ -46,7 +46,7 @@ function check(cond, msg) {
     for (const [name, chara, weapon, color] of [['小櫻', 'rabbit', 'shotgun', '#ff70a6'], ['阿翔', 'raccoon', 'sniper', '#3a86ff']]) {
       const p = await ctx.newPage();
       watch(p, name);
-      await p.setViewportSize({ width: 390, height: 844 });
+      await p.setViewportSize({ width: 844, height: 390 });   // 手機一律橫拿；直拿的情況下面另外測
       await p.goto(url);
       await p.waitForSelector('#c-setup:not(.hidden)', { timeout: 5000 });
       await p.fill('#name-input', name);
@@ -93,6 +93,21 @@ function check(cond, msg) {
     await host.waitForTimeout(300);
     const after = await host.evaluate(() => window.__host.match.players.find((x) => x.name === '小櫻').input);
     check(after.mx === 0 && after.ax === 0, '放開搖桿就停下、停火');
+
+    // 直拿：畫面轉 90°，往螢幕下方推＝橫向畫面的往右推
+    await a.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : null));
+    await a.setViewportSize({ width: 390, height: 844 });
+    await a.waitForFunction(() => document.body.classList.contains('rot'));
+    const rz = await (await a.$('#stick-move')).boundingBox();
+    const rx = rz.x + rz.width / 2, ry = rz.y + rz.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rx, y: ry, id: 3 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: rx, y: ry + 60, id: 3 }] });
+    await host.waitForTimeout(250);
+    const rin = await host.evaluate(() => window.__host.match.players.find((x) => x.name === '小櫻').input);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check(rin.mx > 0.9 && Math.abs(rin.my) < 0.1, `直拿轉成橫向後，搖桿的方向照橫拿算（mx ${rin.mx.toFixed(2)}, my ${rin.my.toFixed(2)}）`);
+    await a.setViewportSize({ width: 844, height: 390 });
+    await host.waitForTimeout(200);
     await a.waitForFunction(() => document.getElementById('b-hp-num').textContent !== '');
     check(true, '手機顯示血量與分數');
 

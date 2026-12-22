@@ -7,7 +7,7 @@ import { Race } from '../js/race.js';
 import { makeCar, stepCar, collideCars, speedOf } from '../js/physics.js';
 import { botInput } from '../js/ai.js';
 import { landmarksOf, cornerTagsOf } from '../js/scenery.js';
-import { tiltSteer } from '../js/tilt.js';
+import { tiltSteer, Tilt } from '../js/tilt.js';
 import { ITEMS, ITEM, ITEM_KINDS, placeBoxes, rollItem, trackPoint, useItem } from '../js/items.js';
 
 function rng(seed) {
@@ -426,4 +426,10 @@ test('體感方向盤：放平不轉；直拿往右傾＝右轉；橫拿左邊�
   // 傾斜很小在死區內；傾斜很大就打滿
   assert.equal(tiltSteer(1, 0, 90), 0);
   assert.equal(tiltSteer(60, 0, 90), 1);
+});
+
+test('體感方向盤：手機鎖定直向、遊戲畫面被轉成橫向時，照橫拿的方向算', () => {
+  const read = (extra) => { const t = new Tilt(() => {}, () => extra); t.read({ beta: 15, gamma: 0 }); return t.v; };
+  assert.equal(read(0), 0, '直向畫面：前後傾不會轉');
+  assert.ok(read(90) > 0.15, '畫面轉 90° 後，橫拿右邊放低＝右轉');
 });

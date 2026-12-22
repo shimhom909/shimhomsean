@@ -76,10 +76,42 @@ const GAMES = {
   raft: { name: '激流泛舟', flag: 'flag raft' },
 };
 
+// 等待、搖桿、結果畫面一律橫向：手機直拿時整個 #stage 轉 90°（CSS 的 body.land.rot），
+// 能鎖方向的瀏覽器（Android 全螢幕）直接鎖成橫向。
+const LAND = ['c-wait', ...PADS, 'c-result'];
+let rot = false;
+function updateRot() {
+  const land = LAND.includes(current);
+  document.body.classList.toggle('land', land);
+  rot = land && innerHeight > innerWidth;
+  document.body.classList.toggle('rot', rot);
+}
+function lockLand(on) {
+  const so = screen.orientation;
+  try {
+    if (on && document.fullscreenElement && so && so.lock) so.lock('landscape').catch(() => {});
+    else if (!on && so && so.unlock) so.unlock();
+  } catch (e) { /* ignore */ }
+}
+addEventListener('resize', updateRot);
+addEventListener('orientationchange', () => setTimeout(updateRot, 60));
+
+// 手指在「舞台」上的座標：舞台轉了 90° 時，把螢幕座標換回橫向版面的座標
+function padXY(e) {
+  return rot ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
+}
+function padRect(el) {
+  const r = el.getBoundingClientRect();
+  return rot ? { left: r.top, top: innerWidth - r.right, width: r.height, height: r.width } : r;
+}
+
 function show(id) {
+  const wasLand = LAND.includes(current);
   current = id;
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('hidden', el.id !== id);
   document.body.classList.toggle('playing', PADS.includes(id));
+  updateRot();
+  if (LAND.includes(id) !== wasLand) lockLand(LAND.includes(id));
 }
 
 function banner(text) {
@@ -752,8 +784,8 @@ function flushInput() {
 const steerEl = $('steer');
 const steerHalves = [...steerEl.querySelectorAll('.steer-half')];
 const steerTouches = new Map();
-function steerVal(x) {
-  const r = steerEl.getBoundingClientRect();
+function steerVal(e) {
+  const r = padRect(steerEl), x = padXY(e).x;
   const off = (x - (r.left + r.width / 2)) / (r.width / 2 || 1);
   const v = Math.max(-1, Math.min(1, off / 0.5));
   return Math.abs(v) < 0.1 ? 0 : Math.round(v * 20) / 20;
@@ -775,12 +807,12 @@ steerEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try { steerEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   steerTouches.delete(e.pointerId);
-  steerTouches.set(e.pointerId, steerVal(e.clientX));
+  steerTouches.set(e.pointerId, steerVal(e));
   updateSteer();
 });
 steerEl.addEventListener('pointermove', (e) => {
   if (!steerTouches.has(e.pointerId)) return;
-  const d = steerVal(e.clientX);
+  const d = steerVal(e);
   if (steerTouches.get(e.pointerId) !== d) { steerTouches.set(e.pointerId, d); updateSteer(); }
 });
 
@@ -791,7 +823,7 @@ const tilt = new Tilt(() => {
   const now = performance.now();
   if (now - tiltSentAt >= 50) { tiltSentAt = now; updateSteer(); }
   else if (!tiltTimer) tiltTimer = setTimeout(() => { tiltTimer = null; tiltSentAt = performance.now(); if (!steerTouches.size) updateSteer(); }, 50);
-});
+}, () => (rot ? 90 : 0));
 function markTilt() {
   $('tilt-btn').classList.toggle('on', tilt.on);
   $('tilt-btn').setAttribute('aria-pressed', tilt.on ? 'true' : 'false');
@@ -1032,7 +1064,8 @@ function makeStick(zone, onMove) {
   };
   const move = (e) => {
     const R = base.offsetWidth * 0.42;
-    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const q = padXY(e);
+    let dx = q.x - cx, dy = q.y - cy;
     const d = Math.hypot(dx, dy);
     if (d > R) { dx *= R / d; dy *= R / d; }
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -1043,8 +1076,8 @@ function makeStick(zone, onMove) {
     e.preventDefault();
     pid = e.pointerId;
     try { zone.setPointerCapture(pid); } catch (err) { /* ignore */ }
-    const r = zone.getBoundingClientRect();
-    cx = e.clientX; cy = e.clientY;
+    const r = padRect(zone), q = padXY(e);
+    cx = q.x; cy = q.y;
     base.style.left = `${cx - r.left}px`;
     base.style.top = `${cy - r.top}px`;
     zone.classList.add('active');
@@ -1847,7 +1880,7 @@ for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev
 
 function goFullscreen() {
   const el = document.documentElement;
-  if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+  if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().then(() => lockLand(LAND.includes(current))).catch(() => {});
 }
 
 let wakeLock = null;
