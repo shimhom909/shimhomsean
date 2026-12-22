@@ -207,6 +207,10 @@ function check(cond, msg) {
         b.holder = p.id; b.live = false; p.ball = b.id; p.stunT = 0;
       });
       await phone.waitForSelector('#c-stick.holding', { timeout: 3000 });
+      check(await phone.waitForFunction(() => {
+        const f = document.getElementById('k-face');
+        return f.classList.contains('holding') && /-hold-face\.webp/.test(f.querySelector('img').src) && f.querySelector('.face-badge');
+      }, null, { timeout: 3000 }).then(() => true), '躲避球：拿到球時手機頭像換成拿東西的頭像');
       const kick = await (await phone.$('#btn-kick')).boundingBox();
       await phone.mouse.move(kick.x + kick.width / 2, kick.y + kick.height / 2);
       await phone.mouse.down();
@@ -216,6 +220,7 @@ function check(cond, msg) {
       await phone.mouse.up();
       await host.waitForFunction(() => window.__host.match.balls.some((b) => b.live) || !window.__host.match.players.find((q) => !q.bot).ball, null, { timeout: 3000 });
       check(true, '躲避球：放開就把球丟出去');
+      check(await phone.waitForFunction(() => !document.getElementById('k-face').classList.contains('holding'), null, { timeout: 3000 }).then(() => true), '躲避球：球丟出去後頭像換回來');
       await finish('躲避球', host, phone, async () => {
         check(/WIN|LOSE|DRAW/.test(await phone.textContent('#r-place')), '躲避球：手機結果顯示隊伍輸贏');
       });

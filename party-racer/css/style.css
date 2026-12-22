@@ -1077,6 +1077,11 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 }
 .ccard-art img { position: relative; height: 100%; max-width: 100%; object-fit: contain; display: block; }
 .roster { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.roster-tip { margin: 10px 2px 0; font-size: 13px; color: var(--ink-soft); text-align: center; }
+/* 首頁角色一覽：滑鼠移上去（或點一下）換成拿東西的樣子 */
+.ccard.has-alt .ccard-art img.alt, .roster.show-hold .ccard-art img:not(.alt) { display: none; }
+.ccard.has-alt:hover .ccard-art img:not(.alt), .ccard.has-alt:active .ccard-art img:not(.alt) { display: none; }
+.ccard.has-alt:hover .ccard-art img.alt, .ccard.has-alt:active .ccard-art img.alt, .roster.show-hold .ccard-art img.alt { display: block; animation: pop-in .25s; }
 @media (max-width: 720px) { .roster { grid-template-columns: repeat(3, 1fr); } }
 
 /* 圖片尺寸（原本是 SVG） */
@@ -1084,6 +1089,19 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   width: 100%; height: 100%; object-fit: cover; display: block;
 }
 .slot-face, .pod-face, .res-face, .feed-face, .rk-face, .b-face { background: #fbf3df; }
+/* 手機上的頭像：拿到球／道具時換成拿東西的頭像，右下角一個小圖示 */
+.b-face { position: relative; overflow: visible; }
+.b-face img { border-radius: 50%; }
+.b-face.holding { background: var(--yellow); }
+.b-face.swap { animation: face-swap .32s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes face-swap { 0% { transform: scale(.72) rotate(-8deg); } 100% { transform: none; } }
+.face-badge {
+  position: absolute; right: -8px; bottom: -6px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font-style: normal; font-size: 15px; line-height: 1;
+  background: #fff; border: 2.5px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+  animation: pop-in .3s;
+}
+.fb-ball { width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 32%, #ff8a73 0 22%, #e23a2c 24%); border: 2px solid var(--ink); }
 .art-chibis img { height: 100%; width: auto; display: block; filter: drop-shadow(0 3px 0 rgba(29, 28, 34, .35)); }
 .art-chibis span { width: auto; height: 52%; display: flex; align-items: flex-end; }
 .art-chibis span:nth-child(2) { transform: translateY(-14%); }
@@ -1117,6 +1135,14 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 #chara-desc { grid-area: desc; font-size: 13px; color: var(--ink-soft); text-align: center; padding: 0 6px; min-height: 2.6em; }
 .chara-art { grid-area: art; height: clamp(140px, 30vh, 270px); width: 100%; display: flex; align-items: flex-end; justify-content: center; position: relative; }
 .chara-art img { position: relative; height: 100%; max-width: 100%; object-fit: contain; display: block; animation: pop-in .3s; }
+.chara-art { gap: 2px; }
+.chara-art img.idle { max-width: 62%; }
+.chara-hold { height: 66%; max-width: 40%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; position: relative; }
+.chara-hold img { height: auto; max-height: calc(100% - 18px); width: auto; max-width: 100%; animation: pop-in .3s .12s backwards; filter: drop-shadow(0 3px 0 rgba(29, 28, 34, .25)); }
+.chara-hold small {
+  font-size: clamp(9px, 2.8vmin, 11px); font-weight: 900; white-space: nowrap; line-height: 1; padding: 2px 4px; margin: 2px 0 3px;
+  background: var(--yellow); border: 2px solid var(--ink); border-radius: 2px; transform: rotate(-3deg); box-shadow: 2px 2px 0 var(--ink);
+}
 .chara-arrow { width: 40px; height: 56px; z-index: 1; }
 .chara-arrow.left { grid-area: prev; }
 .chara-arrow.right { grid-area: next; }

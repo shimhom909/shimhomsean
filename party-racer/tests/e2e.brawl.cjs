@@ -59,6 +59,7 @@ function check(cond, msg) {
     const [a, b] = phones;
     check((await a.textContent('#tab-gear')) === '武器庫', '手機知道是射擊遊戲，顯示「武器庫」');
     check(await a.$eval('#chara-art img', (el) => el.complete && el.naturalWidth > 0), '角色設定畫面有立繪');
+    check(await a.waitForFunction(() => { const im = document.querySelector('#chara-art .chara-hold img'); return im && im.complete && im.naturalWidth > 0 && /-hold\.webp/.test(im.src); }).then(() => true), '角色設定畫面也有拿東西時的樣子');
     check((await a.$$('.chara-card')).length === 6, '六位角色可以選');
     check((await a.textContent('#chara-name')) === '躺平兔', '選了兔子，大卡片顯示「躺平兔」');
     await a.click('#ready-btn');

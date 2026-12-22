@@ -826,9 +826,12 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
   const moving = Math.hypot(p.vx, p.vy) > 40 && !p.falling;
   const bob = moving ? Math.abs(Math.sin(time * 13 + p.x * 0.01)) * 3 : 0;
   if (fx.energy > 0 && !p.falling) energyAura(ctx, p, time, big);
+  // 有道具在身上（鐵椅、蛋白粉、能量飲料）：換成手上拿東西的圖
+  const holding = !p.falling && (fx.chair > 0 || fx.giant > 0 || fx.energy > 0);
   const H = drawChibi(ctx, {
     x: p.x, y: p.y + 12 - z, chara: p.chara, color: p.color, scale: s, faceLeft: Math.cos(p.face) < -0.1,
     rot, squash: fx.squash || 0, ringW: p.falling ? 0.1 : 38 * big, bob, ring: p.falling ? null : p.color,
+    pose: holding ? 'hold' : 'sprite', key: 'sumo' + p.id,
   });
   if (!p.falling && fx.chair > 0) heldChair(ctx, p.x, p.y - H * 0.98 - 6, time, Math.cos(p.face) < -0.1);
   if (!p.falling && p.slipT > 0) {

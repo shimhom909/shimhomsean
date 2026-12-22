@@ -94,6 +94,7 @@
   <div class="panel">
     <div class="panel-title yellow"><span>角色</span></div>
     <div id="roster" class="roster"></div>
+    <p class="roster-tip">滑鼠移到角色上（手機按住）看看拿到球或道具時的樣子</p>
   </div>
 
   <div class="panel">
@@ -173,7 +174,7 @@
     document.getElementById('art-poker').innerHTML =
       `<div class="ap-board">${[22, 23, 24, 48, 2].map((c) => cardHTML(c, 'mini')).join('')}</div>` +
       `<div class="ap-hole">${cardHTML(21, 'mini')}${cardHTML(25, 'mini')}</div><div class="ap-chips"><i class="chip-ico"></i><i class="chip-ico"></i><i class="chip-ico"></i><b>ALL IN</b></div>`;
-    document.getElementById('roster').innerHTML = CHARACTERS.map((c) => charaCard(c.id)).join('');
+    document.getElementById('roster').innerHTML = CHARACTERS.map((c) => charaCard(c.id, { alt: 'hold' })).join('');
   });
 </script>
 </body>

@@ -367,7 +367,8 @@ function renderChara() {
   const c = charaById(profile.chara);
   if (charaShown !== c.id) {
     charaShown = c.id;
-    $('chara-art').innerHTML = charaImg(c.id, 'art');
+    // 立繪＋旁邊小一點的「拿到東西時」的樣子
+    $('chara-art').innerHTML = charaImg(c.id, 'art', 'idle') + `<span class="chara-hold">${charaImg(c.id, 'hold')}<small>拿到東西</small></span>`;
     $('chara-art').closest('.chara-stage').style.setProperty('--cc', c.color);
     $('chara-name').textContent = c.name;
     $('chara-desc').textContent = c.desc;
@@ -653,7 +654,8 @@ function enterPad() {
   } else if (game === 'brawl') {
     for (const k of Object.keys(bin)) bin[k] = 0;
     $('b-name').textContent = name;
-    $('b-face').innerHTML = charaImg(profile.chara, 'face');
+    $('b-face').dataset.key = '';
+    padFace($('b-face'));
     $('b-rank').textContent = '–';
     $('b-msg').textContent = '準備…';
     $('b-msg').className = 'pad-msg';
@@ -1073,6 +1075,7 @@ function onBrawlStatus(m) {
   $('b-buffs').innerHTML = (m.rapid ? `<span style="--pc:${POWERS.rapid.color}">連射加速</span>` : '') + (m.speed ? `<span style="--pc:${POWERS.speed.color}">加速鞋</span>` : '') +
     (m.tri ? `<span style="--pc:${POWERS.triple.color}">三向彈</span>` : '') +
     (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '') + (m.stk >= 2 ? `<span style="--pc:#e23a2c">🔥 ${m.stk} 連殺</span>` : '');
+  padFace($('b-face'), !m.dead && !!(m.rapid || m.speed || m.tri), m.tri ? '🔱' : m.rapid ? '⚡' : m.speed ? '👟' : '');
   const dead = $('b-dead');
   dead.classList.toggle('hidden', !m.dead);
   if (m.dead) $('b-dead-num').textContent = m.dead;
@@ -1123,12 +1126,24 @@ addEventListener('keyup', (e) => {
 
 // ── 摔角擂台、三對三足球：單搖桿 ───────────────────────
 
+// 頭像：拿到球或道具時換成拿東西的頭像（表情也不一樣），右下角放一個小圖示；換的瞬間彈一下
+function padFace(el, holding = false, badge = '') {
+  const key = (holding ? 'hold:' : 'face:') + profile.chara + ':' + badge;
+  if (el.dataset.key === key) return;
+  const was = el.dataset.key;
+  el.dataset.key = key;
+  el.innerHTML = charaImg(profile.chara, holding ? 'holdFace' : 'face') + (holding && badge ? `<i class="face-badge">${badge}</i>` : '');
+  el.classList.toggle('holding', holding);
+  if (was) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
+}
+
 function enterStick(name) {
   for (const k of Object.keys(bin)) bin[k] = 0;
   const soccer = game === 'soccer';
   const dodge = game === 'dodge';
   $('k-name').textContent = name;
-  $('k-face').innerHTML = charaImg(profile.chara, 'face');
+  $('k-face').dataset.key = '';
+  padFace($('k-face'));
   $('k-stat').textContent = '';
   $('k-score').innerHTML = '';
   $('k-msg').textContent = '準備…';
@@ -1171,11 +1186,14 @@ function onStickStatus(m) {
     $('k-out').classList.add('hidden');
     $('c-stick').classList.toggle('outfield', !!m.out);
     $('c-stick').classList.toggle('holding', !!m.has);
+    padFace($('k-face'), !!m.has, '<b class="fb-ball"></b>');
   } else if (m.g === 'sumo') {
     push.style.setProperty('--charge', 1 - m.dash);
     push.classList.toggle('full', m.dash <= 0);
     $('k-stat').textContent = `ROUND ${m.rd}/${m.R}`;
     const pw = { giant: '💪 變大中', energy: '⚡ 連續衝撞', chair: '🪑 拿著鐵椅', banana: '🍌 滑倒了' }[m.pw];
+    const held = { giant: '💪', energy: '⚡', chair: '🪑' }[m.pw];
+    padFace($('k-face'), !!held && !!m.up, held || '');
     $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>丟出 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
       (pw ? `<span class="ks-pw ${m.pw}">${pw}</span>` : '') + (m.wd ? `<span class="ks-wind">強風 ${m.wd}</span>` : '');
     const out = $('k-out');

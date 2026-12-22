@@ -260,8 +260,8 @@ function render(now, dt) {
   for (const it of items) {
     if (it.b) drawDodgeball(ctx, it.b, t);
     else {
-      drawDodger(ctx, it.p, m, t);
-      if (it.p.ball !== null) drawDodgeball(ctx, m.balls[it.p.ball], t);
+      const grip = drawDodger(ctx, it.p, m, t);
+      if (it.p.ball !== null) drawDodgeball(ctx, m.balls[it.p.ball], t, grip);
     }
   }
   for (const b of m.balls) if (b.live) drawDodgeball(ctx, b, t);

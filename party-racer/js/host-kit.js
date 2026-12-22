@@ -60,7 +60,7 @@ export function showPodium(list, { sub, tail, note = () => '' }) {
     const el = document.createElement('div');
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
-    el.innerHTML = `<div class="pod-art">${charaCard(r.chara)}</div><div class="pod-name">${esc(r.name)}</div>` +
+    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>` +
       `<div class="pod-time">${esc(sub(r))}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
     pod.appendChild(el);
   }

@@ -2,7 +2,7 @@
 // 紅色橡膠躲避球（飛行中有影子、蓄滿力會冒火）、Q 版球員（拿球、蓄力、接球架式、被打中轉圈）。
 
 import { WORLD_W, WORLD_H, COURT, GYM, MID_X, MID_Y, DODGE, TEAMS } from './dodge.js';
-import { INK, drawChibi, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
 
 const SCALE = 0.25;
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
@@ -111,15 +111,18 @@ export function drawGym(ctx) {
   ctx.restore();
 }
 
-// 躲避球：紅色橡膠球＋白色縫線。飛行中（z）影子拉開、球變大一點
-export function drawDodgeball(ctx, b, time = 0) {
+// 躲避球：紅色橡膠球＋白色縫線。飛行中（z）影子拉開、球變大一點。
+// at：拿在手上時畫在哪（角色的手；不畫地上的影子）
+export function drawDodgeball(ctx, b, time = 0, at = null) {
   const r = DODGE.br;
   const z = b.holder === null ? (b.z || 0) : 0;
   const lift = z * 26;
   ctx.save();
-  ctx.fillStyle = 'rgba(27,26,31,0.3)';
-  ctx.beginPath(); ctx.ellipse(b.x + 3 + lift * 0.3, b.y + r * 0.8 + lift * 0.4, r * (1 - z * 0.25), r * 0.42 * (1 - z * 0.25), 0, 0, Math.PI * 2); ctx.fill();
-  const x = b.x, y = b.y - lift;
+  if (!at) {
+    ctx.fillStyle = 'rgba(27,26,31,0.3)';
+    ctx.beginPath(); ctx.ellipse(b.x + 3 + lift * 0.3, b.y + r * 0.8 + lift * 0.4, r * (1 - z * 0.25), r * 0.42 * (1 - z * 0.25), 0, 0, Math.PI * 2); ctx.fill();
+  }
+  const x = at ? at.x : b.x, y = at ? at.y : b.y - lift;
   const sp = Math.hypot(b.vx, b.vy);
   if (b.live && sp > 1) {
     if (b.power) {
@@ -156,11 +159,13 @@ export function drawDodgeball(ctx, b, time = 0) {
   ctx.restore();
 }
 
+// 回傳手的位置（拿著球時球畫在這裡；沒拿球時是 null）
 export function drawDodger(ctx, p, m, time) {
   const team = TEAMS[p.team];
   const moving = Math.hypot(p.vx, p.vy) > 40;
   const bob = moving ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
   const faceLeft = Math.cos(p.face) < -0.1;
+  const holding = p.ball !== null;
   // 外場的人：腳下的圈改虛線、整個人淡一點
   if (p.out) {
     ctx.save();
@@ -168,11 +173,20 @@ export function drawDodger(ctx, p, m, time) {
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 30, 11, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
+  // 拿著球：換成手上拿東西的圖（球畫在前面那隻手上）
+  const pose = holding ? 'hold' : 'sprite';
+  const body = { x: p.x, y: p.y + 10, chara: p.chara, scale: SCALE, faceLeft, bob };
   drawChibi(ctx, {
-    x: p.x, y: p.y + 10, chara: p.chara, color: team.color, scale: SCALE, faceLeft, bob,
+    ...body, color: team.color, pose, key: 'dodge' + p.id,
     ring: p.out ? null : team.color, ringW: 28, alpha: p.out ? 0.82 : 1,
     rot: p.stunT > 0 ? Math.sin(time * 26) * 0.35 : 0, squash: p.charge > 0 ? Math.min(0.12, p.charge * 0.18) : 0,
   });
+  // 蓄力時球往後拉
+  let grip = null;
+  if (holding) {
+    grip = chibiGrip(body);
+    if (p.charge > 0) grip.x -= (faceLeft ? -1 : 1) * Math.min(1, p.charge / DODGE.chargeTime) * 10;
+  }
   // 蓄力：腳下一圈慢慢填滿的光環
   if (p.ball !== null && p.charge > 0) {
     const k = Math.min(1, p.charge / DODGE.chargeTime);
@@ -211,6 +225,7 @@ export function drawDodger(ctx, p, m, time) {
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
   }
+  return grip;
 }
 
 export function drawDodgerTag(ctx, p) {
