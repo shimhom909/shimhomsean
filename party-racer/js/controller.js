@@ -13,6 +13,7 @@ import { TEAMS, pitchById } from './soccer.js';
 import { ITEMS, ITEM_KINDS } from './items.js';
 import { PUNISH_KINDS } from './dice-cards.js';
 import { cardHTML, guideHTML } from './poker-guide.js';
+import { Tilt } from './tilt.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -215,6 +216,9 @@ function onMessage(m) {
       break;
     case 'fx':
       onFx(m);
+      break;
+    case 'trk':
+      onTrackMsg(m);
       break;
     case 'png':
       // 快槍手：主機量網路延遲用，馬上回
@@ -659,10 +663,14 @@ function enterPad() {
     for (const k of Object.keys(input)) input[k] = 0;
     $('pad-pos').textContent = '–';
     $('pad-pos').className = 'pad-pos';
-    $('pad-lap').textContent = 'LAP –';
+    $('pad-lap').textContent = '–';
+    $('pad-time').textContent = '0:00.0';
+    $('pad-lt').textContent = '–';
+    $('pad-best').textContent = '–';
     $('pad-name').textContent = name;
-    $('pad-speed').textContent = '0';
-    $('speedo-val').setAttribute('stroke-dasharray', '0 100');
+    $('wheel-face').innerHTML = charaImg(profile.chara, 'face');
+    setGauge(0);
+    showWheel(0);
     $('pad-msg').textContent = '準備…';
     $('pad-msg').className = 'pad-msg';
     show('c-pad');
@@ -729,31 +737,63 @@ function flushInput() {
   send({ t: 'in', s: input.s, g: input.g, b: input.b, n: input.n, it: input.it });
 }
 
-// 方向區：手指在左半邊=左轉、右半邊=右轉，可以直接滑過去換邊
+// 方向區：手指離中間越遠轉越多（到半邊的一半就打滿），可以直接滑過去換邊；
+// 開了「體感」時沒碰方向區就用手機的傾斜角度。
 const steerEl = $('steer');
+const steerHalves = [...steerEl.querySelectorAll('.steer-half')];
 const steerTouches = new Map();
-function steerDir(x) {
+function steerVal(x) {
   const r = steerEl.getBoundingClientRect();
-  return x < r.left + r.width / 2 ? -1 : 1;
+  const off = (x - (r.left + r.width / 2)) / (r.width / 2 || 1);
+  const v = Math.max(-1, Math.min(1, off / 0.5));
+  return Math.abs(v) < 0.1 ? 0 : Math.round(v * 20) / 20;
+}
+function showWheel(v) {
+  $('wheel').style.transform = `rotate(${(v * 120).toFixed(1)}deg)`;
+  const d = v < -0.05 ? -1 : v > 0.05 ? 1 : 0;
+  for (const h of steerHalves) h.classList.toggle('active', +h.dataset.dir === d);
 }
 function updateSteer() {
   const vals = [...steerTouches.values()];
-  const s = vals.length ? vals[vals.length - 1] : 0;
-  for (const h of steerEl.children) h.classList.toggle('active', +h.dataset.dir === s);
-  if (s !== input.s && s !== 0) vibrate(8);
+  let s = vals.length ? vals[vals.length - 1] : 0;
+  if (!vals.length && tilt.on) s = Math.round(tilt.v * 20) / 20;
+  showWheel(s);
+  if (Math.sign(s) !== Math.sign(input.s) && s !== 0 && vals.length) vibrate(8);
   setInput('s', s);
 }
 steerEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try { steerEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   steerTouches.delete(e.pointerId);
-  steerTouches.set(e.pointerId, steerDir(e.clientX));
+  steerTouches.set(e.pointerId, steerVal(e.clientX));
   updateSteer();
 });
 steerEl.addEventListener('pointermove', (e) => {
   if (!steerTouches.has(e.pointerId)) return;
-  const d = steerDir(e.clientX);
+  const d = steerVal(e.clientX);
   if (steerTouches.get(e.pointerId) !== d) { steerTouches.set(e.pointerId, d); updateSteer(); }
+});
+
+// 體感方向盤：傾斜手機轉彎。感測器很密，最多每 50ms 送一次
+let tiltSentAt = 0, tiltTimer = null;
+const tilt = new Tilt(() => {
+  if (steerTouches.size || current !== 'c-pad') return;
+  const now = performance.now();
+  if (now - tiltSentAt >= 50) { tiltSentAt = now; updateSteer(); }
+  else if (!tiltTimer) tiltTimer = setTimeout(() => { tiltTimer = null; tiltSentAt = performance.now(); if (!steerTouches.size) updateSteer(); }, 50);
+});
+function markTilt() {
+  $('tilt-btn').classList.toggle('on', tilt.on);
+  $('tilt-btn').setAttribute('aria-pressed', tilt.on ? 'true' : 'false');
+  $('tilt-hint').classList.toggle('hidden', !tilt.on);
+  $('c-pad').classList.toggle('tilting', tilt.on);
+}
+$('tilt-btn').addEventListener('click', async () => {
+  if (tilt.on) { tilt.disable(); markTilt(); flashMsg('觸控方向盤'); return; }
+  const r = await tilt.enable();
+  markTilt();
+  if (r === 'ok') flashMsg('📱 傾斜手機轉彎！');
+  else flashMsg(r === 'denied' ? '沒有感測器權限' : '這支手機不支援');
 });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   steerEl.addEventListener(ev, (e) => { if (steerTouches.delete(e.pointerId)) updateSteer(); });
@@ -782,15 +822,145 @@ bindHold($('btn-brake'), (v) => setInput('b', v));
 bindHold($('btn-nitro'), (v) => setInput('n', v));
 bindHold($('btn-item'), (v) => setInput('it', v));
 
+// ── 賽車儀表板：轉速表（指針）、小地圖、時間 ─────────────
+
+const GAUGE_MAX = 240;
+const D2R = Math.PI / 180;
+const gaugeAng = (v) => 135 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 270;
+(function buildGauge() {
+  const pt = (v, r) => { const a = gaugeAng(v) * D2R; return `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`; };
+  let h = '<circle class="g-ink" r="57"/><circle class="g-face" r="53"/>';
+  h += `<path class="g-red" d="M ${pt(200, 47)} A 47 47 0 0 1 ${pt(GAUGE_MAX, 47)}"/>`;
+  for (let v = 0; v <= GAUGE_MAX; v += 10) {
+    const major = v % 40 === 0;
+    h += `<path class="${major ? 'g-tick major' : 'g-tick'}" d="M ${pt(v, major ? 39 : 44)} L ${pt(v, 51)}"/>`;
+    // 0 和最大值不標數字，留位置給下面的數字時速
+    if (major && v > 0 && v < GAUGE_MAX) { const [x, y] = pt(v, 30).split(' '); h += `<text class="g-num" x="${x}" y="${y}">${v}</text>`; }
+  }
+  h += '<g id="needle"><path class="g-needle" d="M -3.2 6 L 0 -47 L 3.2 6 Z"/></g><circle class="g-cap" r="6.5"/>';
+  $('gauge').innerHTML = h;
+})();
+function setGauge(kmh, boost) {
+  $('needle').style.transform = `rotate(${(gaugeAng(kmh) - 270).toFixed(1)}deg)`;
+  $('pad-speed').textContent = kmh;
+  const gear = kmh < 2 ? 'N' : 1 + [22, 50, 82, 118, 155].filter((t) => kmh >= t).length;
+  $('pad-gear').textContent = gear;
+  $('gauge-box').classList.toggle('boost', !!boost);
+  $('gauge-box').classList.toggle('redline', kmh >= 200);
+}
+const fmtRace = (ds) => {
+  if (ds == null || ds < 0) return '–';
+  const t = ds / 10, mm = Math.floor(t / 60), ss = t - mm * 60;
+  return `${mm}:${ss < 10 ? '0' : ''}${ss.toFixed(1)}`;
+};
+
+// 小地圖：賽道線（向主機要一次）＋每台車的點；自己是大一點、有白框的那個
+const map = { key: '', pts: null, w: 100, cars: [], cn: [], bg: null, fit: null, reqAt: 0, pos: null };
+function onTrackMsg(m) {
+  if (!Array.isArray(m.pts) || m.pts.length < 8) return;
+  Object.assign(map, { key: m.k, pts: m.pts, w: m.w || 100, cars: m.cars || [], cn: m.cn || [], night: !!m.night, bg: null });
+  drawMap();
+}
+function mapCanvas() {
+  const cv = $('pad-map');
+  const box = cv.parentElement;
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return null;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); map.bg = null;
+  }
+  return { cv, w, h, dpr };
+}
+function buildMapBg(c) {
+  const p = map.pts;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+  const pad = map.w * 0.6 + 14;
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const s = Math.min(c.w / (x1 - x0), c.h / (y1 - y0));
+  const ox = (c.w - (x1 - x0) * s) / 2 - x0 * s, oy = (c.h - (y1 - y0) * s) / 2 - y0 * s;
+  map.fit = { s, ox, oy };
+  const bg = document.createElement('canvas');
+  bg.width = c.cv.width; bg.height = c.cv.height;
+  const g = bg.getContext('2d');
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath();
+  for (let i = 0; i < p.length; i += 2) { const x = ox + p[i] * s, y = oy + p[i + 1] * s; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+  g.closePath();
+  const tw = Math.max(5, map.w * s);
+  g.strokeStyle = '#1b1a1f'; g.lineWidth = tw + 5; g.stroke();
+  g.strokeStyle = map.night ? '#c3c8d8' : '#e9e2cf'; g.lineWidth = tw; g.stroke();
+  g.strokeStyle = 'rgba(27,26,31,0.35)'; g.lineWidth = 1; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
+  // 起終點線（黑白格）
+  const ax = p[0], ay = p[1], bx = p[2], by = p[3];
+  const a = Math.atan2(by - ay, bx - ax);
+  g.save(); g.translate(ox + ax * s, oy + ay * s); g.rotate(a);
+  const cw = tw / 4;
+  for (let k = 0; k < 4; k++) for (let r = 0; r < 2; r++) { g.fillStyle = (k + r) % 2 ? '#1b1a1f' : '#fff'; g.fillRect(-cw + r * cw, -tw / 2 + k * cw, cw, cw); }
+  g.restore();
+  // 彎道編號（跟主畫面的黃色牌子一樣）
+  g.font = '900 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [x, y, n] of map.cn) {
+    const px = ox + x * s, py = oy + y * s;
+    g.fillStyle = '#ffcf33'; g.strokeStyle = '#1b1a1f'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(px, py, 6.5, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#1b1a1f'; g.fillText(String(n), px, py + 0.5);
+  }
+  map.bg = bg;
+}
+function drawMap() {
+  if (!map.pts || current !== 'c-pad') return;
+  const c = mapCanvas();
+  if (!c) return;
+  if (!map.bg) buildMapBg(c);
+  const g = c.cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, c.cv.width, c.cv.height);
+  g.drawImage(map.bg, 0, 0);
+  const pos = map.pos;
+  if (!pos) return;
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  const { s, ox, oy } = map.fit;
+  let mine = null;
+  for (let j = 0; j < map.cars.length && j * 2 + 1 < pos.length; j++) {
+    const [color, isMe] = map.cars[j];
+    const x = ox + pos[j * 2] * s, y = oy + pos[j * 2 + 1] * s;
+    if (isMe) { mine = [x, y, color]; continue; }
+    g.fillStyle = color; g.strokeStyle = '#1b1a1f'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+  if (mine) {
+    const [x, y, color] = mine;
+    const pulse = 9 + Math.sin(performance.now() / 160) * 2;
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2;
+    g.beginPath(); g.arc(x, y, pulse, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = color; g.strokeStyle = '#1b1a1f'; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+  }
+}
+window.addEventListener('resize', () => { map.bg = null; drawMap(); });
+
 function onRaceStatus(m) {
   if (current !== 'c-pad') return;
   const pos = $('pad-pos');
-  pos.innerHTML = `${m.p}<sup>${ORD(m.p)}</sup><small>/${m.n}</small>`;
+  pos.innerHTML = `${m.p}<small>/${m.n}</small>`;
   pos.className = 'pad-pos' + (m.p <= 3 ? ' p' + m.p : '');
-  $('pad-lap').textContent = m.f ? 'GOAL!' : `LAP ${m.l}/${m.L}`;
+  $('pad-lap').innerHTML = m.f ? 'GOAL' : `${m.l}<small>/${m.L}</small>`;
+  $('pad-time').textContent = fmtRace(m.rt || 0);
+  $('pad-lt').textContent = m.f ? '–' : fmtRace(m.lt);
+  $('pad-best').textContent = m.bl > 0 ? fmtRace(m.bl) : '–';
   const kmh = Math.round((m.sp || 0) * 0.72);
-  $('pad-speed').textContent = kmh;
-  $('speedo-val').setAttribute('stroke-dasharray', `${Math.min(100, (kmh / 260) * 100).toFixed(1)} 100`);
+  setGauge(kmh, m.bo || m.tu);
+  // 小地圖：沒有這場的賽道資料就跟主機要（最多一秒一次）
+  if (m.tk && m.tk !== map.key && performance.now() - map.reqAt > 1000) {
+    map.reqAt = performance.now();
+    send({ t: 'in', q: 'trk' });
+  }
+  if (Array.isArray(m.cx)) { map.pos = m.cx; drawMap(); }
   const nb = $('btn-nitro');
   nb.style.setProperty('--charge', m.ni);
   nb.classList.toggle('full', m.ni >= 0.99 && !m.bo);
