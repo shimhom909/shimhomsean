@@ -3,6 +3,7 @@
 import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, CENTER, SUMO, SUMO_ITEMS, SumoMatch, stageById } from './sumo.js';
 import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf, wrestlerGrip } from './sumo-render.js';
 import { FX, Ambient } from './fx.js';
+import { Quips } from './quips.js';
 import { playMove, markAttack } from './moves.js';
 import { charaImg } from './characters.js';
 import { sfx } from './audio.js';
@@ -59,6 +60,7 @@ S.match = null;
 // ── 比賽 ─────────────────────────────────────────────
 
 const fx = new FX();
+const quips = new Quips();     // 角色吐槽泡泡
 let ambient = null;
 const squash = new Map();       // 被撞到時壓扁一下
 const BUMP_WORDS = ['BAM!', 'POW!', 'WHAM!', 'SLAM!', 'BONK!'];
@@ -76,6 +78,7 @@ function startMatch() {
   S.results = null;
   S.phase = 'play';
   fx.clear();
+  quips.clear();
   const amb = AMBIENT_OF[S.match.stage.theme];
   ambient = amb ? new Ambient(amb, { alpha: amb === 'rain' ? 0.55 : 0.8, density: amb === 'bubbles' ? 2.5 : 1 }) : null;
   wobble.length = 0;
@@ -113,6 +116,7 @@ function handleEvents() {
         bigText('開打！', 'go'); sfx.go();
         fx.ring(CENTER.x, CENTER.y, { r0: 30, r1: 420, life: 0.6, w: 8, flat: 0.5, color: '#ffcf33' });
         room.broadcast({ t: 'fx', k: 'go' });
+        quips.opening(m.players.filter((p) => p.alive), m.round > 1 ? 1 : 2);
         break;
       case 'bump': {
         const now = performance.now();
@@ -155,6 +159,7 @@ function handleEvents() {
           const g = wrestlerGrip(w, a);
           markAttack('sumo' + w.id);
           playMove(fx, w.chara, g.x, g.y, a, { scale: 1.2, big: true });
+          quips.say(w.id, w.chara, 'special', { chance: 0.6 });
         }
       }
         fx.pop(e.x, e.y - 30, 'CLANG!', { r: 52, fill: '#c3c6cf', color: '#e23a2c', life: 0.8, dy: -70 });
@@ -186,6 +191,8 @@ function handleEvents() {
         else if (k) toast(`${k.name} 把 ${v.name} 丟出場外！`, k.color);
         room.sendTo(e.id, { t: 'fx', k: 'down', name: k ? k.name : '' });
         if (k) room.sendTo(k.id, { t: 'fx', k: 'ko', name: v.name });
+        if (k) quips.say(k.id, k.chara, 'ko');
+        if (v) quips.say(v.id, v.chara, 'out', { chance: 0.85 });
         break;
       }
       case 'roundWin': {
@@ -195,6 +202,7 @@ function handleEvents() {
         sfx.lap();
         room.broadcast({ t: 'fx', k: 'roundWin', name: w ? w.name : '', me: '' });
         if (w) room.sendTo(w.id, { t: 'fx', k: 'roundWin', name: w.name, me: 1 });
+        if (w) quips.say(w.id, w.chara, 'win', { force: true });
         break;
       }
       case 'itemSpawn':
@@ -212,6 +220,7 @@ function handleEvents() {
           fx.float(e.x, e.y - 110, def.name + '！', { size: 26, color: e.kind === 'energy' ? '#7ef0ff' : '#fbf1d8' });
           sfx.lap();
         }
+        if (p) quips.say(p.id, p.chara, e.kind === 'banana' ? 'hit' : 'item', { chance: e.kind === 'banana' ? 0.8 : undefined });
         if (p && !p.bot) toast(e.kind === 'banana' ? `${p.name} 踩到香蕉皮 🍌` : `${p.name} 拿到${def.name} ${def.icon}`, p.color);
         room.sendTo(e.id, { t: 'fx', k: 'item', kind: e.kind });
         break;
@@ -279,6 +288,7 @@ window.addEventListener('resize', () => { if (S.match) resize(); });
 function updateFx(dt) {
   const m = S.match;
   fx.update(dt);
+  quips.update(dt);
   if (ambient) ambient.update(dt);
   if (wind) wind.update(dt);
   // 快速移動時腳邊揚起一點塵土（冰上是冰屑）
@@ -333,6 +343,12 @@ function render(now, dt) {
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
   for (const p of m.players) drawSumoTag(ctx, p, rank.get(p.id), m.time < p.giantUntil ? SUMO.giantScale : 1, p.id === champId);
   fx.drawAir(ctx);
+  quips.draw(ctx, (id) => {
+    const p = m.players.find((q) => q.id === id);
+    if (!p) return null;
+    const big = m.time < p.giantUntil ? SUMO.giantScale : 1;
+    return { x: p.x, y: p.y - (p.alive && !p.falling ? 136 : 100) * big };
+  }, { size: 21, bounds: { w: WORLD_W, h: WORLD_H } });
   drawLights(ctx, m.stage, t);
   if (wind) wind.draw(ctx);
   if (ambient) ambient.draw(ctx);

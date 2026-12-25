@@ -3,6 +3,7 @@
 import { LEVELS, OBSTACLES, RaftMatch, levelById } from './raft.js';
 import { WORLD_W, WORLD_H, drawRiver, drawSpeedLines, drawRaftThumb, makeCamera, project } from './raft-render.js';
 import { FX } from './fx.js';
+import { Quips } from './quips.js';
 import { playMove, markAttack, attacking } from './moves.js';
 import { whenCharasLoaded, charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
@@ -67,6 +68,7 @@ function thumb() {
 // ── 比賽 ─────────────────────────────────────────────
 
 const fx = new FX();
+const quips = new Quips();     // 角色吐槽泡泡
 const squash = new Map();
 const BUMP_WORDS = ['BUMP!', 'BONK!', 'THUD!', 'BOING!'];
 const CRASH_WORDS = { rock: 'CRASH!', log: 'WHACK!', wall: 'WHACK!', barrel: 'BONK!', croc: 'CHOMP!' };
@@ -80,6 +82,7 @@ function startMatch() {
   S.results = null;
   S.phase = 'play';
   fx.clear();
+  quips.clear();
   squash.clear();
   resetRank();
   resetHud();
@@ -118,6 +121,7 @@ function handleEvents() {
       case 'go':
         bigText('出發！', 'go'); sfx.go();
         room.broadcast({ t: 'fx', k: 'go' });
+        quips.opening(m.players, 2);
         break;
       case 'jump': {
         const p = byId(e.id);
@@ -154,6 +158,7 @@ function handleEvents() {
           sfx.bump();
         }
         squash.set(a.id, performance.now()); squash.set(b.id, performance.now());
+        if (by) { const v = by === a ? b : a; quips.say(by.id, by.chara, 'ko', { chance: 0.25 }); quips.say(v.id, v.chara, 'hit', { chance: 0.3 }); }
         // 撞人＝出招：撞的人放出自己的招式
         if (by && every('move' + by.id, 1300)) {
           const q = by === a ? qa : qb, other = by === a ? qb : qa;
@@ -175,17 +180,20 @@ function handleEvents() {
         tone(140, 0.35, { type: 'sawtooth', vol: 0.09, slide: 0.4 });
         const what = OBSTACLES[e.kind].name;
         toast(`${p.name} 撞上${what}翻船了！（剩 ${e.left} 人）`, p.color);
+        quips.say(p.id, p.chara, 'out', { chance: 0.9 });
         room.sendTo(p.id, { t: 'fx', k: 'crash', kind: e.kind, what, d: m.distOf(p) });
         break;
       }
       case 'last': {
         const p = byId(e.id);
         banner(`只剩 ${p.name} 還在漂！`, 'finish');
+        quips.say(p.id, p.chara, 'phew', { force: true });
         room.sendTo(p.id, { t: 'fx', k: 'last' });
         break;
       }
       case 'close': {
         const p = byId(e.id);
+        quips.say(p.id, p.chara, 'phew', { chance: 0.4 });
         if (every('close' + p.id, 500)) {
           const q = screenOf(p, 0.8);
           fx.float(q.x, q.y - 0.6 * q.s, 'CLOSE!', { size: Math.max(18, 0.3 * q.s), color: '#7ef0ff', life: 0.8, rise: 40 });
@@ -206,6 +214,7 @@ function handleEvents() {
       case 'star': {
         const p = byId(e.id);
         const q = screenOf(p, e.high ? 0.8 : 0);
+        quips.say(p.id, p.chara, 'item', { chance: 0.25 });
         fx.stars(q.x, q.y - 0.3 * q.s, { n: 8, color: '#ffcf33', speed: 160 });
         fx.float(q.x, q.y - 0.7 * q.s, e.high ? '+1 ★' : '+1', { size: Math.max(16, 0.28 * q.s), color: '#ffcf33', life: 0.8, rise: 50 });
         if (!p.bot) { sfx.pickup(); room.sendTo(p.id, { t: 'fx', k: 'star', n: e.n }); }
@@ -219,6 +228,7 @@ function handleEvents() {
       case 'finish': {
         const names = e.ids.map((id) => byId(id).name);
         banner(names.length ? `抵達終點！${names.length} 人撐過來了` : '抵達終點', 'finish');
+        if (e.ids.length) { const w = byId(e.ids[Math.floor(Math.random() * e.ids.length)]); quips.say(w.id, w.chara, 'win', { force: true }); }
         for (const id of e.ids) {
           const q = screenOf(byId(id));
           fx.confetti(q.x, q.y - 0.5 * q.s, { n: 40 });
@@ -299,6 +309,7 @@ window.addEventListener('resize', () => { if (S.match) resize(); });
 function render(now, dt) {
   const m = S.match;
   fx.update(dt);
+  quips.update(dt);
   const [sx, sy] = fx.shakeOffset();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1b1a1f';
@@ -309,7 +320,9 @@ function render(now, dt) {
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, WORLD_W, WORLD_H); ctx.clip();
   const t = now / 1000;
+  const heads = [];
   drawRiver(ctx, m, t, {
+    headsOut: heads,
     fxOf: (p) => {
       const tt = squash.get(p.id);
       const k = tt ? (now - tt) / 240 : 1;
@@ -319,6 +332,7 @@ function render(now, dt) {
   if (m.state === 'run') drawSpeedLines(ctx, m.speed(), t);
   fx.drawGround(ctx);
   fx.drawAir(ctx);
+  quips.draw(ctx, (id) => { const hd = heads.find((h) => h.p.id === id); return hd ? { x: hd.x, y: hd.y - 32 } : null; }, { size: 20, bounds: { w: WORLD_W, h: WORLD_H } });
   ctx.restore();
 }
 

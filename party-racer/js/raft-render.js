@@ -697,7 +697,7 @@ function drawPaddle(ctx, cam, p, o, fc) {
 // ── 整個畫面 ───────────────────────────────────────
 
 // fxOf(p)：{ squash, pose, tilt }（被撞壓扁、出招換圖）
-export function drawRiver(ctx, m, t, { fxOf = () => ({}), tags = true } = {}) {
+export function drawRiver(ctx, m, t, { fxOf = () => ({}), tags = true, headsOut = null } = {}) {
   const cam = makeCamera(m);
   drawSky(ctx, cam, t);
   drawGround(ctx, cam, m);
@@ -731,6 +731,7 @@ export function drawRiver(ctx, m, t, { fxOf = () => ({}), tags = true } = {}) {
   items.sort((a, b) => b.z - a.z);
   for (const it of items) it.draw(ctx);
   if (tags) for (const hd of heads) drawNameTag(ctx, hd.x, hd.y - 12, hd.p.name, hd.p.color, hd.p.out ? '✖' : hd.p.stars ? hd.p.stars : '');
+  if (headsOut) headsOut.push(...heads);      // 主機要知道每個人頭在哪（吐槽泡泡）
   return cam;
 }
 

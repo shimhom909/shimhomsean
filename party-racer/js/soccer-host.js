@@ -3,6 +3,7 @@
 import { WORLD_W, WORLD_H, SOC, TEAMS, TIME_OPTIONS, PITCHES, FIELD, GOAL, SoccerMatch, assignTeams, pitchById } from './soccer.js';
 import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip } from './soccer-render.js';
 import { FX, Ambient } from './fx.js';
+import { Quips } from './quips.js';
 import { playMove, markAttack } from './moves.js';
 import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
@@ -81,6 +82,7 @@ S.match = null;
 // ── 比賽 ─────────────────────────────────────────────
 
 const fx = new FX();
+const quips = new Quips();     // 角色吐槽泡泡
 let ambient = null;
 let net = null;                 // 進球時被撐開的網子 { side, y, t }
 const flashes = [];             // 觀眾席的相機閃光
@@ -96,6 +98,7 @@ function startMatch() {
   S.results = null;
   S.phase = 'play';
   fx.clear();
+  quips.clear();
   net = null;
   flashes.length = 0;
   ambient = S.match.pitch.theme === 'ice' ? new Ambient('snow', { alpha: 0.75, density: 0.8 }) : null;
@@ -116,7 +119,7 @@ function handleEvents() {
         room.broadcast({ t: 'fx', k: 'count', n: e.n });
         break;
       case 'go':
-        if (m.clock < 0.1) { bigText('開球！', 'go'); sfx.go(); }
+        if (m.clock < 0.1) { bigText('開球！', 'go'); sfx.go(); quips.opening(m.players, 2); }
         room.broadcast({ t: 'fx', k: 'go' });
         break;
       case 'kick': {
@@ -168,6 +171,8 @@ function handleEvents() {
         fx.dust(e.x, e.y + 10, { n: 4, color: DUST[m.pitch.theme], size: 9 });
         room.sendTo(e.id, { t: 'fx', k: 'tackled', name: a ? a.name : '' });
         room.sendTo(e.by, { t: 'fx', k: 'tackle', name: v ? v.name : '' });
+        if (v) quips.say(v.id, v.chara, 'hit', { chance: 0.45 });
+        else if (a) quips.say(a.id, a.chara, 'ko', { chance: 0.3 });
         break;
       }
       case 'post':
@@ -188,6 +193,11 @@ function handleEvents() {
         sfx.finish();
         banner(e.own ? `烏龍球！${team.name}得分` : by ? `${by.name} 進球！` : `${team.name}得分！`, e.team === 'blue' ? 'finish' : '');
         if (by) toast(e.own ? `${by.name} 踢進自家球門…` : `${by.name} 幫${team.name}進球！`, by.color);
+        if (by) quips.say(by.id, by.chara, e.own ? 'out' : 'goal', { force: true });
+        { // 被進球那隊的守門員（離球門最近的人）崩潰一下
+          const sad = m.players.filter((p) => p.team !== e.team && p.id !== e.by).sort((a, b) => Math.abs(a.x - gx) - Math.abs(b.x - gx))[0];
+          if (sad) quips.say(sad.id, sad.chara, 'hit', { chance: 0.6 });
+        }
         for (const p of m.players) {
           if (p.bot) continue;
           room.sendTo(p.id, { t: 'fx', k: 'goal', mine: p.team === e.team ? 1 : 0, own: e.own ? 1 : 0, me: p.id === e.by ? 1 : 0, name: by ? by.name : '' });
@@ -198,6 +208,9 @@ function handleEvents() {
         $('end-btn').classList.add('hidden');
         banner('比賽結束！', 'finish');
         sfx.finish();
+        { const win = m.score.red === m.score.blue ? null : m.score.red > m.score.blue ? 'red' : 'blue';
+          const star = win && m.players.filter((p) => p.team === win).sort((a, b) => (b.goals || 0) - (a.goals || 0))[0];
+          if (star) quips.say(star.id, star.chara, 'win', { force: true }); }
         setTimeout(showResults, 1600);
         break;
       default:
@@ -250,6 +263,7 @@ function updateFx(dt) {
   const m = S.match;
   ftime += dt;
   fx.update(dt);
+  quips.update(dt);
   if (ambient) ambient.update(dt);
   // 平常偶爾有一兩個閃光
   if (Math.random() < dt * 1.5) { const sp = crowdSpot(); flashes.push({ ...sp, t: ftime, life: 0.3, r: 7 + Math.random() * 5 }); }
@@ -286,6 +300,7 @@ function render(now, dt) {
   }
   for (const p of m.players) drawPlayerTag(ctx, p);
   fx.drawAir(ctx);
+  quips.draw(ctx, (id) => { const p = m.players.find((q) => q.id === id); return p ? { x: p.x, y: p.y - 106 } : null; }, { size: 20, bounds: { w: WORLD_W, h: WORLD_H } });
   if (ambient) ambient.draw(ctx);
 }
 

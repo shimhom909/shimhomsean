@@ -3,6 +3,7 @@
 import { WORLD_W, WORLD_H, DODGE, TEAMS, ROUND_OPTIONS, BALL_OPTIONS, COURT, DodgeMatch, assignTeams, maxBalls, SPECIALS } from './dodge.js';
 import { drawGym, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
 import { FX } from './fx.js';
+import { Quips } from './quips.js';
 import { playMove, MOVE_WORDS } from './moves.js';
 import { whenCharasLoaded, charaImg, charaCard } from './characters.js';
 import { sfx, tone } from './audio.js';
@@ -88,6 +89,7 @@ S.match = null;
 // ── 比賽 ─────────────────────────────────────────────
 
 const fx = new FX();
+const quips = new Quips();     // 角色吐槽泡泡
 const WOOD = '#f1d6a6';
 
 function startMatch() {
@@ -99,6 +101,7 @@ function startMatch() {
   S.results = null;
   S.phase = 'play';
   fx.clear();
+  quips.clear();
   SLOW.cut = null; SLOW.slowT = 0; SLOW.impactT = 0;
   resetHud();
   $('end-btn').classList.remove('hidden');
@@ -123,6 +126,7 @@ function handleEvents() {
       case 'go':
         bigText('開打！', 'go'); sfx.go();
         room.broadcast({ t: 'fx', k: 'go' });
+        quips.opening(m.players.filter((p) => !p.out), 2);
         break;
       case 'pick': {
         tone(520, 0.05, { type: 'triangle', vol: 0.05 });
@@ -159,6 +163,7 @@ function handleEvents() {
       case 'special': {
         const p = byId(e.id);
         SLOW.cut = { chara: e.chara, name: e.name, team: e.team }; SLOW.cutT = 0;
+        if (p) quips.say(p.id, p.chara, 'special', { force: true });
         SLOW.slowT = 0.5;
         sfx.whoosh();
         tone(220, 0.3, { type: 'sawtooth', vol: 0.05, slide: 3 });
@@ -207,6 +212,8 @@ function handleEvents() {
         else if (a && !a.bot) toast(`${a.name} 打中 ${v.name}！`, a.color);
         room.sendTo(e.id, { t: 'fx', k: 'hitOut', name: a ? a.name : '' });
         if (a) room.sendTo(a.id, { t: 'fx', k: 'dhit', name: v ? v.name : '' });
+        if (v) quips.say(v.id, v.chara, 'out');
+        if (a) quips.say(a.id, a.chara, 'ko', { chance: e.special ? 1 : 0.45 });
         break;
       }
       case 'catch': {
@@ -221,6 +228,7 @@ function handleEvents() {
         fx.sparks(e.x, e.y - 20, { n: 10, speed: 220, color: '#ffcf33' });
         if (c && !c.bot && !e.special) toast(`${c.name} 接住了！`, c.color);
         room.sendTo(e.id, { t: 'fx', k: 'caught', special: e.special ? 1 : 0 });
+        if (c) quips.say(c.id, c.chara, 'phew', { chance: e.special ? 1 : 0.6 });
         break;
       }
       case 'caughtOut': {
@@ -228,6 +236,7 @@ function handleEvents() {
         fx.float(e.x, e.y - 60, '被接殺！', { color: '#ff70a6', size: 24 });
         if (t && !t.bot) toast(`${t.name} 的球被 ${c ? c.name : ''} 接住，出局！`, t.color);
         room.sendTo(e.id, { t: 'fx', k: 'caughtOut', name: c ? c.name : '' });
+        if (t) quips.say(t.id, t.chara, 'out', { force: true });
         break;
       }
       case 'revive': {
@@ -238,6 +247,7 @@ function handleEvents() {
         fx.confetti(e.x, e.y, { n: 14, speed: 200, up: 260, size: 0.8 });
         if (p && !p.bot) toast(e.how === 'catch' ? `${p.name} 被隊友救回內場！` : `${p.name} 從外場打中人，回到內場！`, p.color);
         room.sendTo(e.id, { t: 'fx', k: 'revive', how: e.how });
+        if (p) quips.say(p.id, p.chara, 'item', { chance: 0.5 });
         break;
       }
       case 'pass':
@@ -258,6 +268,9 @@ function handleEvents() {
           fx.confetti(x, 460, { n: 60, colors: [team.color, '#fbf1d8', '#ffcf33'], speed: 480, size: 1.3 });
           bigText(`${team.name}拿下這局！`, 'go small goal-' + e.team);
           banner(e.timeUp ? `時間到！內場人多的${team.name}贏` : `${team.name}把對手全部打光！`, e.team === 'blue' ? 'finish' : '');
+          const ws = m.players.filter((p) => p.team === e.team && !p.out);
+          const w = ws[Math.floor(Math.random() * ws.length)];
+          if (w) quips.say(w.id, w.chara, 'win', { force: true });
         } else {
           bigText('平手！', 'go small');
           banner('時間到，內場人數一樣');
@@ -357,6 +370,7 @@ function render(now, dt) {
   const m = S.match;
   if (S.phase === 'play') for (const b of m.balls) if (b.live && b.special) specialTrail(b, dt);
   fx.update(dt);
+  quips.update(dt);
   const [sx, sy] = fx.shakeOffset();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (sx || sy) { ctx.fillStyle = '#1b1a1f'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
@@ -378,6 +392,7 @@ function render(now, dt) {
   for (const b of m.balls) if (b.live) drawDodgeball(ctx, b, t);
   for (const p of m.players) drawDodgerTag(ctx, p, t);
   fx.drawAir(ctx);
+  quips.draw(ctx, (id) => { const p = m.players.find((q) => q.id === id); return p ? { x: p.x, y: p.y - 112 } : null; }, { size: 20, bounds: { w: WORLD_W, h: WORLD_H } });
   if (SLOW.impactT > 0) { drawImpact(ctx, SLOW.impact, SLOW.impactT / 0.16, t); SLOW.impactT -= dt; }
   if (SLOW.cut) { if (!drawCutIn(ctx, SLOW.cut, SLOW.cutT)) SLOW.cut = null; SLOW.cutT += dt; }
 }

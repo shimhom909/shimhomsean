@@ -12,6 +12,7 @@ import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtTime } from './hud.js';
 import { chipRow, markChips } from './host-kit.js';
 import { FX } from './fx.js';
+import { Quips } from './quips.js';
 import { ITEMS } from './items.js';
 import { drawItemBox, drawSlick, drawShot, drawShield, drawDizzy, itemIcon } from './items-render.js';
 
@@ -28,6 +29,7 @@ function getTrack(id) {
 const G = { trackId: TRACKS[0].id, laps: 3, mode: 'race' };
 const MODES = ['race', 'items'];
 const fx = new FX({ max: 600 });
+const quips = new Quips();     // 角色吐槽泡泡
 
 const room = createRoom({
   game: 'racer',
@@ -129,6 +131,7 @@ function startRace() {
   S.phase = 'play';
   particles.length = 0;
   fx.clear();
+  quips.clear();
   finalLapShown = false;
   resetHud();
   $('end-btn').classList.remove('hidden');
@@ -151,6 +154,7 @@ function handleRaceEvents() {
       bigText('GO!', 'go');
       sfx.go();
       room.broadcast({ t: 'fx', k: 'go' });
+      quips.opening(race.cars.map((c) => ({ id: c.id, chara: charas.get(c.id) })), 2);
     } else if (e.type === 'lap') {
       const car = race.cars.find((c) => c.id === e.id);
       if (car && !car.bot) {
@@ -167,6 +171,7 @@ function handleRaceEvents() {
       if (car) toast(`🏁 ${car.name} 第 ${e.place} 名抵達！`, car.color);
       if (car && e.place <= 3) fx.confetti(car.x, car.y, { n: e.place === 1 ? 60 : 30, up: 260, speed: 260, life: 1.6 });
       if (e.place === 1 && car) banner(`FINISH! ${car.name}`, 'finish');
+      if (car) quips.say(car.id, charas.get(car.id), e.place === 1 ? 'win' : e.place === race.cars.length ? 'out' : 'phew', { force: e.place === 1 });
       sfx.finish();
       room.sendTo(e.id, { t: 'fx', k: 'finish', place: e.place });
     } else if (e.type === 'bump') {
@@ -189,6 +194,7 @@ function handleRaceEvents() {
       if (e.kind && car && !car.bot) { sfx.pickup(); room.sendTo(e.id, { t: 'fx', k: 'box' }); }
     } else if (e.type === 'itemReady') {
       room.sendTo(e.id, { t: 'fx', k: 'itemReady', kind: e.kind });
+      quips.say(e.id, charas.get(e.id), 'item', { chance: 0.3 });
     } else if (e.type === 'use') {
       const car = race.cars.find((c) => c.id === e.id);
       if (!car) continue;
@@ -219,6 +225,8 @@ function handleRaceEvents() {
         toast(`💫 ${car.name} 被${who}${e.cause === 'oil' ? '滑倒' : '打中'}了！`, car.color);
       }
       room.sendTo(e.id, { t: 'fx', k: 'spin', cause: e.cause });
+      quips.say(car.id, charas.get(car.id), 'hit', { chance: 0.6 });
+      if (by && by.id !== car.id) quips.say(by.id, charas.get(by.id), 'ko', { chance: 0.5 });
       if (by && by.id !== car.id) room.sendTo(by.id, { t: 'fx', k: 'itemHit', name: car.name });
     } else if (e.type === 'block') {
       fx.ring(e.x, e.y, { r0: 14, r1: 60, life: 0.4, w: 4, color: '#7fd6ff' });
@@ -452,6 +460,13 @@ function render() {
       ctx.fillText('⚠ 逆向！', sx, sy + fs * 2);
     }
   }
+  // 吐槽泡泡：在名牌上面（螢幕座標）
+  quips.draw(ctx, (id) => {
+    const car = race.cars.find((c) => c.id === id);
+    if (!car) return null;
+    const [px, py] = toScreen(car.x, car.y);
+    return { x: px + qx, y: py + qy - fs * 3.1 };
+  }, { size: fs * 1.15, bounds: { w: canvas.width / view.dpr, h: canvas.height / view.dpr } });
 }
 
 // 夜景賽道：每台車前面照出一道車燈光（煞車時車尾也會亮，畫在車上）
@@ -559,6 +574,7 @@ function frame(now) {
     }
     updateParticles(dt);
     fx.update(dt);
+    quips.update(dt);
     render();
     updateHud(now);
   }

@@ -574,3 +574,51 @@ test('分隊：選了隊的照選的，其餘平均分；大家都選同一隊�
   const m = new SoccerMatch(es.map((e) => ({ ...e, name: e.id, color: '#fff', chara: 'cat' })), 1, { teams: t1, rand: () => 0.5 });
   assert.deepEqual(m.players.filter((p) => p.team === 'blue').map((p) => p.id).slice(0, 2), ['a', 'b']);
 });
+
+// ── 角色吐槽泡泡 ─────────────────────────────────────
+
+import { QUIPS, QUIP_EVENTS, Quips, quipFor } from '../js/quips.js';
+import { CHARACTERS as QUIP_CHARAS } from '../js/characters.js';
+
+test('吐槽泡泡：六個角色每種事件都有台詞，而且夠短放得進泡泡', () => {
+  for (const c of QUIP_CHARAS) {
+    const set = QUIPS[c.id];
+    assert.ok(set, `${c.id} 沒有台詞`);
+    for (const ev of QUIP_EVENTS) {
+      assert.ok(Array.isArray(set[ev]) && set[ev].length >= 1, `${c.id} 缺少 ${ev}`);
+      for (const line of set[ev]) assert.ok(line.length > 0 && line.length <= 12, `${c.id}/${ev}「${line}」太長`);
+    }
+  }
+});
+
+test('吐槽泡泡：同一個角色同一種事件不會連續講同一句', () => {
+  let prev = null;
+  let seq = 0;
+  const rand = () => [0.01, 0.02, 0.6, 0.61, 0.3][seq++ % 5];
+  for (let i = 0; i < 20; i++) {
+    const q = quipFor('cat', 'ko', rand);
+    assert.notEqual(q, prev);
+    prev = q;
+  }
+});
+
+test('吐槽泡泡：同一個人要冷卻、畫面最多幾個泡泡，進球這種 force 不受限制', () => {
+  const q = new Quips({ cd: 3, max: 2, life: 2, rand: () => 0 });
+  assert.ok(q.say('a', 'cat', 'ko'));
+  assert.equal(q.say('a', 'cat', 'ko'), null, '剛講完要冷卻');
+  assert.ok(q.say('b', 'dog', 'hit'));
+  assert.equal(q.say('c', 'rabbit', 'out'), null, '畫面上已經兩個泡泡');
+  assert.ok(q.say('c', 'rabbit', 'goal', { force: true }), 'force 不受限制');
+  q.update(3.5);
+  assert.equal(q.list.length, 0, '泡泡會消失');
+  assert.ok(q.say('a', 'cat', 'ko'), '冷卻過了可以再講');
+});
+
+test('吐槽泡泡：機率沒中就不講；開場挑幾個人講開場白', () => {
+  const q = new Quips({ rand: () => 0.99 });
+  assert.equal(q.say('a', 'cat', 'hit'), null);
+  const q2 = new Quips({ rand: () => 0.4 });
+  q2.opening([{ id: 'a', chara: 'cat' }, { id: 'b', chara: 'dog' }, { id: 'c', chara: 'alpaca' }], 2);
+  assert.equal(q2.list.length, 2);
+  for (const b of q2.list) assert.ok(QUIPS[{ a: 'cat', b: 'dog', c: 'alpaca' }[b.id]].start.includes(b.text));
+});

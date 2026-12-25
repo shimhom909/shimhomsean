@@ -3,6 +3,7 @@
 import { ARENAS, ARENA_W, ARENA_H, BRAWL, SP, Match, arenaById, weaponById, POWERS, specialOf } from './brawl.js';
 import { attachPost } from './post.js';
 import { FX, Ambient } from './fx.js';
+import { Quips } from './quips.js';
 import { playMove, markAttack } from './moves.js';
 import { brawlBotInput } from './brawl-ai.js';
 import {
@@ -95,6 +96,7 @@ function refreshSettingsUI() {
 const flash = new Map();       // 被打中時閃白→打人者的顏色 { t, color }
 const hurt = new Map();        // 受擊後仰 { at, a, dmg }
 const stains = new Map();      // 身上沾到的漆
+const quips = new Quips();     // 角色吐槽泡泡
 const downs = [];              // 被擊倒、躺在地上的角色
 const fx = new FX();
 let ambient = null;
@@ -119,6 +121,7 @@ function startMatch() {
   flash.clear(); hurt.clear(); stains.clear(); downs.length = 0;
   freeze = 0; slow = { t: 0, k: 1 }; cam = null;
   fx.clear();
+  quips.clear();
   const [amb, dens] = AMBIENT_OF[S.match.arena.theme] || AMBIENT_OF.rooftop;
   ambient = new Ambient(amb, { alpha: 0.85, density: dens });
   feed.length = 0;
@@ -174,6 +177,7 @@ function handleEvents() {
       case 'go':
         bigText('開打！', 'go'); sfx.go();
         room.broadcast({ t: 'fx', k: 'go' });
+        quips.opening(m.players, 2);
         break;
       case 'shot': {
         const now = performance.now();
@@ -198,6 +202,7 @@ function handleEvents() {
         if (by) addStain(e.id, by.color, e.a);
         if (e.x != null) fx.sparks(e.x, e.y - 20, { n: e.dmg > 30 ? 9 : 4, color: by ? by.color : '#ffd54f', dir: e.a, arc: 1.4, speed: 260, life: 0.3 });
         if (e.dmg > 30) { fx.float(e.x, e.y - 76, '-' + e.dmg, { size: 24, color: '#fbf1d8', life: 0.8, rise: 40 }); fx.shake(4, 0.15); }
+        { const v = byId(e.id); if (v && v.hp > 0) quips.say(v.id, v.chara, 'hit', { chance: e.dmg > 30 ? 0.35 : 0.08 }); }
         room.sendTo(e.id, { t: 'fx', k: 'hit', dmg: e.dmg });
         break;
       }
@@ -228,6 +233,7 @@ function handleEvents() {
         if (!p) break;
         const sp = specialOf(p.chara);
         cutIn(p, sp);
+        quips.say(p.id, p.chara, 'special');
         sfx.whoosh();
         markAttack('brawl' + p.id);
         playMove(fx, p.chara, p.x + Math.cos(e.a) * 30, p.y - 14 + Math.sin(e.a) * 30, e.a, { scale: 1.6 });
@@ -304,7 +310,9 @@ function handleEvents() {
         const dir = Math.cos(e.a || 0) >= 0 ? 1 : -1;
         const st = [...(stains.get(e.id) || [])];
         for (let i = 0; i < 3; i++) st.push({ wu: 0.3 + Math.random() * 0.4, v: 0.3 + Math.random() * 0.5, r: 0.12 + Math.random() * 0.06, color: e.color, seed: Math.floor(Math.random() * 1e6) });
-        downs.push({ chara: v.chara, x: e.x, y: e.y, a: e.a || 0, paint: e.color, start: clock, stains: st.map((s) => ({ ...s, u: dir < 0 ? 1 - s.wu : s.wu })) });
+        if (k) quips.say(k.id, k.chara, 'ko', { chance: k.streak >= 2 ? 1 : undefined });
+        quips.say(v.id, v.chara, 'out');
+        downs.push({ id: v.id, chara: v.chara, x: e.x, y: e.y, a: e.a || 0, paint: e.color, start: clock, stains: st.map((s) => ({ ...s, u: dir < 0 ? 1 - s.wu : s.wu })) });
         stains.delete(e.id);
         hurt.delete(e.id);
         // 打擊感：停格一下；用必殺技、連殺或最後 10 秒的擊倒再加慢動作和鏡頭拉近
@@ -323,12 +331,14 @@ function handleEvents() {
         sfx.lap();
         room.sendTo(e.id, { t: 'fx', k: 'power', kind: e.kind });
         if (p && !p.bot) toast(`${p.name} 撿到 ${POWERS[e.kind].name}！`, p.color);
+        if (p) quips.say(p.id, p.chara, 'item');
         break;
       }
       case 'done':
         $('end-btn').classList.add('hidden');
         banner('時間到！', 'finish');
         sfx.finish();
+        { const w = m.standings()[0]; if (w) quips.say(w.id, w.chara, 'win', { force: true }); }
         setTimeout(showResults, 1600);
         break;
       default:
@@ -436,6 +446,7 @@ function render(dt) {
   const m = S.match;
   clock += dt;
   fx.update(dt);
+  quips.update(dt);
   if (ambient) ambient.update(dt);
   const [sx, sy] = fx.shakeOffset();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -521,6 +532,13 @@ function render(dt) {
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
   for (const p of alive) drawFighterTag(ctx, p, rank.get(p.id));
   fx.drawAir(ctx);
+  // 吐槽泡泡：活著的人在名牌上面，剛被打倒的在倒地的地方
+  quips.draw(ctx, (id) => {
+    const p = m.players.find((q) => q.id === id);
+    if (p && p.alive && !p.jump) return { x: p.x, y: (p._tagY ?? p.y - 96) - 6 };
+    const d = downs.find((q) => q.id === id);
+    return d ? { x: d.x, y: d.y - 50 } : null;
+  }, { size: 21, bounds: { w: ARENA_W, h: ARENA_H } });
   if (ambient) ambient.draw(ctx);
 }
 
