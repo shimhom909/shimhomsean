@@ -2,6 +2,7 @@
 // 都畫在賽道（世界）座標；textRot 是直立手機把賽道轉 90 度時，讓字轉回正的角度。
 
 import { INK } from './render.js';
+import { drawBirdsCircle } from './gags.js';
 import { ITEMS, ITEM } from './items.js';
 
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", sans-serif';
@@ -152,22 +153,9 @@ export function drawShield(ctx, car, time) {
 }
 
 // 打轉中：頭上繞圈的小星星
+// 被打到轉圈：車子上面有小鳥轉圈圈（暈頭轉向）
 export function drawDizzy(ctx, car, time) {
-  ctx.save();
-  ctx.translate(car.x, car.y);
-  for (let i = 0; i < 3; i++) {
-    const a = time * 7 + (i / 3) * Math.PI * 2;
-    const x = Math.cos(a) * 22, y = Math.sin(a) * 10 - 4;
-    ctx.fillStyle = '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const b = (k / 10) * Math.PI * 2 - Math.PI / 2;
-      const rr = k % 2 ? 2.6 : 6;
-      ctx.lineTo(x + Math.cos(b) * rr, y + Math.sin(b) * rr);
-    }
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  ctx.restore();
+  drawBirdsCircle(ctx, car.x, car.y - 6, time, { r: 24, ry: 10, n: 3, scale: 0.85, speed: 6 });
 }
 
 // 名牌旁邊的道具小圖示（螢幕座標）：抽道具時會快速切換

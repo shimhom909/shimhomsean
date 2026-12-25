@@ -4,6 +4,7 @@ import { WORLD_W, WORLD_H, DODGE, TEAMS, ROUND_OPTIONS, BALL_OPTIONS, COURT, Dod
 import { drawGym, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
 import { FX } from './fx.js';
 import { Quips } from './quips.js';
+import { drawLump, drawSoul } from './gags.js';
 import { giveAwards, awardHTML } from './awards.js';
 import { playMove, MOVE_WORDS } from './moves.js';
 import { whenCharasLoaded, charaImg, charaCard } from './characters.js';
@@ -91,6 +92,7 @@ S.match = null;
 
 const fx = new FX();
 const quips = new Quips();     // 角色吐槽泡泡
+const bonks = new Map();       // 被球打中：頭上腫包、靈魂飄出來（id → 時間）
 const WOOD = '#f1d6a6';
 
 function startMatch() {
@@ -103,6 +105,7 @@ function startMatch() {
   S.phase = 'play';
   fx.clear();
   quips.clear();
+  bonks.clear();
   SLOW.cut = null; SLOW.slowT = 0; SLOW.impactT = 0;
   resetHud();
   $('end-btn').classList.remove('hidden');
@@ -213,7 +216,7 @@ function handleEvents() {
         else if (a && !a.bot) toast(`${a.name} 打中 ${v.name}！`, a.color);
         room.sendTo(e.id, { t: 'fx', k: 'hitOut', name: a ? a.name : '' });
         if (a) room.sendTo(a.id, { t: 'fx', k: 'dhit', name: v ? v.name : '' });
-        if (v) quips.say(v.id, v.chara, 'out');
+        if (v) { quips.say(v.id, v.chara, 'out'); bonks.set(v.id, performance.now() / 1000); }
         if (a) quips.say(a.id, a.chara, 'ko', { chance: e.special ? 1 : 0.45 });
         break;
       }
@@ -391,6 +394,22 @@ function render(now, dt) {
     }
   }
   for (const b of m.balls) if (b.live) drawDodgeball(ctx, b, t);
+  // 被打中的人：頭上鼓一個包、靈魂從頭頂飄出來又被吸回去
+  const nowS = performance.now() / 1000;
+  for (const p of m.players) {
+    const b0 = bonks.get(p.id);
+    if (b0 == null) continue;
+    const u = nowS - b0;
+    if (u > 2.4) { bonks.delete(p.id); continue; }
+    ctx.save();
+    ctx.globalAlpha = u > 2.1 ? (2.4 - u) / 0.3 : 1;
+    drawLump(ctx, p.x + 8, p.y - 82, u / 2.4, { scale: 1.1 });
+    if (u < 1.6) {
+      const k = u / 1.6, rise = k < 0.6 ? k / 0.6 : 1 - (k - 0.6) / 0.4;
+      drawSoul(ctx, p.x - 4, p.y - 86 - rise * 50, { alpha: 0.85 * Math.min(1, u * 5), scale: 1.05, t: u });
+    }
+    ctx.restore();
+  }
   for (const p of m.players) drawDodgerTag(ctx, p, t);
   fx.drawAir(ctx);
   quips.draw(ctx, (id) => { const p = m.players.find((q) => q.id === id); return p ? { x: p.x, y: p.y - 112 } : null; }, { size: 20, bounds: { w: WORLD_W, h: WORLD_H } });

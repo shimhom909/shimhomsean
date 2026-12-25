@@ -62,6 +62,7 @@ S.match = null;
 
 const fx = new FX();
 const quips = new Quips();     // 角色吐槽泡泡
+const LAND_WORDS = ['咚！', '砰！', 'ㄎㄧㄤ！', '嗚哇！', '啪嘰！'];
 let ambient = null;
 const squash = new Map();       // 被撞到時壓扁一下
 const BUMP_WORDS = ['BAM!', 'POW!', 'WHAM!', 'SLAM!', 'BONK!'];
@@ -176,6 +177,8 @@ function handleEvents() {
         if (theme === 'foam') { fx.splash(e.x, e.y + 6, { n: 20, color: '#ffffff' }); fx.stars(e.x, e.y - 20, { n: 6, color: '#ffffff', speed: 120 }); }
         else if (theme === 'roof') { fx.splash(e.x, e.y + 8, { n: 12, color: '#bcd9e6' }); fx.dust(e.x, e.y + 8, { n: 6, color: '#c9cdd6', size: 14, speed: 90 }); }
         else { fx.dust(e.x, e.y + 8, { n: 10, color: '#8a86a6', size: 16, speed: 100 }); fx.debris(e.x, e.y, { n: 6, colors: ['#c3c6cf', '#1b1a1f'] }); }
+        // 摔出場外落地的狀聲字
+        fx.pop(e.x, e.y - 30, LAND_WORDS[Math.floor(Math.random() * LAND_WORDS.length)], { r: 34, dy: -56, fill: '#fbf1d8', color: '#e23a2c' });
         fx.pop(e.x, e.y - 40, 'THUD!', { r: 34, fill: '#fbf1d8', color: '#1b1a1f', life: 0.6, dy: -40 });
         fx.shake(6, 0.2);
         sfx.bump();

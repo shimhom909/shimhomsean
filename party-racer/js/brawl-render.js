@@ -5,6 +5,7 @@ import { ARENA_W, ARENA_H, BRAWL, POWERS, SP } from './brawl.js';
 import { charaImage } from './characters.js';
 import { flipFor, posePop } from './sprites.js';
 import { attacking } from './moves.js';
+import { drawLetter, drawTomb, drawWhiteFlag } from './gags.js';
 
 const INK = '#1d1c22';
 
@@ -1952,7 +1953,7 @@ function drawZzz(ctx, x, y, time) {
 
 // 被擊倒：往後飛、轉成躺平、全身沾滿對手的漆、頭上轉星星，最後靈魂飄走、淡出
 // d: { chara, color(被擊倒的人), paint(打人者的顏色), x, y, a(被打的方向), age(秒), stains }
-export const DOWN_TIME = 1.5;
+export const DOWN_TIME = 2.1;
 export function drawDowned(ctx, d, { res = 2 } = {}) {
   const img = charaImage(d.chara, 'sprite');
   if (!img || !img.complete || !img.naturalWidth) return;
@@ -2001,6 +2002,22 @@ export function drawDowned(ctx, d, { res = 2 } = {}) {
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = INK;
       ctx.beginPath(); ctx.arc(gx - 3, gy - 1, 1.6, 0, Math.PI * 2); ctx.arc(gx + 3, gy - 1, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 搞笑擊倒（每次隨機一種）：辭呈飛走／腳邊長出「已讀不回」墓碑／頭那邊插一支投降白旗
+  if (d.gag) {
+    ctx.save();
+    ctx.globalAlpha = fade;
+    if (d.gag === 'letter' && t > 0.12) {
+      const u = Math.min(1, (t - 0.12) / 1.5);
+      const lx = x + dir * H * 0.3 - dir * (10 + u * 110) + Math.sin(u * 13) * 12;
+      const ly = y - 34 - Math.sin(Math.min(1, u * 1.8) * Math.PI / 2) * 96 + u * u * 34;
+      drawLetter(ctx, lx, ly, { rot: Math.sin(u * 11) * 0.55 - dir * u * 1.6, scale: 1.15, alpha: u > 0.85 ? (1 - u) / 0.15 : 1 });
+    } else if (d.gag === 'tomb' && t > 0.45) {
+      drawTomb(ctx, x - dir * 30, y - 2, Math.min(1, (t - 0.45) / 0.35), { scale: 1.1 });
+    } else if (d.gag === 'flag' && t > 0.42) {
+      drawWhiteFlag(ctx, x + dir * (H * 1.05 + 22), y - 2, t, { k: Math.min(1, (t - 0.42) / 0.3), scale: 1.1 });
     }
     ctx.restore();
   }

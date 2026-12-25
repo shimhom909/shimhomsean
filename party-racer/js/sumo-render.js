@@ -5,6 +5,7 @@
 
 import { WORLD_W, WORLD_H, CENTER, SUMO, RING, FLOOR } from './sumo.js';
 import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { drawBirdsCircle, drawWhiteFlag, drawLifeRing } from './gags.js';
 import { attacking } from './moves.js';
 
 const SCALE = 0.34;          // Q 版圖縮放（世界單位／像素）
@@ -844,23 +845,24 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
   return H;
 }
 
-// 被丟出場外：躺在場邊，頭上轉星星（泡泡池裡只露出上半身）
+// 被丟出場外：躺在場邊，頭上小鳥轉圈、腳邊插一支投降白旗（泡泡池裡套著救生圈、只露出上半身）
 function drawDowned(ctx, p, time, fx) {
   const dir = p.side === 'w' ? -1 : 1;
   const rot = dir * Math.PI * 0.5;
   ctx.save();
   if (fx.water) {
-    drawChibi(ctx, { x: p.x, y: p.y + 4, chara: p.chara, color: p.color, scale: SCALE * 0.9, rot: Math.sin(time * 3 + p.x) * 0.15, ring: null, ringW: 0.1, alpha: 0.95 });
+    const bob = Math.sin(time * 3 + p.x) * 3;
+    drawLifeRing(ctx, p.x, p.y - 14 + bob, 30, 11, { w: 9, part: 'back' });
+    drawChibi(ctx, { x: p.x, y: p.y + 4 + bob, chara: p.chara, color: p.color, scale: SCALE * 0.9, rot: Math.sin(time * 3 + p.x) * 0.15, ring: null, ringW: 0.1, alpha: 0.95 });
+    drawLifeRing(ctx, p.x, p.y - 14 + bob, 30, 11, { w: 9, part: 'front' });
     const rand = seeded(Math.round(p.x + p.y));
     foamBlob(ctx, p.x, p.y + 4, 40, rand);
     foamBlob(ctx, p.x - 26, p.y - 2, 26, rand);
     foamBlob(ctx, p.x + 28, p.y + 2, 24, rand);
   } else {
+    drawWhiteFlag(ctx, p.x - dir * 52, p.y + 6, time + p.x * 0.01, { scale: 1.1 });
     const H = drawChibi(ctx, { x: p.x - dir * 30, y: p.y + 8, chara: p.chara, color: p.color, scale: SCALE * 0.92, rot, ring: null, ringW: 0.1, alpha: 0.95 });
-    for (let k = 0; k < 3; k++) {
-      const a = time * 5 + (k / 3) * Math.PI * 2;
-      star(ctx, p.x - dir * 30 + dir * H * 0.78 + Math.cos(a) * 18, p.y - 20 + Math.sin(a) * 6, 6, '#ffcf33');
-    }
+    drawBirdsCircle(ctx, p.x - dir * 30 + dir * H * 0.78, p.y - 22, time + p.x * 0.01, { r: 22, ry: 7, n: 3, scale: 0.95 });
   }
   ctx.restore();
 }

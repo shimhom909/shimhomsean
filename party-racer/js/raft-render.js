@@ -4,6 +4,7 @@
 
 import { RIVER, RAFT, OBSTACLES, riverX, RaftMatch } from './raft.js';
 import { drawChibi, drawNameTag, INK } from './sprites.js';
+import { drawLifeRing } from './gags.js';
 import { charaImage } from './characters.js';
 
 export const WORLD_W = 1600, WORLD_H = 900;
@@ -618,12 +619,16 @@ function drawRaft(ctx, cam, p, o) {
   const ih = img && img.naturalHeight ? img.naturalHeight : 390;
   const scale = (1.35 * fc.s) / ih;
   const sink = (o.out ? 0.1 : 0.45) * fc.s;
+  // 翻船的人套著救生圈（後半圈在角色後面、前半圈在前面）
+  const ringY = fc.y + sink - 0.42 * fc.s, ringRx = 0.42 * fc.s, ringRy = 0.16 * fc.s, ringW = Math.max(3, 0.11 * fc.s);
+  if (o.out) drawLifeRing(ctx, fc.x, ringY, ringRx, ringRy, { w: ringW, part: 'back' });
   drawChibi(ctx, {
     x: fc.x, y: fc.y + sink, chara: p.chara, color: p.color, scale, ring: null, ringW: 0,
     faceLeft: o.faceLeft, squash: o.squash || 0, pose: o.pose, key: 'raft' + p.id,
     rot: o.out ? Math.sin(o.t * 2) * 0.12 + 0.25 : o.tilt || 0,
   });
   const headY = fc.y + sink - 1.35 * fc.s;
+  if (o.out) drawLifeRing(ctx, fc.x, ringY, ringRx, ringRy, { w: ringW, part: 'front' });
   if (!o.out) {
     // 前面那半圈船身（蓋在角色的腳前面）
     const nOut = raftNear(x, z, RIVER.raftHalf, RIVER.raftLen, 0.55);

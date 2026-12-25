@@ -4,6 +4,7 @@ import { ARENAS, ARENA_W, ARENA_H, BRAWL, SP, Match, arenaById, weaponById, POWE
 import { attachPost } from './post.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
+import { KO_GAGS } from './gags.js';
 import { giveAwards, awardHTML } from './awards.js';
 import { playMove, markAttack } from './moves.js';
 import { brawlBotInput } from './brawl-ai.js';
@@ -313,7 +314,7 @@ function handleEvents() {
         for (let i = 0; i < 3; i++) st.push({ wu: 0.3 + Math.random() * 0.4, v: 0.3 + Math.random() * 0.5, r: 0.12 + Math.random() * 0.06, color: e.color, seed: Math.floor(Math.random() * 1e6) });
         if (k) quips.say(k.id, k.chara, 'ko', { chance: k.streak >= 2 ? 1 : undefined });
         quips.say(v.id, v.chara, 'out');
-        downs.push({ id: v.id, chara: v.chara, x: e.x, y: e.y, a: e.a || 0, paint: e.color, start: clock, stains: st.map((s) => ({ ...s, u: dir < 0 ? 1 - s.wu : s.wu })) });
+        downs.push({ id: v.id, gag: KO_GAGS[Math.floor(Math.random() * KO_GAGS.length)], chara: v.chara, x: e.x, y: e.y, a: e.a || 0, paint: e.color, start: clock, stains: st.map((s) => ({ ...s, u: dir < 0 ? 1 - s.wu : s.wu })) });
         stains.delete(e.id);
         hurt.delete(e.id);
         // 打擊感：停格一下；用必殺技、連殺或最後 10 秒的擊倒再加慢動作和鏡頭拉近
