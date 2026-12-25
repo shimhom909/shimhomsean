@@ -1,11 +1,11 @@
-// 彩彈大亂鬥：俯視射擊的完整規則（移動、射擊、衝刺、道具、擊倒與復活、計分）。
+// 彩彈大亂鬥：俯視射擊的完整規則（移動、射擊、衝刺、道具、必殺技、場地機關、擊倒與復活、計分）。
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
 
 export const ARENA_W = 1600;
 export const ARENA_H = 900;
 
 export const BRAWL = {
-  radius: 18,          // 角色碰撞半徑
+  radius: 20,          // 角色碰撞半徑
   speed: 235,          // 移動速度
   hp: 100,
   respawn: 3,          // 被擊倒後幾秒復活
@@ -20,6 +20,24 @@ export const BRAWL = {
   bombRadius: 170,     // 彩漆炸彈的範圍
   bombDmg: 46,         // 正中心的傷害（邊緣剩一半）
   buffTime: 7,         // 連射加速、加速鞋、三向彈持續幾秒
+  knock: 6,            // 被打中往後退：每點傷害給多少速度
+  knockMax: 320,
+  // 必殺技集氣（滿 100 可以放）
+  spMax: 100,
+  spDeal: 0.18,        // 打中對手：每點傷害
+  spTake: 0.12,        // 被打中：每點傷害（越被打越快集滿，比較好翻盤）
+  spKo: 8,             // 擊倒一人
+  spRegen: 0.7,        // 每秒自然增加
+  // 場地機關
+  crateHp: 60,         // 木箱耐久
+  crateBack: 18,       // 打破後幾秒長回來
+  padR: 28,            // 彈跳板大小
+  padTime: 0.62,       // 彈跳飛行時間（期間子彈打不到）
+  padHeight: 120,      // 飛多高（畫面用）
+  padCd: 1,            // 落地後多久才能再踩
+  stompR: 64,          // 落地踩踏範圍
+  stompDmg: 14,
+  poolSlow: 0.55,      // 踩在油漆池裡的速度倍率
 };
 
 // ── 武器 ─────────────────────────────────────────────
@@ -58,23 +76,67 @@ export const POWERS = {
 // 連殺播報：連續擊倒幾人（中間沒被擊倒）時的稱號
 export const STREAKS = { 2: '雙殺！', 3: '三連殺！', 4: '四連殺！', 5: '無人能擋！', 7: '傳說級！' };
 
+// ── 必殺技：每個角色一招 ─────────────────────────────
+export const SPECIALS = {
+  cat: { kind: 'homing', name: '死線追擊', desc: '一次射出 6 發會轉彎的追蹤彩彈', color: '#c8702a' },
+  dog: { kind: 'barrage', name: '連發掃射', desc: '2.5 秒超高速連射，又快又準', color: '#ffcf33' },
+  rabbit: { kind: 'pierce', name: '全壘打', desc: '一顆超大彩漆球，一路打穿所有對手', color: '#fbf1d8' },
+  capybara: { kind: 'zen', name: '佛系結界', desc: '張開結界：子彈進來就停住、對手變慢、自己回血', color: '#ffd86b' },
+  raccoon: { kind: 'sleep', name: '催眠枕頭', desc: '往前丟出枕頭炸彈，炸到的對手當場睡著', color: '#9c63c9' },
+  alpaca: { kind: 'nova', name: '崩潰亂射', desc: '往四面八方連噴三圈彩彈', color: '#f4efe2' },
+};
+export const specialOf = (chara) => SPECIALS[chara] || SPECIALS.dog;
+
+// 各招的數值
+export const SP = {
+  homing: { n: 6, dmg: 16, speed: 560, turn: 5, range: 1100, r: 7, fan: 1.8 },
+  barrage: { id: 'barrage', time: 2.5, rate: 0.055, dmg: 7, speed: 1050, spread: 0.06, pellets: 1, range: 780, radius: 5 },
+  pierce: { dmg: 50, speed: 1000, range: 1500, r: 16 },
+  zen: { time: 4, r: 200, heal: 12, shield: 30, slow: 0.5 },
+  sleep: { range: 420, flight: 0.65, r: 170, dmg: 22, time: 1.8 },
+  nova: { waves: 3, n: 14, gap: 0.22, dmg: 11, speed: 700, range: 520, r: 6 },
+};
+
 // ── 場地 ─────────────────────────────────────────────
 // 障礙物以場地中心點對稱擺放，兩邊公平。r：圓形、w/h：方形
 
 function mirrorPlace(list) {
   const out = [];
+  const mp = (q) => (q ? [ARENA_W - q[0], ARENA_H - q[1]] : null);
   for (const o of list) {
     out.push(o);
     if (o.single) continue;
-    if (o.r) out.push({ ...o, x: ARENA_W - o.x, y: ARENA_H - o.y, flip: true });
+    if (o.r) out.push({ ...o, x: ARENA_W - o.x, y: ARENA_H - o.y, flip: true, ...(o.kind === 'curve' ? { pa: mp(o.pa), na: mp(o.na), wall: o.wall + 'm' } : {}) });
     else out.push({ ...o, x: ARENA_W - o.x - o.w, y: ARENA_H - o.y - o.h, flip: true });
   }
   return out;
 }
 
+// 彎曲的矮牆：沿著圓弧排一串互相重疊的小圓（碰撞、擋子彈用），畫的時候連成一道有廣告布條的牆
+// pa / na：前一個、下一個小圓的位置（畫牆用）  u：沿著牆走了多遠（布條花色用）
+function arcWall(id, cx, cy, R, a0, a1) {
+  const step = 15;
+  const n = Math.max(2, Math.round((Math.abs(a1 - a0) * R) / step));
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    pts.push([Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R)]);
+  }
+  return pts.map(([x, y], i) => ({ x, y, r: 12, kind: 'curve', wall: id, seg: i, pa: pts[i - 1] || null, na: pts[i + 1] || null, u: i * step }));
+}
+
+// 彈跳板（x, y → 落點 tx, ty）與油漆池（圓形，會變慢）也一樣對稱
+function mirrorPads(list) {
+  return list.flatMap((p) => [p, { x: ARENA_W - p.x, y: ARENA_H - p.y, tx: ARENA_W - p.tx, ty: ARENA_H - p.ty }]);
+}
+function mirrorPools(list) {
+  return list.flatMap((p) => (p.single ? [p] : [p, { ...p, x: ARENA_W - p.x, y: ARENA_H - p.y, seed: (p.seed || 1) + 7 }]));
+}
+
+// breakable：打得破的木箱（打破會掉道具，過一陣子長回來）
 export const ARENAS = [
   {
-    id: 'rooftop', name: '學園頂樓', desc: '水塔、樓梯間、長椅，掩護多', theme: 'rooftop',
+    id: 'rooftop', name: '學園頂樓', desc: '水塔、樓梯間、長椅，掩護多；鐵絲網子彈穿得過，中間的木箱打得破', theme: 'rooftop',
     spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
     obstacles: mirrorPlace([
       { x: 130, y: 100, w: 180, h: 120, kind: 'stairs' },
@@ -83,11 +145,15 @@ export const ARENAS = [
       { x: 880, y: 110, w: 44, h: 170, kind: 'wall' },
       { x: 250, y: 410, w: 58, h: 58, kind: 'vent' },
       { x: 1210, y: 190, r: 30, kind: 'plant' },
-      { x: 760, y: 402, w: 80, h: 96, kind: 'box', single: true },
+      { x: 980, y: 140, w: 48, h: 48, kind: 'box', breakable: true },
+      { x: 330, y: 340, w: 140, h: 10, kind: 'fence', see: true },
+      { x: 760, y: 402, w: 80, h: 96, kind: 'box', single: true, breakable: true },
     ]),
+    pads: mirrorPads([{ x: 90, y: 300, tx: 600, ty: 330 }]),
+    pools: mirrorPools([{ x: 300, y: 545, r: 52, seed: 3 }]),
   },
   {
-    id: 'shrine', name: '櫻花神社', desc: '櫻花樹與石燈籠，中間是水池', theme: 'shrine',
+    id: 'shrine', name: '櫻花神社', desc: '櫻花樹與石燈籠，中間是水池；香油錢箱打得破', theme: 'shrine',
     spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1040, 710], [560, 190]],
     obstacles: mirrorPlace([
       { x: 620, y: 64, w: 360, h: 100, kind: 'shrine' },
@@ -98,8 +164,43 @@ export const ARENAS = [
       { x: 1150, y: 330, w: 34, h: 34, kind: 'lantern' },
       { x: 250, y: 410, r: 14, kind: 'torii' },
       { x: 250, y: 490, r: 14, kind: 'torii' },
+      { x: 980, y: 430, w: 50, h: 44, kind: 'offer', breakable: true },
       { x: 800, y: 450, r: 66, kind: 'pond', single: true },
     ]),
+    pads: mirrorPads([{ x: 150, y: 120, tx: 700, ty: 300 }]),
+    pools: mirrorPools([{ x: 300, y: 760, r: 54, seed: 5 }]),
+  },
+  {
+    id: 'harbor', name: '港口貨櫃場', desc: '高高的貨櫃擋視線，木箱打破有道具，彈跳板飛過去偷襲', theme: 'harbor',
+    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
+    obstacles: mirrorPlace([
+      { x: 210, y: 150, w: 250, h: 72, kind: 'container', c: 0 },
+      { x: 620, y: 110, w: 72, h: 220, kind: 'container', c: 1 },
+      { x: 140, y: 600, w: 230, h: 72, kind: 'container', c: 2 },
+      { x: 330, y: 350, w: 54, h: 54, kind: 'crate', breakable: true },
+      { x: 384, y: 350, w: 54, h: 54, kind: 'crate', breakable: true },
+      { x: 773, y: 280, w: 54, h: 54, kind: 'crate', breakable: true },
+      { x: 520, y: 470, r: 16, kind: 'bollard' },
+      { x: 480, y: 600, r: 16, kind: 'bollard' },
+    ]),
+    pads: mirrorPads([{ x: 110, y: 280, tx: 560, ty: 420 }, { x: 300, y: 840, tx: 700, ty: 650 }]),
+    pools: mirrorPools([{ x: 800, y: 450, r: 78, single: true, seed: 2 }, { x: 470, y: 760, r: 54, seed: 9 }]),
+  },
+  {
+    id: 'plaza', name: '塗鴉廣場', desc: '彎彎的布條矮牆圍出好幾個小戰場，看板擋子彈、鐵絲網擋人不擋子彈', theme: 'plaza',
+    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
+    obstacles: mirrorPlace([
+      ...arcWall('ring', 800, 450, 150, Math.PI * 1.18, Math.PI * 1.82),
+      ...arcWall('bowl', 360, 450, 190, -Math.PI * 0.33, Math.PI * 0.33),
+      { x: 260, y: 150, w: 150, h: 16, kind: 'board', c: 0 },
+      { x: 960, y: 150, w: 150, h: 16, kind: 'board', c: 1 },
+      { x: 600, y: 210, w: 140, h: 10, kind: 'fence', see: true },
+      { x: 130, y: 620, w: 110, h: 76, kind: 'kiosk', c: 0 },
+      { x: 610, y: 430, w: 44, h: 40, kind: 'crate', breakable: true },
+      { x: 720, y: 770, r: 26, kind: 'plant' },
+    ]),
+    pads: mirrorPads([{ x: 110, y: 200, tx: 560, ty: 330 }]),
+    pools: mirrorPools([{ x: 600, y: 600, r: 50, seed: 4 }]),
   },
 ];
 export function arenaById(id) { return ARENAS.find((a) => a.id === id) || ARENAS[0]; }
@@ -129,9 +230,11 @@ function pushOut(o, p, r) {
   return true;
 }
 
-export function pointBlocked(arena, x, y, r = 0) {
+// field：場地（arena）或比賽（Match，木箱打破後就不擋）——兩者都有 obstacles
+export function pointBlocked(field, x, y, r = 0) {
   if (x < r || y < r || x > ARENA_W - r || y > ARENA_H - r) return true;
-  for (const o of arena.obstacles) {
+  for (const o of field.obstacles) {
+    if (o.broken) continue;
     if (o.r) { if (Math.hypot(x - o.x, y - o.y) < o.r + r) return true; }
     else if (x > o.x - r && x < o.x + o.w + r && y > o.y - r && y < o.y + o.h + r) {
       const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
@@ -161,17 +264,39 @@ function segHitsCircle(x1, y1, x2, y2, o, pad) {
   const t = clamp(((o.x - x1) * dx + (o.y - y1) * dy) / l2, 0, 1);
   return Math.hypot(x1 + dx * t - o.x, y1 + dy * t - o.y) < o.r + pad;
 }
-export function lineOfSight(arena, x1, y1, x2, y2, pad = 0) {
-  for (const o of arena.obstacles) {
+export function lineOfSight(field, x1, y1, x2, y2, pad = 0, ignore = null) {
+  for (const o of field.obstacles) {
+    if (o.broken || o.see || o === ignore) continue;
     if (o.r ? segHitsCircle(x1, y1, x2, y2, o, pad) : segHitsRect(x1, y1, x2, y2, o, pad)) return false;
   }
   return true;
 }
 
+// 這個點在哪個障礙物裡（子彈打中誰；鐵絲網 see 子彈穿得過）
+export function obstacleAt(field, x, y) {
+  for (const o of field.obstacles) {
+    if (o.broken || o.see) continue;
+    if (o.r ? Math.hypot(x - o.x, y - o.y) < o.r : x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h) return o;
+  }
+  return null;
+}
+
+// 點到障礙物邊緣的距離（爆炸波及木箱用）
+export function distToObstacle(o, x, y) {
+  if (o.r) return Math.max(0, Math.hypot(x - o.x, y - o.y) - o.r);
+  const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
+  return Math.hypot(x - cx, y - cy);
+}
+
+export const obstacleCenter = (o) => (o.r ? [o.x, o.y] : [o.x + o.w / 2, o.y + o.h / 2]);
+
 // ── 一場比賽 ─────────────────────────────────────────
 
+const NO_INPUT = { mx: 0, my: 0, ax: 0, ay: 0, d: 0, k: 0 };
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
 export class Match {
-  // entries: [{ id, name, color, chara, weapon, bot }]   chara：角色 id（characters.js）
+  // entries: [{ id, name, color, chara, weapon, bot, lv }]   chara：角色 id（characters.js）
   constructor(arena, entries, duration, { rand = Math.random, botInput = null } = {}) {
     this.arena = arena;
     this.duration = duration;
@@ -183,19 +308,27 @@ export class Match {
     this.events = [];
     this.bullets = [];
     this.powers = [];
+    this.lobs = [];             // 飛在空中的東西（催眠枕頭）
     this.nextPower = 4;
     this.powerSeq = 0;
+    // 這場比賽自己的障礙物（木箱會被打破、再長回來）
+    this.obstacles = arena.obstacles.map((o, i) => ({ ...o, idx: i, hp: o.breakable ? BRAWL.crateHp : 0, broken: false, backAt: 0, hitAt: -9 }));
+    this.pads = (arena.pads || []).map((p, i) => ({ ...p, id: i, usedAt: -9 }));
+    this.pools = arena.pools || [];
     this.players = entries.map((e, i) => {
       const [x, y] = arena.spawns[i % arena.spawns.length];
       return {
         id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
         weapon: weaponById(e.weapon), brain: null,
-        x, y, vx: 0, vy: 0, aim: Math.atan2(ARENA_H / 2 - y, ARENA_W / 2 - x),
+        x, y, vx: 0, vy: 0, z: 0, aim: Math.atan2(ARENA_H / 2 - y, ARENA_W / 2 - x),
         hp: BRAWL.hp, shield: 0, alive: true, respawnAt: 0, protectUntil: 0,
         ko: 0, deaths: 0, lastHitBy: null, lastHitAt: -99, cd: 0,
         dashT: 0, dashCd: 0, dashX: 1, dashY: 0, dashHeld: false,
         rapidUntil: 0, speedUntil: 0, tripleUntil: 0, firing: false, streak: 0, best: 0,
-        input: { mx: 0, my: 0, ax: 0, ay: 0, d: 0 },
+        sp: 0, spHeld: false, specials: 0,
+        barrageUntil: 0, zenUntil: 0, sleepUntil: 0, novaLeft: 0, novaAt: 0,
+        jump: null, padCd: 0,
+        input: { ...NO_INPUT },
       };
     });
   }
@@ -204,7 +337,7 @@ export class Match {
     const p = this.players.find((q) => q.id === id);
     if (!p) return;
     const n = (v) => clamp(+v || 0, -1, 1);
-    p.input = { mx: n(inp.mx), my: n(inp.my), ax: n(inp.ax), ay: n(inp.ay), d: inp.d ? 1 : 0 };
+    p.input = { mx: n(inp.mx), my: n(inp.my), ax: n(inp.ax), ay: n(inp.ay), d: inp.d ? 1 : 0, k: inp.k ? 1 : 0 };
   }
 
   timeLeft() {
@@ -228,17 +361,45 @@ export class Match {
       }
       const inp = p.bot && this.botInput ? this.botInput(this, p, dt) : p.input;
       if (p.bot) p.input = inp;
-      this.movePlayer(p, inp, dt);
+      p.sp = Math.min(BRAWL.spMax, p.sp + BRAWL.spRegen * dt);
+      if (this.time < p.sleepUntil) {
+        // 睡著了：不能動、不能開槍（還是會被打退）
+        this.movePlayer(p, NO_INPUT, dt);
+        p.firing = false;
+        p.dashHeld = !!inp.d; p.spHeld = !!inp.k;
+        continue;
+      }
+      if (p.jump) this.updateJump(p, dt);
+      else this.movePlayer(p, inp, dt);
+      if (!p.alive) continue;
       this.aimAndFire(p, inp, dt);
+      this.trySpecial(p, inp);
+      this.updateNova(p);
+      if (this.time < p.zenUntil) p.hp = Math.min(BRAWL.hp, p.hp + SP.zen.heal * dt);
+      if (!p.jump) this.checkPads(p);
     }
     this.separatePlayers();
     this.updateBullets(dt);
+    this.updateLobs(dt);
+    this.updateCrates();
     this.updatePowers(dt);
 
     if (this.time >= this.duration) {
       this.state = 'done';
       this.events.push({ type: 'done' });
     }
+  }
+
+  inPool(p) {
+    return this.pools.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < q.r);
+  }
+
+  // 移動速度倍率：武器、加速鞋、油漆池、對手的佛系結界
+  speedMul(p) {
+    let k = p.weapon.moveMul * (this.time < p.speedUntil ? 1.32 : 1);
+    if (this.inPool(p)) k *= BRAWL.poolSlow;
+    if (this.players.some((q) => q !== p && q.alive && this.time < q.zenUntil && Math.hypot(q.x - p.x, q.y - p.y) < SP.zen.r)) k *= SP.zen.slow;
+    return k;
   }
 
   movePlayer(p, inp, dt) {
@@ -261,29 +422,74 @@ export class Match {
       p.vx = p.dashX * BRAWL.dashSpeed;
       p.vy = p.dashY * BRAWL.dashSpeed;
     } else {
-      const sp = BRAWL.speed * p.weapon.moveMul * (this.time < p.speedUntil ? 1.32 : 1);
+      const sp = BRAWL.speed * this.speedMul(p);
       const k = Math.min(1, dt * 14);
       p.vx += (mx * sp - p.vx) * k;
       p.vy += (my * sp - p.vy) * k;
     }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    this.keepOut(p);
+  }
+
+  keepOut(p) {
     const r = BRAWL.radius;
-    for (let pass = 0; pass < 2; pass++) for (const o of this.arena.obstacles) pushOut(o, p, r);
+    for (let pass = 0; pass < 2; pass++) for (const o of this.obstacles) if (!o.broken) pushOut(o, p, r);
     p.x = clamp(p.x, r, ARENA_W - r);
     p.y = clamp(p.y, r, ARENA_H - r);
   }
 
+  // ── 彈跳板 ──
+
+  checkPads(p) {
+    if (this.time < p.padCd) return;
+    for (const pad of this.pads) {
+      if (Math.hypot(p.x - pad.x, p.y - pad.y) > BRAWL.padR) continue;
+      p.jump = { x0: p.x, y0: p.y, x1: pad.tx, y1: pad.ty, t: 0 };
+      p.dashT = 0;
+      pad.usedAt = this.time;
+      this.events.push({ type: 'jump', id: p.id, pad: pad.id, x: pad.x, y: pad.y, tx: pad.tx, ty: pad.ty });
+      return;
+    }
+  }
+
+  updateJump(p, dt) {
+    const j = p.jump;
+    j.t += dt;
+    const u = Math.min(1, j.t / BRAWL.padTime);
+    const e = u * u * (3 - 2 * u);
+    p.x = j.x0 + (j.x1 - j.x0) * e;
+    p.y = j.y0 + (j.y1 - j.y0) * e;
+    p.vx = (j.x1 - j.x0) / BRAWL.padTime;
+    p.vy = (j.y1 - j.y0) / BRAWL.padTime;
+    p.z = Math.sin(u * Math.PI) * BRAWL.padHeight;
+    if (u < 1) return;
+    p.jump = null;
+    p.z = 0;
+    p.vx = p.vy = 0;
+    p.padCd = this.time + BRAWL.padCd;
+    this.keepOut(p);
+    this.events.push({ type: 'land', id: p.id, x: p.x, y: p.y, color: p.color });
+    // 落地踩踏：旁邊的對手受一點傷、被彈開
+    for (const q of this.players) {
+      if (q === p || !q.alive || q.jump) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < BRAWL.stompR + BRAWL.radius) this.damage(q, BRAWL.stompDmg, p.id, q.x - p.x || 1, q.y - p.y);
+    }
+  }
+
+  // ── 射擊 ──
+
   aimAndFire(p, inp, dt) {
     const al = Math.hypot(inp.ax, inp.ay);
-    p.firing = al > 0.35;
-    if (p.firing) p.aim = Math.atan2(inp.ay, inp.ax);
+    const barrage = this.time < p.barrageUntil;
+    p.firing = al > 0.35 || barrage;
+    if (al > 0.35) p.aim = Math.atan2(inp.ay, inp.ax);
     else if (Math.hypot(inp.mx, inp.my) > 0.25) p.aim = Math.atan2(inp.my, inp.mx);
     p.cd -= dt;
     if (!p.firing || p.cd > 0 || p.dashT > 0) return;
-    const w = p.weapon;
+    const w = barrage ? SP.barrage : p.weapon;
     p.cd = w.rate * (this.time < p.rapidUntil ? 0.55 : 1);
-    const muzzle = BRAWL.radius + 10;
     const angles = [];
     for (let k = 0; k < w.pellets; k++) {
       const spreadPos = w.pellets > 1 ? (k / (w.pellets - 1) - 0.5) * w.spread : 0;
@@ -296,17 +502,108 @@ export class Match {
     }
     for (const a of angles) {
       const spd = w.speed * (w.pellets > 1 ? 0.9 + this.rand() * 0.2 : 1);
-      this.bullets.push({
-        x: p.x + Math.cos(p.aim) * muzzle, y: p.y + Math.sin(p.aim) * muzzle,
-        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-        owner: p.id, color: p.color, dmg: w.dmg, r: w.radius, left: w.range, weapon: w.id,
-      });
+      this.shoot(p, a, { speed: spd, dmg: w.dmg, r: w.radius, range: w.range, weapon: w.id });
     }
     this.events.push({ type: 'shot', id: p.id, weapon: w.id });
   }
 
+  shoot(p, a, { speed, dmg, r, range, weapon, ...extra }) {
+    const muzzle = BRAWL.radius + 10;
+    const b = {
+      x: p.x + Math.cos(a) * muzzle, y: p.y + Math.sin(a) * muzzle,
+      vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      owner: p.id, color: p.color, dmg, r, left: range, weapon, ...extra,
+    };
+    this.bullets.push(b);
+    return b;
+  }
+
+  // ── 必殺技 ──
+
+  trySpecial(p, inp) {
+    const press = inp.k && !p.spHeld;
+    p.spHeld = !!inp.k;
+    if (!press || p.sp < BRAWL.spMax) return false;
+    p.sp = 0;
+    p.specials += 1;
+    const sp = specialOf(p.chara);
+    this.events.push({ type: 'special', id: p.id, chara: p.chara, kind: sp.kind, name: sp.name, x: p.x, y: p.y, a: p.aim, color: p.color });
+    if (sp.kind === 'homing') {
+      const c = SP.homing;
+      const foes = this.players.filter((q) => q !== p && q.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+      for (let k = 0; k < c.n; k++) {
+        const a = p.aim + (k / (c.n - 1) - 0.5) * c.fan;
+        this.shoot(p, a, { speed: c.speed, dmg: c.dmg, r: c.r, range: c.range, weapon: 'homing', homing: true, target: foes.length ? foes[k % Math.min(foes.length, 3)].id : null });
+      }
+    } else if (sp.kind === 'barrage') {
+      p.barrageUntil = this.time + SP.barrage.time;
+      p.cd = 0;
+    } else if (sp.kind === 'pierce') {
+      const c = SP.pierce;
+      this.shoot(p, p.aim, { speed: c.speed, dmg: c.dmg, r: c.r, range: c.range, weapon: 'pierce', pierce: true, hitIds: [] });
+    } else if (sp.kind === 'zen') {
+      p.zenUntil = this.time + SP.zen.time;
+      p.shield = Math.max(p.shield, SP.zen.shield);
+    } else if (sp.kind === 'sleep') {
+      const c = SP.sleep;
+      const al = Math.hypot(inp.ax, inp.ay);
+      const d = al > 0.35 ? clamp(al, 0.4, 1) * c.range : c.range * 0.75;
+      const r = BRAWL.radius;
+      this.lobs.push({
+        owner: p.id, color: p.color, kind: 'sleep', t: 0, T: c.flight, x0: p.x, y0: p.y,
+        x1: clamp(p.x + Math.cos(p.aim) * d, r, ARENA_W - r), y1: clamp(p.y + Math.sin(p.aim) * d, r, ARENA_H - r),
+      });
+    } else if (sp.kind === 'nova') {
+      p.novaLeft = SP.nova.waves;
+      p.novaAt = this.time;
+    }
+    return true;
+  }
+
+  updateNova(p) {
+    if (p.novaLeft <= 0 || this.time < p.novaAt) return;
+    const c = SP.nova;
+    const wave = c.waves - p.novaLeft;
+    for (let k = 0; k < c.n; k++) {
+      const a = (k / c.n) * Math.PI * 2 + wave * (Math.PI / c.n);
+      this.shoot(p, a, { speed: c.speed, dmg: c.dmg, r: c.r, range: c.range, weapon: 'nova' });
+    }
+    this.events.push({ type: 'nova', id: p.id, x: p.x, y: p.y, wave });
+    p.novaLeft -= 1;
+    p.novaAt = this.time + c.gap;
+  }
+
+  updateLobs(dt) {
+    const keep = [];
+    for (const l of this.lobs) {
+      l.t += dt;
+      if (l.t < l.T) { keep.push(l); continue; }
+      this.sleepBomb(l);
+    }
+    this.lobs = keep;
+  }
+
+  // 催眠枕頭落地：範圍內的對手受傷並睡著
+  sleepBomb(l) {
+    const c = SP.sleep;
+    this.events.push({ type: 'sleepBomb', id: l.owner, x: l.x1, y: l.y1, r: c.r, color: l.color });
+    for (const q of this.players) {
+      if (q.id === l.owner || !q.alive || q.jump) continue;
+      const d = Math.hypot(q.x - l.x1, q.y - l.y1);
+      if (d > c.r + BRAWL.radius) continue;
+      const prot = this.isProtected(q);
+      this.damage(q, Math.round(c.dmg * (1 - 0.4 * Math.min(1, d / c.r))), l.owner, q.x - l.x1 || 1, q.y - l.y1);
+      if (!prot && q.alive) {
+        q.sleepUntil = this.time + c.time;
+        q.dashT = 0; q.barrageUntil = 0; q.novaLeft = 0;
+        this.events.push({ type: 'sleep', id: q.id, by: l.owner, x: q.x, y: q.y });
+      }
+    }
+    this.blastCrates(l.x1, l.y1, c.r, c.dmg * 2, l.owner);
+  }
+
   separatePlayers() {
-    const ps = this.players.filter((p) => p.alive);
+    const ps = this.players.filter((p) => p.alive && !p.jump);
     const R = BRAWL.radius * 2;
     for (let i = 0; i < ps.length; i++) {
       for (let j = i + 1; j < ps.length; j++) {
@@ -320,34 +617,47 @@ export class Match {
       }
     }
     // 互推之後可能被擠進障礙物，再推出來一次
-    const r = BRAWL.radius;
-    for (const p of ps) {
-      for (const o of this.arena.obstacles) pushOut(o, p, r);
-      p.x = clamp(p.x, r, ARENA_W - r);
-      p.y = clamp(p.y, r, ARENA_H - r);
-    }
+    for (const p of ps) this.keepOut(p);
   }
 
   updateBullets(dt) {
     const keep = [];
+    const zens = this.players.filter((p) => p.alive && this.time < p.zenUntil);
     for (const b of this.bullets) {
+      if (b.homing) this.steerHoming(b, dt);
       const steps = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 12));
       let dead = false;
       for (let s = 0; s < steps && !dead; s++) {
         const sx = (b.vx * dt) / steps, sy = (b.vy * dt) / steps;
         b.x += sx; b.y += sy;
         b.left -= Math.hypot(sx, sy);
-        if (b.left <= 0) { dead = true; this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: 0.6 }); break; }
-        if (pointBlocked(this.arena, b.x, b.y, 0) ) {
+        const a = Math.atan2(b.vy, b.vx);
+        if (b.left <= 0) { dead = true; this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: b.pierce ? 2 : 0.6, a }); break; }
+        if (b.x < 0 || b.y < 0 || b.x > ARENA_W || b.y > ARENA_H) {
           dead = true;
-          this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: 0.8, wall: true });
+          this.events.push({ type: 'splat', x: clamp(b.x, 2, ARENA_W - 2), y: clamp(b.y, 2, ARENA_H - 2), color: b.color, size: 0.8, wall: true, a });
+          break;
+        }
+        const o = obstacleAt(this, b.x, b.y);
+        if (o) {
+          dead = true;
+          this.events.push({ type: 'splat', x: b.x - sx, y: b.y - sy, color: b.color, size: b.pierce ? 2.2 : 0.8, wall: true, a });
+          if (o.breakable) this.hitCrate(o, b.pierce ? BRAWL.crateHp : b.dmg, b.owner);
+          break;
+        }
+        // 佛系結界：別人的子彈進來就停住
+        if (zens.some((z) => z.id !== b.owner && Math.hypot(z.x - b.x, z.y - b.y) < SP.zen.r)) {
+          dead = true;
+          this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: 0.4, zen: true, a });
           break;
         }
         for (const p of this.players) {
-          if (!p.alive || p.id === b.owner) continue;
+          if (!p.alive || p.jump || p.id === b.owner) continue;
+          if (b.pierce && b.hitIds.includes(p.id)) continue;
           if (Math.hypot(p.x - b.x, p.y - b.y) > BRAWL.radius + b.r) continue;
-          dead = true;
           this.hit(p, b);
+          if (b.pierce) { b.hitIds.push(p.id); continue; }
+          dead = true;
           break;
         }
       }
@@ -356,16 +666,38 @@ export class Match {
     this.bullets = keep;
   }
 
+  // 追蹤彩彈：慢慢轉向目標（目標倒了就換最近的對手）
+  steerHoming(b, dt) {
+    let t = this.players.find((q) => q.id === b.target && q.alive && !q.jump);
+    if (!t) {
+      let best = 700;
+      t = null;
+      for (const q of this.players) {
+        if (q.id === b.owner || !q.alive || q.jump) continue;
+        const d = Math.hypot(q.x - b.x, q.y - b.y);
+        if (d < best) { best = d; t = q; }
+      }
+      b.target = t ? t.id : null;
+    }
+    if (!t) return;
+    const cur = Math.atan2(b.vy, b.vx);
+    const diff = wrapAngle(Math.atan2(t.y - b.y, t.x - b.x) - cur);
+    const turn = clamp(diff, -SP.homing.turn * dt, SP.homing.turn * dt);
+    const sp = Math.hypot(b.vx, b.vy);
+    b.vx = Math.cos(cur + turn) * sp;
+    b.vy = Math.sin(cur + turn) * sp;
+  }
+
   isProtected(p) {
-    return this.time < p.protectUntil || p.dashT > 0;
+    return this.time < p.protectUntil || p.dashT > 0 || !!p.jump;
   }
 
   hit(p, b) {
-    this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: 1 });
-    this.damage(p, b.dmg, b.owner, b.vx, b.vy);
+    this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: b.pierce ? 1.8 : 1, a: Math.atan2(b.vy, b.vx) });
+    this.damage(p, b.dmg, b.owner, b.vx, b.vy, b.weapon);
   }
 
-  damage(p, amount, ownerId, vx = 0, vy = 0) {
+  damage(p, amount, ownerId, vx = 0, vy = 0, weapon = null) {
     if (this.isProtected(p)) { this.events.push({ type: 'block', id: p.id }); return; }
     let dmg = amount;
     if (p.shield > 0) {
@@ -376,8 +708,18 @@ export class Match {
     p.hp -= dmg;
     p.lastHitBy = ownerId;
     p.lastHitAt = this.time;
-    this.events.push({ type: 'hit', id: p.id, by: ownerId, dmg: amount, x: p.x, y: p.y, a: Math.atan2(vy, vx) });
-    if (p.hp <= 0) this.knockOut(p, ownerId);
+    // 被打退
+    if (vx || vy) {
+      const a = Math.atan2(vy, vx), kb = Math.min(BRAWL.knockMax, amount * BRAWL.knock);
+      p.vx += Math.cos(a) * kb;
+      p.vy += Math.sin(a) * kb;
+    }
+    // 集氣：打人的、被打的都加
+    const att = this.players.find((q) => q.id === ownerId);
+    if (att && att !== p) att.sp = Math.min(BRAWL.spMax, att.sp + amount * BRAWL.spDeal);
+    p.sp = Math.min(BRAWL.spMax, p.sp + amount * BRAWL.spTake);
+    this.events.push({ type: 'hit', id: p.id, by: ownerId, dmg: amount, x: p.x, y: p.y, a: Math.atan2(vy, vx), weapon });
+    if (p.hp <= 0) this.knockOut(p, ownerId, Math.atan2(vy, vx), weapon);
   }
 
   // 彩漆炸彈：撿到的人身邊炸開，範圍內的對手受傷（越靠近越痛）
@@ -390,9 +732,45 @@ export class Match {
       const k = 1 - 0.5 * Math.min(1, d / BRAWL.bombRadius);
       this.damage(q, Math.round(BRAWL.bombDmg * k), p.id, q.x - p.x, q.y - p.y);
     }
+    this.blastCrates(p.x, p.y, BRAWL.bombRadius, BRAWL.bombDmg, p.id);
   }
 
-  knockOut(p, killerId) {
+  // ── 木箱 ──
+
+  blastCrates(x, y, r, dmg, ownerId) {
+    for (const o of this.obstacles) if (o.breakable && !o.broken && distToObstacle(o, x, y) < r) this.hitCrate(o, dmg, ownerId);
+  }
+
+  hitCrate(o, dmg, ownerId) {
+    if (o.broken) return;
+    o.hp -= dmg;
+    o.hitAt = this.time;
+    if (o.hp > 0) return;
+    o.broken = true;
+    o.hp = 0;
+    o.backAt = this.time + BRAWL.crateBack;
+    const [x, y] = obstacleCenter(o);
+    this.events.push({ type: 'crate', idx: o.idx, x, y, w: o.w || o.r * 2, h: o.h || o.r * 2, by: ownerId });
+    // 打破了掉一個道具
+    const kinds = Object.keys(POWERS);
+    this.powers.push({ id: ++this.powerSeq, kind: kinds[Math.floor(this.rand() * kinds.length)], x, y, born: this.time, crate: true });
+  }
+
+  updateCrates() {
+    for (const o of this.obstacles) {
+      if (!o.broken || this.time < o.backAt) continue;
+      // 有人或道具在原地就晚一點再長回來（不會把人卡住）
+      const busy = this.players.some((p) => p.alive && distToObstacle(o, p.x, p.y) < BRAWL.radius + 6) ||
+        this.powers.some((pw) => distToObstacle(o, pw.x, pw.y) < 24);
+      if (busy) { o.backAt = this.time + 1; continue; }
+      o.broken = false;
+      o.hp = BRAWL.crateHp;
+      const [x, y] = obstacleCenter(o);
+      this.events.push({ type: 'crateBack', idx: o.idx, x, y });
+    }
+  }
+
+  knockOut(p, killerId, a = 0, weapon = null) {
     p.alive = false;
     p.hp = 0;
     p.shield = 0;
@@ -401,11 +779,17 @@ export class Match {
     p.vx = p.vy = 0;
     p.dashT = 0;
     p.rapidUntil = p.speedUntil = p.tripleUntil = 0;     // 被擊倒就失去所有效果
+    p.barrageUntil = p.zenUntil = p.sleepUntil = 0;
+    p.novaLeft = 0;
+    p.jump = null; p.z = 0;
     const ended = p.streak;
     p.streak = 0;
     const killer = this.players.find((q) => q.id === killerId);
-    if (killer && killer !== p) killer.ko += 1;
-    this.events.push({ type: 'ko', id: p.id, by: killerId, x: p.x, y: p.y, color: killer ? killer.color : p.color });
+    if (killer && killer !== p) {
+      killer.ko += 1;
+      killer.sp = Math.min(BRAWL.spMax, killer.sp + BRAWL.spKo);
+    }
+    this.events.push({ type: 'ko', id: p.id, by: killerId, x: p.x, y: p.y, color: killer ? killer.color : p.color, a, weapon, chara: p.chara });
     if (killer && killer !== p) {
       killer.streak += 1;
       killer.best = Math.max(killer.best, killer.streak);
@@ -428,6 +812,7 @@ export class Match {
     p.shield = 0;
     p.protectUntil = this.time + BRAWL.protect;
     p.cd = 0.3;
+    p.sleepUntil = 0;
     this.events.push({ type: 'respawn', id: p.id });
   }
 
@@ -437,9 +822,11 @@ export class Match {
       if (this.powers.length < BRAWL.powerMax) {
         for (let tries = 0; tries < 40; tries++) {
           const x = 80 + this.rand() * (ARENA_W - 160), y = 80 + this.rand() * (ARENA_H - 160);
-          if (pointBlocked(this.arena, x, y, 34)) continue;
+          if (pointBlocked(this, x, y, 34)) continue;
           if (this.players.some((p) => p.alive && Math.hypot(p.x - x, p.y - y) < 120)) continue;
           if (this.powers.some((q) => Math.hypot(q.x - x, q.y - y) < 200)) continue;
+          if (this.pads.some((q) => Math.hypot(q.x - x, q.y - y) < 60)) continue;
+          if (this.obstacles.some((o) => o.breakable && distToObstacle(o, x, y) < 40)) continue;
           const kinds = Object.keys(POWERS);
           this.powers.push({ id: ++this.powerSeq, kind: kinds[Math.floor(this.rand() * kinds.length)], x, y, born: this.time });
           break;
@@ -447,7 +834,7 @@ export class Match {
       }
     }
     for (const p of this.players) {
-      if (!p.alive) continue;
+      if (!p.alive || p.jump) continue;
       for (const pw of this.powers) {
         if (pw.taken || Math.hypot(p.x - pw.x, p.y - pw.y) > BRAWL.radius + 18) continue;
         pw.taken = true;
@@ -473,7 +860,7 @@ export class Match {
     return this.standings().map((p, i) => {
       if (!prev || p.ko !== prev.ko || p.deaths !== prev.deaths) place = i + 1;
       prev = p;
-      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, best: p.best, place };
+      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, best: p.best, specials: p.specials, place };
     });
   }
 

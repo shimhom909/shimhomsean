@@ -1,7 +1,7 @@
 // 彩彈大亂鬥規則測試：node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS, WEAPONS, BRAWL, POWERS, STREAKS, ARENA_W, ARENA_H, Match, pointBlocked, lineOfSight, weaponById } from '../js/brawl.js';
+import { ARENAS, WEAPONS, BRAWL, POWERS, STREAKS, ARENA_W, ARENA_H, Match, pointBlocked, lineOfSight, weaponById, SPECIALS, SP, specialOf } from '../js/brawl.js';
 import { brawlBotInput } from '../js/brawl-ai.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaCard } from '../js/characters.js';
@@ -115,7 +115,7 @@ test('護盾先吸收傷害', () => {
 
 test('障礙物會擋子彈和視線', () => {
   const arena = ARENAS[0];
-  const box = arena.obstacles.find((o) => o.kind === 'box');
+  const box = arena.obstacles.find((o) => o.w >= 60 && o.h >= 60 && !o.breakable && !o.see);
   const y = box.y + box.h / 2;
   assert.ok(!lineOfSight(arena, box.x - 60, y, box.x + box.w + 60, y));
   assert.ok(lineOfSight(arena, 400, 330, 420, 330));
@@ -198,6 +198,7 @@ test('時間到比賽結束；名次依擊倒數、同分同名次', () => {
 for (const arena of ARENAS) {
   test(`場地 ${arena.id}：8 台電腦打滿 2 分鐘，沒人卡進障礙物，三種武器實力接近`, () => {
     const kd = {};
+    let specials = 0;
     for (let seed = 1; seed <= 3; seed++) {
       const entries = Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: '#f00', weapon: WEAPONS[i % 3].id, bot: true }));
       const m = new Match(arena, entries, 120, { rand: rng(seed), botInput: brawlBotInput });
@@ -206,10 +207,11 @@ for (const arena of ARENAS) {
         m.drainEvents();
         for (const p of m.players) {
           assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
-          if (p.alive) assert.ok(!pointBlocked(arena, p.x, p.y, BRAWL.radius - 3), `${p.id} 卡在障礙物裡 ${p.x},${p.y}`);
+          if (p.alive && !p.jump) assert.ok(!pointBlocked(m, p.x, p.y, BRAWL.radius - 3), `${p.id} 卡在障礙物裡 ${p.x},${p.y}`);
         }
       }
       for (const r of m.results()) {
+        specials += r.specials;
         kd[r.weapon] = kd[r.weapon] || { ko: 0, d: 0 };
         kd[r.weapon].ko += r.ko; kd[r.weapon].d += r.deaths;
       }
@@ -219,8 +221,175 @@ for (const arena of ARENAS) {
       assert.ok(ratio > 0.7 && ratio < 1.45, `${w} 擊倒/被擊倒比 ${ratio.toFixed(2)} 不平衡`);
       assert.ok(v.ko > 20, `${w} 擊倒太少：${v.ko}`);
     }
+    assert.ok(specials >= 6, `電腦要會放必殺技（${specials} 次）`);
+  });
+
+  test(`場地 ${arena.id}：出生點、彈跳板落點都是空地，油漆池不壓在障礙物上`, () => {
+    const r = BRAWL.radius;
+    for (const [x, y] of arena.spawns) assert.ok(!pointBlocked(arena, x, y, r), `出生點 ${x},${y} 被擋住`);
+    for (const p of arena.pads || []) {
+      assert.ok(!pointBlocked(arena, p.x, p.y, r), `彈跳板 ${p.x},${p.y} 被擋住`);
+      assert.ok(!pointBlocked(arena, p.tx, p.ty, r), `彈跳板落點 ${p.tx},${p.ty} 被擋住`);
+      assert.ok(p.tx > r && p.tx < ARENA_W - r && p.ty > r && p.ty < ARENA_H - r);
+    }
+    for (const q of arena.pools || []) assert.ok(!pointBlocked(arena, q.x, q.y, 10), `油漆池 ${q.x},${q.y} 壓在障礙物上`);
   });
 }
+
+// ── 必殺技、場地機關 ──
+
+const EMPTY = { id: 'empty', name: '空地', theme: 'rooftop', spawns: [[400, 450], [600, 450], [800, 450], [1000, 450]], obstacles: [], pads: [], pools: [] };
+function duel(charaA = 'cat', more = {}, charaB = 'dog') {
+  const m = new Match({ ...EMPTY, ...more }, [
+    { id: 'a', name: 'A', color: '#f00', weapon: 'blaster', chara: charaA },
+    { id: 'b', name: 'B', color: '#00f', weapon: 'blaster', chara: charaB },
+  ], 60, { rand: rng(3) });
+  const [a, b] = faceOff(m);
+  a.aim = 0;
+  return [m, a, b];
+}
+const evs = (m, list) => { for (const e of m.drainEvents()) list.push(e); return list; };
+
+test('必殺技：六個角色各有不同招式', () => {
+  assert.equal(Object.keys(SPECIALS).length, 6);
+  assert.equal(new Set(Object.values(SPECIALS).map((s) => s.kind)).size, 6);
+  for (const c of CHARACTERS) assert.ok(SPECIALS[c.id] && SPECIALS[c.id].name && SPECIALS[c.id].desc, `${c.id} 要有必殺技`);
+  assert.equal(specialOf('???').kind, specialOf('dog').kind, '不認識的角色退回預設');
+});
+
+test('必殺技：打人、被打都會集氣；沒集滿按不出來，集滿按一下放一次', () => {
+  const [m, a, b] = duel('rabbit');
+  run(m, 1.2, () => m.setInput('a', { ax: 1 }));
+  assert.ok(a.sp > 0 && b.sp > 0, '雙方都要有氣');
+  assert.ok(a.sp > b.sp, '打人的集得比較快');
+  const got = [];
+  m.drainEvents();
+  run(m, 0.2, () => m.setInput('a', { k: 1 }));
+  evs(m, got);
+  assert.ok(!got.some((e) => e.type === 'special'), '沒集滿不能放');
+  m.setInput('a', {});
+  m.step(1 / 60);
+  a.sp = BRAWL.spMax;
+  run(m, 0.5, () => m.setInput('a', { k: 1 }));
+  evs(m, got);
+  assert.equal(got.filter((e) => e.type === 'special').length, 1, '按住只會放一次');
+  assert.ok(a.sp < BRAWL.spMax / 4, '放完氣就從頭集');
+  assert.equal(a.specials, 1);
+});
+
+for (const [chara, sp] of Object.entries(SPECIALS)) {
+  test(`必殺技 ${sp.name}（${chara}）：放得出來而且有效`, () => {
+    const [m, a, b] = duel(chara);
+    a.sp = BRAWL.spMax;
+    const got = [];
+    m.setInput('a', { k: 1 });
+    m.step(1 / 60);
+    m.setInput('a', {});
+    evs(m, got);
+    assert.equal(got.find((e) => e.type === 'special')?.kind, sp.kind);
+    if (sp.kind === 'zen') {
+      // 結界裡：對手的子彈被吸掉，自己不掉血
+      assert.ok(a.zenUntil > m.time && a.shield >= SP.zen.shield);
+      run(m, 2, () => m.setInput('b', { ax: -1 }));
+      evs(m, got);
+      assert.equal(a.hp, BRAWL.hp, '佛系結界要擋住子彈');
+      assert.ok(got.some((e) => e.type === 'splat' && e.zen), '子彈被結界吸掉');
+      return;
+    }
+    run(m, 2.6);
+    evs(m, got);
+    const hits = got.filter((e) => e.type === 'hit' && e.by === 'a' && e.id === 'b');
+    if (sp.kind === 'sleep') {
+      assert.ok(got.some((e) => e.type === 'sleep' && e.id === 'b'), '對手被催眠');
+      assert.ok(hits.length > 0);
+    } else if (sp.kind === 'nova') {
+      assert.equal(got.filter((e) => e.type === 'nova').length, SP.nova.waves, '亂射要分好幾波');
+    } else {
+      assert.ok(hits.length > 0, `${sp.name} 要打得到人`);
+      assert.ok(hits.some((e) => e.weapon === sp.kind || e.weapon === 'barrage'), '傷害記在必殺技上');
+    }
+    for (const p of m.players) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.hp));
+  });
+}
+
+test('被催眠的人不能動也不能射', () => {
+  const [m, a, b] = duel('raccoon');
+  b.sleepUntil = m.time + 1;
+  const x0 = b.x;
+  run(m, 0.5, () => m.setInput('b', { mx: 1, ax: 1 }));
+  assert.ok(Math.abs(b.x - x0) < 2, '睡著不能走');
+  assert.equal(m.bullets.filter((q) => q.owner === 'b').length, 0, '睡著不能射');
+});
+
+test('被打中會往後退', () => {
+  const [m, a, b] = duel();
+  const got = [];
+  for (let i = 0; i < 120 && !got.some((e) => e.type === 'hit'); i++) { m.setInput('a', { ax: 1 }); m.step(1 / 60); evs(m, got); }
+  m.setInput('a', {});
+  assert.ok(b.vx > 0, '被打退的方向跟子彈一樣');
+  run(m, 0.25);
+  assert.ok(b.x > 600, `要被打退（${b.x.toFixed(1)}）`);
+});
+
+test('木箱：擋子彈、打破會掉道具、沒人站在那裡時會長回來', () => {
+  const crate = { x: 480, y: 425, w: 40, h: 50, kind: 'crate', breakable: true };
+  const [m, a, b] = duel('cat', { obstacles: [crate] });
+  assert.ok(!lineOfSight(m, 400, 450, 600, 450));
+  const got = [];
+  run(m, 6, () => { m.setInput('a', { ax: 1 }); evs(m, got); if (!got.some((e) => e.type === 'crate')) assert.equal(b.hp, BRAWL.hp, '木箱還在時打不到人'); });
+  assert.ok(got.some((e) => e.type === 'crate'), '木箱要打得破');
+  assert.ok(lineOfSight(m, 400, 450, 600, 450), '打破後就看得到');
+  assert.ok(b.hp < BRAWL.hp || b.deaths > 0, '打破後子彈打得到人');
+  assert.ok(got.some((e) => e.type === 'crate') && m.obstacles[0].broken);
+  m.setInput('a', {});
+  m.powers = [];
+  run(m, BRAWL.crateBack + 1.5, () => { m.powers = []; for (const p of m.players) p.x = Math.min(p.x, 420) === p.x ? p.x : 640; });
+  evs(m, got);
+  assert.ok(got.some((e) => e.type === 'crateBack'), '木箱會長回來');
+  assert.equal(m.obstacles[0].broken, false);
+});
+
+test('打破木箱一定掉道具', () => {
+  const crate = { x: 480, y: 425, w: 40, h: 50, kind: 'crate', breakable: true };
+  const [m] = duel('cat', { obstacles: [crate] });
+  m.hitCrate(m.obstacles[0], 999, 'a');
+  assert.ok(m.powers.some((p) => p.crate && POWERS[p.kind]));
+});
+
+test('彈跳板：飛到落點、空中無敵、落地踩到旁邊的人', () => {
+  const pads = [{ x: 400, y: 450, tx: 900, ty: 300 }];
+  const [m, a, b] = duel('cat', { pads });
+  a.x = 330; a.y = 450;
+  b.x = 940; b.y = 300;
+  const got = [];
+  let maxZ = 0;
+  run(m, 1.4, () => { m.setInput('a', { mx: 1 }); m.setInput('b', {}); b.x = 940; b.y = 300; maxZ = Math.max(maxZ, a.z); if (a.jump) assert.ok(m.isProtected(a)); evs(m, got); });
+  assert.ok(got.some((e) => e.type === 'jump' && e.id === 'a'), '踩到要彈起來');
+  assert.ok(maxZ > BRAWL.padHeight * 0.8, '要飛得夠高');
+  assert.ok(got.some((e) => e.type === 'land' && e.id === 'a'));
+  const land = got.find((e) => e.type === 'land');
+  assert.ok(Math.hypot(land.x - 900, land.y - 300) < 30, '落在目標附近');
+  assert.ok(got.some((e) => e.type === 'hit' && e.id === 'b' && e.by === 'a' && e.dmg === BRAWL.stompDmg), '落地踩踏');
+});
+
+test('油漆池會讓人變慢', () => {
+  const pools = [{ x: 400, y: 450, r: 60 }];
+  const [m, a, b] = duel('cat', { pools });
+  assert.ok(m.inPool(a) && !m.inPool(b));
+  assert.ok(Math.abs(m.speedMul(a) / m.speedMul(b) - BRAWL.poolSlow) < 1e-9);
+});
+
+test('鐵絲網：擋人不擋子彈', () => {
+  const fence = { x: 495, y: 380, w: 10, h: 140, kind: 'fence', see: true };
+  const [m, a, b] = duel('cat', { obstacles: [fence] });
+  assert.ok(lineOfSight(m, 400, 450, 600, 450), '看得到對面');
+  assert.ok(pointBlocked(m, 500, 450, BRAWL.radius), '人過不去');
+  run(m, 1.5, () => m.setInput('a', { ax: 1 }));
+  assert.ok(b.hp < BRAWL.hp || b.deaths > 0, '子彈穿過鐵絲網');
+  a.x = 440;
+  run(m, 1.5, () => m.setInput('a', { mx: 1 }));
+  assert.ok(a.x < 500 - BRAWL.radius + 1, `走不過去（${a.x.toFixed(1)}）`);
+});
 
 test('六位角色：資料完整、圖檔都在、不合法的 id 會退回預設角色', () => {
   assert.equal(CHARACTERS.length, 6);

@@ -2,7 +2,7 @@
 // （賽車按鍵、射擊雙搖桿、摔角／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
 
 import { CARS, COLORS, FUN_NAMES, STAT_LABELS, carById, trackById } from './config.js';
-import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS } from './brawl.js';
+import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS, specialOf as brawlSpecial } from './brawl.js';
 import { joinRoom, normalizeCode, passthroughQuery } from './net.js';
 import { drawShowcase, drawCarPreview } from './render.js';
 import { drawFighter, drawWeaponIcon } from './brawl-render.js';
@@ -419,6 +419,7 @@ function selectChara(id) {
   profile.chara = id;
   changed();
   renderChara();
+  if (game === 'brawl') renderWeapons();
   vibrate(12);
 }
 
@@ -592,6 +593,8 @@ function renderWeapons() {
   $('wpn-type').textContent = w.type;
   $('wpn-desc').textContent = w.desc;
   $('wpn-stats').innerHTML = statBars(w.stats, WEAPON_STAT_LABELS);
+  const sp = brawlSpecial(profile.chara);
+  $('wpn-sp').innerHTML = `<b>必殺技・${sp.name}</b><span>${sp.desc}（打中人、被打都會集氣，集滿按「必殺技」）</span>`;
   requestAnimationFrame(() => {
     for (const b of list.children) {
       b.classList.toggle('selected', b.dataset.id === profile.weapon);
@@ -632,7 +635,7 @@ function drawArmory(canvas, t) {
       ctx.beginPath(); ctx.arc(x, y, wp.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   }
-  drawFighter(ctx, p, t);
+  drawFighter(ctx, p, t, { scale: 0.81 });
 }
 
 // 車庫展示台旋轉、武器庫動畫（只在設定畫面跑，比賽時不耗電）
@@ -743,6 +746,9 @@ function enterPad() {
     $('b-msg').textContent = '準備…';
     $('b-msg').className = 'pad-msg';
     $('b-dead').classList.add('hidden');
+    $('sp-label').textContent = brawlSpecial(profile.chara).name;
+    $('btn-sp').style.setProperty('--charge', 0);
+    $('btn-sp').classList.remove('full');
     show('c-brawl');
   } else {
     for (const k of Object.keys(input)) input[k] = 0;
@@ -1140,6 +1146,7 @@ function makeStick(zone, onMove) {
 makeStick($('stick-move'), (x, y, end) => { bin.mx = x; bin.my = y; queueBrawl(end); });
 makeStick($('stick-aim'), (x, y, end) => { bin.ax = x; bin.ay = y; queueBrawl(end); });
 bindHold($('btn-dash'), (v) => { if (bin.d !== v) { bin.d = v; if (v) vibrate(10); queueBrawl(true); } });
+bindHold($('btn-sp'), (v) => { if (bin.k !== v) { bin.k = v; if (v) vibrate(15); queueBrawl(true); } });
 makeStick($('stick-solo'), (x, y, end) => { bin.mx = x; bin.my = y; queueBrawl(end); });
 bindHold($('btn-push'), (v) => { if (bin.d !== v) { bin.d = v; if (v) vibrate(12); queueBrawl(true); } });
 bindHold($('btn-kick'), (v) => { if (bin.k !== v) { bin.k = v; if (v) vibrate(12); queueBrawl(true); } });
@@ -1159,9 +1166,12 @@ function onBrawlStatus(m) {
   $('b-time').classList.toggle('urgent', m.ph === 'run' && m.tl <= 10);
   $('btn-dash').style.setProperty('--charge', 1 - m.dash);
   $('btn-dash').classList.toggle('full', m.dash <= 0);
+  $('btn-sp').style.setProperty('--charge', m.sp || 0);
+  $('btn-sp').classList.toggle('full', m.sp >= 1);
   $('b-buffs').innerHTML = (m.rapid ? `<span style="--pc:${POWERS.rapid.color}">連射加速</span>` : '') + (m.speed ? `<span style="--pc:${POWERS.speed.color}">加速鞋</span>` : '') +
     (m.tri ? `<span style="--pc:${POWERS.triple.color}">三向彈</span>` : '') +
-    (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '') + (m.stk >= 2 ? `<span style="--pc:#e23a2c">🔥 ${m.stk} 連殺</span>` : '');
+    (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '') + (m.stk >= 2 ? `<span style="--pc:#e23a2c">🔥 ${m.stk} 連殺</span>` : '') +
+    (m.zz ? '<span style="--pc:#6b4fb0">💤 睡著了</span>' : '') + (m.zen ? '<span style="--pc:#d9a632">佛系結界</span>' : '') + (m.bar ? '<span style="--pc:#e23a2c">連發掃射</span>' : '');
   padFace($('b-face'), !m.dead && !!(m.rapid || m.speed || m.tri), m.tri ? '🔱' : m.rapid ? '⚡' : m.speed ? '👟' : '');
   const dead = $('b-dead');
   dead.classList.toggle('hidden', !m.dead);
@@ -1200,6 +1210,7 @@ function applyKeys() {
     bin.ax = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0);
     bin.ay = (k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0);
     bin.d = k('Space') ? 1 : 0;
+    bin.k = k('KeyE', 'KeyQ', 'Enter') ? 1 : 0;
     queueBrawl(true);
   }
 }

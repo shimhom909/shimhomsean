@@ -491,7 +491,11 @@ a.icon-btn { text-decoration: none; color: inherit; }
   width: 1.9em; height: 1.9em; border-radius: 50%; overflow: hidden; flex: none; background: #fff; border: 2px solid var(--pc, var(--ink));
 }
 .feed-hit { font-size: 1.1em; }
-.brawl-rank .rk-row { min-width: 170px; }
+.brawl-rank .rk-row { min-width: 150px; }
+.hud-feed, .brawl-rank { transition: opacity .25s; }
+.hud-feed { opacity: .82; }
+.hud-feed .feed-row { font-size: clamp(10px, 1.15cqw, 13px); }
+.hud-feed.peek, .brawl-rank.peek { opacity: .22; }
 .brawl-rank .rk-face { transform: skewX(10deg); }
 .rk-row.dead { opacity: .55; }
 
@@ -1024,6 +1028,37 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .pbtn.dash { min-height: 64px; --fill: #d9cfb8; }
 .pbtn.dash .charge { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--charge, 1) * 100%); background: var(--orange); border-top: 3px solid var(--ink); transition: height .12s linear; }
 .pbtn.dash.full { animation: boost-ready 1s ease-in-out infinite; }
+.b-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.b-btns .pbtn { min-width: 0; }
+.pbtn.spbtn { min-height: 64px; --fill: #d9cfb8; }
+.pbtn.spbtn .charge { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--charge, 0) * 100%); background: linear-gradient(#c79bff, #8e5bd0); border-top: 3px solid var(--ink); transition: height .2s linear; }
+.pbtn.spbtn.full .charge { background: linear-gradient(#ffe27a, #f5a623); }
+.pbtn.spbtn.full { animation: boost-ready .7s ease-in-out infinite; }
+.pbtn.spbtn > span { display: flex; flex-direction: column; align-items: center; line-height: 1; gap: 2px; }
+.pbtn.spbtn > span b { font-family: var(--comic); font-weight: 400; font-size: clamp(14px, 4.2cqmin, 22px); white-space: nowrap; }
+.pbtn.spbtn > span small { font-family: system-ui, sans-serif; font-weight: 900; font-size: 10px; letter-spacing: 0; }
+.wpn-sp { margin: 8px 2px 2px; padding: 6px 10px; border: 2.5px solid var(--ink); border-radius: 3px; background: #efe2ff; box-shadow: 2px 2px 0 var(--ink); font-size: 13px; line-height: 1.45; }
+.wpn-sp b { display: block; color: #5a2fa0; font-size: 14px; }
+
+/* 主機：必殺技登場條（半透明、在畫面下方，不擋角色） */
+.sp-cut {
+  position: absolute; left: 0; bottom: 9%; z-index: 6; pointer-events: none; display: flex; align-items: center; gap: 10px;
+  padding: 4px 34px 4px 12px; height: clamp(62px, 11cqh, 104px); opacity: .82;
+  background: linear-gradient(90deg, var(--pc) 0 72%, transparent), repeating-linear-gradient(-60deg, rgba(255,255,255,.18) 0 6px, transparent 6px 14px);
+  border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
+  animation: sp-cut 1.5s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.sp-cut .sp-art { height: 150%; align-self: flex-end; filter: drop-shadow(3px 3px 0 rgba(27,26,31,.7)); }
+.sp-cut .sp-art img { height: 100%; width: auto; display: block; }
+.sp-cut .sp-txt { display: flex; flex-direction: column; line-height: 1; color: #fff; text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); }
+.sp-cut .sp-txt small { font-weight: 900; font-size: clamp(12px, 1.6cqw, 18px); }
+.sp-cut .sp-txt b { font-family: var(--comic); font-weight: 400; font-size: clamp(26px, 4cqw, 52px); letter-spacing: 2px; }
+@keyframes sp-cut {
+  0% { transform: translateX(-105%); }
+  18% { transform: translateX(0); }
+  78% { transform: translateX(3%); opacity: .82; }
+  100% { transform: translateX(-105%); opacity: 0; }
+}
 .b-dead {
   position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   background: radial-gradient(circle, rgba(0, 0, 0, .35) 30%, transparent 34%) 0 0 / 8px 8px, rgba(27, 26, 31, .72); color: #fff; font-weight: 900; pointer-events: none;
