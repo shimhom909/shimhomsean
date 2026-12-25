@@ -1,7 +1,9 @@
 // 躲避球的主機畫面：等候室（分隊預覽、局數、球數）、比賽畫面（局數比分、時間、內場剩幾人）、結果。
 
 import { WORLD_W, WORLD_H, DODGE, TEAMS, ROUND_OPTIONS, BALL_OPTIONS, COURT, DodgeMatch, assignTeams, maxBalls, SPECIALS } from './dodge.js';
-import { drawGym, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
+import { drawGymScene, drawHoop, HOOPS, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
+import { TILT, tiltY, groundMatrix, upright } from './oblique.js';
+import { attachPost } from './post.js';
 import { FX } from './fx.js';
 import { Quips } from './quips.js';
 import { drawLump, drawSoul } from './gags.js';
@@ -91,6 +93,7 @@ S.match = null;
 // ── 比賽 ─────────────────────────────────────────────
 
 const fx = new FX();
+fx.upY = 1 / TILT;             // 地板往後倒：字、爆炸框拉回直立
 const quips = new Quips();     // 角色吐槽泡泡
 const bonks = new Map();       // 被球打中：頭上腫包、靈魂飄出來（id → 時間）
 const WOOD = '#f1d6a6';
@@ -326,6 +329,7 @@ const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas');
 let view = null;
+const post = attachPost(canvas, { look: 'gym' });     // 後製光影（WebGL；不支援或太慢會自己關）
 
 function resize() {
   if (!S.match) return;
@@ -333,7 +337,7 @@ function resize() {
   bg.width = canvas.width; bg.height = canvas.height;
   const b = bg.getContext('2d');
   b.setTransform(...view.m);
-  drawGym(b);
+  drawGymScene(b);
 }
 window.addEventListener('resize', () => { if (S.match) resize(); });
 
@@ -381,19 +385,29 @@ function render(now, dt) {
   ctx.drawImage(bg, sx * view.dpr, sy * view.dpr);
   const mm = [...view.m];
   mm[4] += sx * view.dpr; mm[5] += sy * view.dpr;
-  ctx.setTransform(...mm);
+  // 2.5D：地板往後倒，人、球、籃球架在自己腳下拉回直立（oblique.js）
+  ctx.setTransform(...groundMatrix(mm, WORLD_H));
+  const up = (x, y, fn) => upright(ctx, x, y, TILT, fn);
   const t = now / 1000;
   fx.drawGround(ctx);
-  // 地上的球、人（依 y 排序），飛行中的球最後畫
-  const items = [...m.players.map((p) => ({ y: p.y, p })), ...m.balls.filter((b) => b.holder === null && !b.live).map((b) => ({ y: b.y, b }))].sort((a, c) => a.y - c.y);
+  // 地上的球、人、籃球架（依 y 排序），飛行中的球最後畫
+  const items = [
+    ...m.players.map((p) => ({ y: p.y, p })),
+    ...m.balls.filter((b) => b.holder === null && !b.live).map((b) => ({ y: b.y, b })),
+    ...HOOPS.map((h) => ({ y: h.y, h })),
+  ].sort((a, c) => a.y - c.y);
   for (const it of items) {
-    if (it.b) drawDodgeball(ctx, it.b, t);
+    if (it.h) up(it.h.x, it.h.y, () => drawHoop(ctx, it.h));
+    else if (it.b) up(it.b.x, it.b.y, () => drawDodgeball(ctx, it.b, t));
     else {
-      const grip = drawDodger(ctx, it.p, m, t);
-      if (it.p.ball !== null) drawDodgeball(ctx, m.balls[it.p.ball], t, grip);
+      const p = it.p;
+      up(p.x, p.y, () => {
+        const grip = drawDodger(ctx, p, m, t);
+        if (p.ball !== null) drawDodgeball(ctx, m.balls[p.ball], t, grip);
+      });
     }
   }
-  for (const b of m.balls) if (b.live) drawDodgeball(ctx, b, t);
+  for (const b of m.balls) if (b.live) up(b.x, b.y, () => drawDodgeball(ctx, b, t));
   // 被打中的人：頭上鼓一個包、靈魂從頭頂飄出來又被吸回去
   const nowS = performance.now() / 1000;
   for (const p of m.players) {
@@ -401,20 +415,25 @@ function render(now, dt) {
     if (b0 == null) continue;
     const u = nowS - b0;
     if (u > 2.4) { bonks.delete(p.id); continue; }
-    ctx.save();
-    ctx.globalAlpha = u > 2.1 ? (2.4 - u) / 0.3 : 1;
-    drawLump(ctx, p.x + 8, p.y - 82, u / 2.4, { scale: 1.1 });
-    if (u < 1.6) {
-      const k = u / 1.6, rise = k < 0.6 ? k / 0.6 : 1 - (k - 0.6) / 0.4;
-      drawSoul(ctx, p.x - 4, p.y - 86 - rise * 50, { alpha: 0.85 * Math.min(1, u * 5), scale: 1.05, t: u });
-    }
-    ctx.restore();
+    up(p.x, p.y, () => {
+      ctx.save();
+      ctx.globalAlpha = u > 2.1 ? (2.4 - u) / 0.3 : 1;
+      drawLump(ctx, p.x + 8, p.y - 82, u / 2.4, { scale: 1.1 });
+      if (u < 1.6) {
+        const k = u / 1.6, rise = k < 0.6 ? k / 0.6 : 1 - (k - 0.6) / 0.4;
+        drawSoul(ctx, p.x - 4, p.y - 86 - rise * 50, { alpha: 0.85 * Math.min(1, u * 5), scale: 1.05, t: u });
+      }
+      ctx.restore();
+    });
   }
-  for (const p of m.players) drawDodgerTag(ctx, p, t);
+  for (const p of m.players) up(p.x, p.y, () => drawDodgerTag(ctx, p, t));
   fx.drawAir(ctx);
-  quips.draw(ctx, (id) => { const p = m.players.find((q) => q.id === id); return p ? { x: p.x, y: p.y - 112 } : null; }, { size: 20, bounds: { w: WORLD_W, h: WORLD_H } });
   if (SLOW.impactT > 0) { drawImpact(ctx, SLOW.impact, SLOW.impactT / 0.16, t); SLOW.impactT -= dt; }
+  // 吐槽泡泡、必殺技切入畫面：畫面座標（不跟著地板倒）
+  ctx.setTransform(...mm);
+  quips.draw(ctx, (id) => { const p = m.players.find((q) => q.id === id); return p ? { x: p.x, y: tiltY(p.y, WORLD_H) - 112 } : null; }, { size: 20, bounds: { w: WORLD_W, h: WORLD_H } });
   if (SLOW.cut) { if (!drawCutIn(ctx, SLOW.cut, SLOW.cutT)) SLOW.cut = null; SLOW.cutT += dt; }
+  post?.render(now);
 }
 
 // 衝擊畫面：整個畫面一下子變成黑底白線的放射線，中間一顆白光

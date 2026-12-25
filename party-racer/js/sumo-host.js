@@ -2,6 +2,8 @@
 
 import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, CENTER, SUMO, SUMO_ITEMS, SumoMatch, stageById } from './sumo.js';
 import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf, wrestlerGrip } from './sumo-render.js';
+import { TILT, tiltY, groundMatrix, upright } from './oblique.js';
+import { attachPost } from './post.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
 import { giveAwards } from './awards.js';
@@ -61,6 +63,7 @@ S.match = null;
 // ── 比賽 ─────────────────────────────────────────────
 
 const fx = new FX();
+fx.upY = 1 / TILT;             // 地板往後倒：字、爆炸框拉回直立
 const quips = new Quips();     // 角色吐槽泡泡
 const LAND_WORDS = ['咚！', '砰！', 'ㄎㄧㄤ！', '嗚哇！', '啪嘰！'];
 let ambient = null;
@@ -82,6 +85,7 @@ function startMatch() {
   fx.clear();
   quips.clear();
   const amb = AMBIENT_OF[S.match.stage.theme];
+  post?.setLook({ arena: 'arena', foam: 'sunny', roof: 'night' }[S.match.stage.theme] || 'arena');
   ambient = amb ? new Ambient(amb, { alpha: amb === 'rain' ? 0.55 : 0.8, density: amb === 'bubbles' ? 2.5 : 1 }) : null;
   wobble.length = 0;
   champId = null;
@@ -276,6 +280,7 @@ function showResults() {
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas');
+const post = attachPost(canvas, { look: 'arena' });   // 後製光影（WebGL；不支援或太慢會自己關）
 let view = null;
 
 function resize() {
@@ -316,7 +321,9 @@ function render(now, dt) {
   ctx.drawImage(bg, sx * view.dpr, sy * view.dpr);
   const mm = [...view.m];
   mm[4] += sx * view.dpr; mm[5] += sy * view.dpr;
-  ctx.setTransform(...mm);
+  // 2.5D：地板往後倒，角色、道具、名牌在自己腳下拉回直立（oblique.js）
+  ctx.setTransform(...groundMatrix(mm, WORLD_H));
+  const up = (x, y, fn) => upright(ctx, x, y, TILT, fn);
   const t = now / 1000;
   const water = m.stage.theme === 'foam';
   const fxOf = (p) => {
@@ -331,31 +338,35 @@ function render(now, dt) {
   const layers = { back: [], ring: [], front: [] };
   for (const p of m.players) layers[layerOf(p)].push(p);
   const byY = (a, b) => a.y - b.y;
-  for (const p of layers.back.sort(byY)) drawSumoFighter(ctx, p, t, fxOf(p));
+  const drawF = (p) => up(p.x, p.y, () => drawSumoFighter(ctx, p, t, fxOf(p)));
+  for (const p of layers.back.sort(byY)) drawF(p);
   while (wobble.length && t - wobble[0].t0 > 1.5) wobble.shift();
   const ropeOpt = { loose: m.loose, wobble, time: t };
   drawRopes(ctx, m.stage, 'back', ropeOpt);
-  for (const it of m.items) drawSumoItem(ctx, it, m.time);
+  for (const it of m.items) up(it.x, it.y, () => drawSumoItem(ctx, it, m.time));
   drawWindArrow(ctx, m.wind, t);
   fx.drawGround(ctx);
   // 台上：還站著的在上層，被丟出去還在飛的照位置排
-  for (const p of layers.ring.sort(byY)) drawSumoFighter(ctx, p, t, fxOf(p));
+  for (const p of layers.ring.sort(byY)) drawF(p);
   drawRopes(ctx, m.stage, 'front', ropeOpt);
-  for (const p of layers.front.sort(byY)) drawSumoFighter(ctx, p, t, fxOf(p));
+  for (const p of layers.front.sort(byY)) drawF(p);
   if (m.stage.theme === 'roof') drawPostFlags(ctx, m.stage, m.wind, t);
   const order = m.standings();
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
-  for (const p of m.players) drawSumoTag(ctx, p, rank.get(p.id), m.time < p.giantUntil ? SUMO.giantScale : 1, p.id === champId);
+  for (const p of m.players) up(p.x, p.y, () => drawSumoTag(ctx, p, rank.get(p.id), m.time < p.giantUntil ? SUMO.giantScale : 1, p.id === champId));
   fx.drawAir(ctx);
+  drawLights(ctx, m.stage, t);
+  // 吐槽泡泡、天氣：畫面座標（不跟著地板倒）
+  ctx.setTransform(...mm);
   quips.draw(ctx, (id) => {
     const p = m.players.find((q) => q.id === id);
     if (!p) return null;
     const big = m.time < p.giantUntil ? SUMO.giantScale : 1;
-    return { x: p.x, y: p.y - (p.alive && !p.falling ? 136 : 100) * big };
+    return { x: p.x, y: tiltY(p.y, WORLD_H) - (p.alive && !p.falling ? 136 : 100) * big };
   }, { size: 21, bounds: { w: WORLD_W, h: WORLD_H } });
-  drawLights(ctx, m.stage, t);
   if (wind) wind.draw(ctx);
   if (ambient) ambient.draw(ctx);
+  post?.render(now);
 }
 
 let hudAt = 0;

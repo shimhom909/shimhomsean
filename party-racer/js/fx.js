@@ -14,6 +14,7 @@ export class FX {
   constructor({ max = 500 } = {}) {
     this.max = max;
     this.textRot = 0;         // 畫面整個轉了 90 度時（直立手機的賽車），字要轉回來
+    this.upY = 1;             // 2.5D：地板往後倒、上下壓扁時，字和爆炸框要拉回直立（= 1 / 壓扁比例）
     this.clear();
   }
 
@@ -268,7 +269,12 @@ export class FX {
     }
     ctx.restore();
 
-    for (const m of this.moves) drawMove(ctx, m);
+    for (const m of this.moves) {
+      if (this.upY === 1) { drawMove(ctx, m); continue; }
+      ctx.save(); ctx.translate(m.x, m.y); ctx.scale(1, this.upY); ctx.translate(-m.x, -m.y);
+      drawMove(ctx, m);
+      ctx.restore();
+    }
 
     this.drawPops(ctx);
 
@@ -278,6 +284,7 @@ export class FX {
       ctx.save();
       ctx.translate(e.x, e.y);
       if (this.textRot) ctx.rotate(this.textRot);
+      if (this.upY !== 1) ctx.scale(1, this.upY);
       ctx.translate(0, -e.rise * (1 - (1 - k) * (1 - k)));
       ctx.scale(scale, scale);
       ctx.globalAlpha = (k > 0.7 ? (1 - k) / 0.3 : 1) * FLOAT_ALPHA;
@@ -303,6 +310,7 @@ FX.prototype.drawPops = function drawPops(ctx) {
     const pop = k < 0.15 ? 0.6 + (k / 0.15) * 0.5 : 1.1 - (k - 0.15) * 0.15;
     c.save();
     if (this.textRot) { c.translate(e.x, e.y); c.rotate(this.textRot); c.translate(-e.x, -e.y); }
+    if (this.upY !== 1) { c.translate(e.x, e.y); c.scale(1, this.upY); c.translate(-e.x, -e.y); }
     drawBurst(c, e.x, e.y, e.r * pop, e.text, { fill: e.fill, textColor: e.color, rot: e.rot, seed: e.seed });
     c.restore();
   };

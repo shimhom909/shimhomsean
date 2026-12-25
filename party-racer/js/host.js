@@ -16,6 +16,8 @@ import { Quips } from './quips.js';
 import { giveAwards, awardHTML } from './awards.js';
 import { ITEMS } from './items.js';
 import { drawItemBox, drawSlick, drawShot, drawShield, drawDizzy, itemIcon } from './items-render.js';
+import { TILT, tiltY, groundMatrix, upright } from './oblique.js';
+import { attachPost } from './post.js';
 
 const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
@@ -286,6 +288,11 @@ const ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas');
 const skid = document.createElement('canvas');
 let view = null;
+// 電視、電腦（橫的畫面）用 2.5D 斜視角；直立的手機轉 90 度，維持平面俯視
+let tilt = 1;
+const post = attachPost(canvas, { look: 'sunny' });
+const POST_LOOK = { meadow: 'sunny', park: 'sunny', desert: 'dusk', city: 'night' };
+const up = (x, y, fn) => upright(ctx, x, y, tilt, fn);
 
 function resize() {
   if (!S.track) return;
@@ -300,21 +307,25 @@ function resize() {
   const ox = (w - ww * s) / 2, oy = (h - wh * s) / 2;
   const k = s * dpr;
   const m = rot ? [0, k, -k, 0, (ox + WORLD.h * s) * dpr, oy * dpr] : [k, 0, 0, k, ox * dpr, oy * dpr];
-  view = { dpr, s, ox, oy, rot, w, h, m };
+  tilt = rot ? 1 : TILT;
+  const gm = tilt === 1 ? m : groundMatrix(m, WORLD.h, tilt);
+  view = { dpr, s, ox, oy, rot, w, h, m, gm };
   fx.textRot = rot ? -Math.PI / 2 : 0;
+  fx.upY = 1 / tilt;
+  post?.setLook(POST_LOOK[(S.track.def && S.track.def.theme) || 'meadow'] || 'sunny');
 
   const b = bg.getContext('2d');
   b.setTransform(1, 0, 0, 1, 0, 0);
   b.fillStyle = themeOf(S.track).letterbox;
   b.fillRect(0, 0, bg.width, bg.height);
   b.setTransform(...m);
-  drawTrackScene(b, S.track, { iconAngle: rot ? -Math.PI / 2 : 0 });
+  drawTrackScene(b, S.track, { iconAngle: rot ? -Math.PI / 2 : 0, tilt });
   skid.getContext('2d').clearRect(0, 0, skid.width, skid.height);
 }
 window.addEventListener('resize', () => { if (S.phase === 'play' || S.phase === 'results') resize(); });
 
 function toScreen(x, y) {
-  return view.rot ? [view.ox + (WORLD.h - y) * view.s, view.oy + x * view.s] : [view.ox + x * view.s, view.oy + y * view.s];
+  return view.rot ? [view.ox + (WORLD.h - y) * view.s, view.oy + x * view.s] : [view.ox + x * view.s, view.oy + tiltY(y, WORLD.h, tilt) * view.s];
 }
 
 const particles = [];
@@ -331,7 +342,7 @@ function updateParticles(dt) {
 
 function drawSkids(race) {
   const g = skid.getContext('2d');
-  g.setTransform(...view.m);
+  g.setTransform(...view.gm);
   g.lineCap = 'round';
   for (const car of race.cars) {
     const sz = CAR_SIZE[car.def.shape];
@@ -366,7 +377,7 @@ function render() {
   // 畫面震動：整個賽道一起位移（胎痕畫布用沒震動的座標畫，貼上去時再一起位移）
   const [qx, qy] = fx.shakeOffset();
   const dx = qx * view.dpr, dy = qy * view.dpr;
-  const m = [...view.m];
+  const m = [...view.gm];
   m[4] += dx; m[5] += dy;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (dx || dy) { ctx.fillStyle = themeOf(S.track).letterbox; ctx.fillRect(0, 0, canvas.width, canvas.height); }
@@ -384,7 +395,7 @@ function render() {
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + age * (p.grow || 0)), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  for (const b of race.boxes) drawItemBox(ctx, b, time, fx.textRot);
+  for (const b of race.boxes) up(b.x, b.y, () => drawItemBox(ctx, b, time, fx.textRot));
   if (themeOf(S.track).night) drawHeadlights(race);
 
   for (const car of race.cars) {
@@ -398,11 +409,11 @@ function render() {
 
   ctx.setTransform(...m);
   for (const car of race.cars) {
-    if (car.shieldT > 0) drawShield(ctx, car, time);
-    if (car.spinT > 0) drawDizzy(ctx, car, time);
+    if (car.shieldT > 0) up(car.x, car.y, () => drawShield(ctx, car, time));
+    if (car.spinT > 0) up(car.x, car.y, () => drawDizzy(ctx, car, time));
   }
   for (const sh of race.shots) drawShot(ctx, sh, time);
-  drawGantry(ctx, S.track);
+  drawGantry(ctx, S.track, tilt === 1 ? {} : { lift: 62 / tilt, k: tilt });
   fx.drawAir(ctx);
 
   // 名牌（螢幕座標，不跟著賽道旋轉）：玩家顏色的膠囊＋名次徽章
@@ -468,6 +479,7 @@ function render() {
     const [px, py] = toScreen(car.x, car.y);
     return { x: px + qx, y: py + qy - fs * 3.1 };
   }, { size: fs * 1.15, bounds: { w: canvas.width / view.dpr, h: canvas.height / view.dpr } });
+  post?.render();
 }
 
 // 夜景賽道：每台車前面照出一道車燈光（煞車時車尾也會亮，畫在車上）
