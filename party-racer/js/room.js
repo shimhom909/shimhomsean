@@ -6,6 +6,7 @@ import { WEAPONS } from './brawl.js';
 import { createHost, passthroughQuery } from './net.js';
 import { CHARACTERS, isChara, randomChara, charaImg } from './characters.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
+import { BOT_LEVELS, DEFAULT_LV } from './botlevel.js';
 
 const $ = (id) => document.getElementById(id);
 const HEARTBEAT_TIMEOUT = 7000;   // 這麼久沒收到手機訊息就當斷線
@@ -46,6 +47,7 @@ export function createRoom(opts) {
     bots: [],
     botWanted: Number.isInteger(saved.bots) ? Math.max(0, Math.min(MAX_PLAYERS, saved.bots)) : (opts.defaultBots || 0),
     botCount: 0,
+    botLevel: [0, 1, 2].includes(saved.lv) ? saved.lv : DEFAULT_LV,   // 電腦強度：0 低、1 中、2 高
     racers: [],                     // 這一場有上場的真人
     results: null,
   };
@@ -58,7 +60,7 @@ export function createRoom(opts) {
   room.sendTo = (id, msg) => { const p = S.players.get(id); if (p && p.link) p.link.send(msg); };
 
   room.saveSettings = () => {
-    try { localStorage.setItem(opts.storageKey, JSON.stringify({ ...(opts.saveSettings ? opts.saveSettings() : {}), bots: S.botWanted })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(opts.storageKey, JSON.stringify({ ...(opts.saveSettings ? opts.saveSettings() : {}), bots: S.botWanted, lv: S.botLevel })); } catch (e) { /* ignore */ }
   };
 
   // ── 連線 ──
@@ -200,7 +202,7 @@ export function createRoom(opts) {
       const color = (COLORS.find((c) => !used.has(c.hex)) || COLORS[k % COLORS.length]).hex;
       used.add(color);
       S.bots.push({
-        id: 'bot-' + k, name: '電腦 ' + (k + 1), color, bot: true, ready: true, connected: true,
+        id: 'bot-' + k, name: '電腦 ' + (k + 1), color, bot: true, ready: true, connected: true, lv: S.botLevel,
         car: CARS[(k + 1) % CARS.length].id, weapon: WEAPONS[k % WEAPONS.length].id,
         chara: charas[k % charas.length],
       });
@@ -249,6 +251,17 @@ export function createRoom(opts) {
       c.setAttribute('aria-label', `${n} 台電腦玩家`);
       c.onclick = () => room.setBots(n);
       chips.appendChild(c);
+    }
+    const lvc = $('lv-chips');
+    if (lvc) {
+      lvc.innerHTML = BOT_LEVELS.map((n, i) => `<button class="chip" data-lv="${i}" role="radio" aria-label="電腦強度${n}">${n}</button>`).join('');
+      lvc.onclick = (e) => {
+        const c = e.target.closest('[data-lv]');
+        if (!c) return;
+        S.botLevel = +c.dataset.lv;
+        room.saveSettings();
+        room.refreshLobby();
+      };
     }
     // 點空位＝加一台電腦；點電腦的 ✕＝少一台
     $('player-list').addEventListener('click', (e) => {
@@ -313,6 +326,11 @@ export function createRoom(opts) {
       c.disabled = n > free;
       c.classList.toggle('selected', n === S.botCount);
       c.setAttribute('aria-checked', n === S.botCount ? 'true' : 'false');
+    }
+    for (const c of ($('lv-chips') || { children: [] }).children) {
+      const on = +c.dataset.lv === S.botLevel;
+      c.classList.toggle('selected', on);
+      c.setAttribute('aria-checked', on ? 'true' : 'false');
     }
     $('slots-sum').textContent = `真人 ${S.players.size}・電腦 ${S.botCount}` + (all.length < MAX_PLAYERS ? '　點空位可加電腦玩家' : '');
 

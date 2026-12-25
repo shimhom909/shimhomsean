@@ -85,6 +85,7 @@ const other = (t) => (t === 'red' ? 'blue' : 'red');
 export const maxBalls = (n) => Math.max(1, Math.floor(n / 2));
 
 import { assignTeams } from './teams.js';
+import { lvRange } from './botlevel.js';
 export { assignTeams };
 
 // 內場：自己那半邊（不能過中線）
@@ -157,7 +158,7 @@ export class DodgeMatch {
     this.events = [];
     const tm = teams || assignTeams(entries);
     this.players = entries.map((e) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, team: tm.get(e.id) || 'red',
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv, team: tm.get(e.id) || 'red',
       x: 0, y: 0, vx: 0, vy: 0, face: 0, slot: 0,
       out: false, outAt: 0, ball: null, charge: 0, kHeld: false, dHeld: false,
       catchT: 0, catchCd: 0, throwCd: 0, stunT: 0, sleepT: 0, sp: 0,
@@ -680,7 +681,7 @@ export class DodgeMatch {
 // 不然就遠離拿著球的對手。外場的人在外圍撿球、從後面偷襲。
 export function dodgeBot(m, p, dt) {
   const br = (p.brain = p.brain || {
-    skill: 0.3 + m.rand() * 0.4, hold: 0, strafe: m.rand() < 0.5 ? 1 : -1, strafeT: 0, wantCharge: 0, jitter: m.rand() * Math.PI * 2, release: false, catchPress: false,
+    skill: lvRange(p, [[0.1, 0.45], [0.3, 0.7], [0.45, 0.95]], m.rand), hold: 0, strafe: m.rand() < 0.5 ? 1 : -1, strafeT: 0, wantCharge: 0, jitter: m.rand() * Math.PI * 2, release: false, catchPress: false,
     wander: { x: p.x, y: p.y, t: 0 },
   });
   if (br.err === undefined) br.err = 0.07 + (1 - br.skill) * 0.2;

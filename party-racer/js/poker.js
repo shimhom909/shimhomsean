@@ -1,3 +1,4 @@
+import { lvRange } from './botlevel.js';
 // 德州撲克（無限注）：每人兩張只有自己手機看得到的底牌，桌上五張公牌，用七張裡最好的五張比大小。
 // 流程：盲注 → 發底牌 → 翻牌前下注 → 翻牌（3 張）→ 下注 → 轉牌（第 4 張）→ 下注 → 河牌（第 5 張）→ 下注 → 攤牌。
 // 動作：棄牌、過牌、跟注、加注（至少加上一次加注的量）、全下；有人全下時自動分邊池。
@@ -187,7 +188,7 @@ export class PokerGame {
     this.events = [];
     this.bustSeq = 0;
     this.players = entries.map((e) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
       chips: stack, hole: [], folded: false, allin: false, out: false, bet: 0, total: 0,
       acted: false, locked: false, last: null, shown: false, won: 0, eval: null,
       handsWon: 0, biggest: 0, timeouts: 0, bustAt: 0, raises: 0, brain: null,
@@ -512,7 +513,7 @@ export class PokerGame {
 // 用蒙地卡羅估勝率，跟「底池賠率」比：划算就跟、很強就加注、偶爾詐唬；每個電腦個性不太一樣。
 export function pokerBot(g, p) {
   // noise：電腦對自己牌力的誤判程度（不然勝率算得太準，很難贏）
-  const br = (p.brain = p.brain || { agg: 0.3 + g.rand() * 0.6, loose: 0.3 + g.rand() * 0.5, bluff: 0.03 + g.rand() * 0.09, noise: 0.08 + g.rand() * 0.12 });
+  const br = (p.brain = p.brain || { agg: 0.3 + g.rand() * 0.6, loose: 0.3 + g.rand() * 0.5, bluff: 0.03 + g.rand() * 0.09, noise: lvRange(p, [[0.15, 0.3], [0.08, 0.2], [0, 0.06]], g.rand) });
   const opps = g.live().length - 1;
   const eq0 = equity(p.hole, g.board, opps, g.board.length ? 160 : 120, g.rand);
   const eq = Math.max(0.01, Math.min(0.99, eq0 + (g.rand() - 0.5) * 2 * br.noise));

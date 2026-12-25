@@ -451,3 +451,25 @@ test('體感方向盤：手機鎖定直向、遊戲畫面被轉成橫向時，�
   assert.equal(read(0), 0, '直向畫面：前後傾不會轉');
   assert.ok(read(90) > 0.15, '畫面轉 90° 後，橫拿右邊放低＝右轉');
 });
+
+test('電腦強度：高的比中的快、中的比低的快；沒指定就是中', async () => {
+  const { lvOf, byLv, lvRange } = await import('../js/botlevel.js');
+  assert.equal(lvOf({}), 1);
+  assert.equal(lvOf({ lv: 7 }), 1);
+  assert.equal(byLv({ lv: 2 }, ['a', 'b', 'c']), 'c');
+  const v = lvRange({ lv: 0 }, [[1, 2], [3, 4], [5, 6]], () => 0.5);
+  assert.equal(v, 1.5);
+  const time = (lv) => {
+    let tot = 0;
+    for (let s = 1; s <= 2; s++) {
+      const race = new Race(buildTrack(TRACKS[0]), [{ id: 'a', name: 'a', color: '#fff', car: CARS[0].id, bot: true, lv }], 2, { rand: rng(s) });
+      for (let i = 0; i < 60 * 300 && !race.cars[0].finished; i++) race.step(1 / 60);
+      assert.ok(race.cars[0].finished, `強度 ${lv} 要跑完`);
+      tot += race.cars[0].finishTime;
+    }
+    return tot / 2;
+  };
+  const lo = time(0), mid = time(1), hi = time(2);
+  assert.ok(hi < mid && mid < lo, `兩圈時間 低 ${lo.toFixed(1)}／中 ${mid.toFixed(1)}／高 ${hi.toFixed(1)}`);
+  assert.ok(lo - hi > 2, '差距要感覺得出來');
+});

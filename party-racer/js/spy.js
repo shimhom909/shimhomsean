@@ -3,6 +3,7 @@
 // 臥底全部出局＝平民贏；臥底人數追上平民（或撐過太多輪）＝臥底贏。
 // 可以加一個「白板」：手機上沒有詞，要靠聽別人描述混過去；白板跟臥底同一隊。
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
+import { byLv } from './botlevel.js';
 
 export const SPY = {
   dealTime: 12,        // 看詞的時間
@@ -118,7 +119,7 @@ export class SpyGame {
     const roleOf = (i) => (spies.has(i) ? 'spy' : i === blankAt ? 'blank' : 'civ');
     this.hasBlank = blankAt >= 0;
     this.players = entries.map((e, i) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
       role: roleOf(i), word: { spy: this.spyWord, civ: this.civWord, blank: '' }[roleOf(i)],
       alive: true, vote: null, said: [], outRound: 0,
     }));
@@ -284,7 +285,7 @@ export class SpyGame {
     // 講出「我的詞對不上」的線索的人，很可疑
     const odd = others.filter((q) => q.said.some((s) => !mine.has(s)));
     // 電腦不是每次都聽得出來（不然臥底太好抓）
-    if (p.role === 'civ' && odd.length && this.rand() < 0.3) return pick(this.rand, odd).id;
+    if (p.role === 'civ' && odd.length && this.rand() < byLv(p, [0.15, 0.3, 0.45])) return pick(this.rand, odd).id;
     if (p.role === 'spy') {
       const civs = others.filter((q) => q.role !== 'spy');
       if (civs.length) return pick(this.rand, civs).id;

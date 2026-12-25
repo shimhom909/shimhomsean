@@ -18,7 +18,7 @@ def setting(label, id_, aria, row=''):
 """
 
 
-BOTS = setting('電腦玩家', 'bot-chips', '電腦玩家數量')
+BOTS = setting('電腦玩家', 'bot-chips', '電腦玩家數量') + setting('電腦強度', 'lv-chips', '電腦強度')
 RESULTS = """  <div id="results" class="results hidden">
     <canvas id="confetti"></canvas>
     <div class="results-inner">

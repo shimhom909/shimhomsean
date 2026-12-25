@@ -255,3 +255,18 @@ test('泛舟：電腦會閃會跳，簡單難度不少能撐到終點（但不�
   assert.ok(easy.jumps > 10, '電腦會跳');
   assert.ok(insane.rate < easy.rate, `地獄難度比較難（${insane.rate} < ${easy.rate}）`);
 });
+
+test('泛舟：電腦強度越高，撐到終點的越多', () => {
+  const rate = (lv) => {
+    let fin = 0, total = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      const m = new RaftMatch(people(6, true).map((p) => ({ ...p, lv })), 'easy', { rand: rng(seed * 7) });
+      let t = 0;
+      while (m.state !== 'done' && t < 400) { m.step(1 / 60); t += 1 / 60; }
+      for (const p of m.players) { total++; if (p.finished) fin++; }
+    }
+    return fin / total;
+  };
+  const lo = rate(0), hi = rate(2);
+  assert.ok(hi > lo + 0.2, `完成率 低 ${lo}／高 ${hi}`);
+});

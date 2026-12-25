@@ -44,7 +44,7 @@
    - **角色**分頁：從六位角色選一位（左右滑大卡片或點下面的小卡），輸入名字、選代表色（車身、彩彈、名牌都用這個顏色）
    - **車庫**（賽車）或**武器庫**（大亂鬥）分頁：選車款或武器（其他遊戲只要選角色）
    - 按「準備好了！」
-4. 主機在「等候室」看到大家（8 個位置），在「比賽設定」選場地、圈數或時間、**電腦玩家數量**（0–7 台），按開始
+4. 主機在「等候室」看到大家（8 個位置），在「比賽設定」選場地、圈數或時間、**電腦玩家數量**（0–7 台）和**電腦強度**（低／中／高，預設中），按開始
    - 也可以直接**點等候室的空位**加一台電腦，點電腦卡片上的「電腦 ✕」移除
    - 位置滿了又有朋友加入時，電腦會自動讓位；朋友離開後再補回來
    - 主機的設定會記在這台裝置上，下次開房自動沿用
@@ -619,7 +619,7 @@ npm run test:e2e     # 瀏覽器實際操作主機＋手機，把十個遊戲各
 - **吹牛骰**：`js/dice.js` — `DICE`（每人幾顆、開骰停多久、選懲罰的時間）、局數 `ROUND_OPTIONS`、思考時間 `TURN_OPTIONS`；懲罰卡在 `js/dice-cards.js`
 - **找臥底**：`js/spy.js` — 題庫 `WORD_PAIRS`（兩個詞＋給電腦用的線索）、時間 `SPY`、電腦白板的台詞 `BLANK_LINES`
 - **躲避球**：`js/dodge.js` — 數值 `DODGE`（跑速、丟球速度、蓄力時間、接球時機的寬度、每局時間、必殺氣漲多快 `spFill`／`spHit`／`spCatch`／`spHurt`、各必殺球的速度與效果）、必殺技 `SPECIALS`、賽制 `ROUND_OPTIONS`、球數 `BALL_OPTIONS`
-- **電腦強度**：賽車 `js/ai.js` 的 `makeBrain`（`skill` 是目標速度倍率）、大亂鬥 `js/brawl-ai.js`（瞄準誤差 `err`、反應 `react`）、摔角／足球／躲避球／泛舟各自的 `sumoBot`／`soccerBot`／`dodgeBot`／`raftBot` 裡的 `skill`、快槍手 `DRAW.botReact`、德州撲克 `pokerBot` 的 `noise`（勝率誤判）
+- **電腦強度**：等候室的「低／中／高」在 `js/botlevel.js`，每個遊戲用 `byLv`／`lvRange` 取［低, 中, 高］三組數值。要改某個遊戲的電腦：賽車 `js/race.js`（`skill` 是目標速度倍率，`js/ai.js` 的 `makeBrain` 用它）、大亂鬥 `js/brawl-ai.js`（瞄準誤差 `err`、反應 `react`）、摔角／足球／躲避球／泛舟各自的 `sumoBot`／`soccerBot`／`dodgeBot`／`raftBot` 裡的 `skill`、快槍手 `DRAW.botReact`、德州撲克 `pokerBot` 的 `noise`（勝率誤判）
 - **出招特效**：`js/moves.js` — 每個角色特效的長短 `LIFE`、狀聲字 `MOVE_WORDS`；擊中爆炸框的透明度在 `js/fx.js` 的 `POP_ALPHA`
 - **快槍手**：`js/draw.js` — `DRAW`（預備多久、假口令機率、電腦反應時間、延遲補償上限）、假口令 `FAKES`、得分 `POINTS`
 - **德州撲克**：`js/poker.js` — `POKER`（起始籌碼、盲注表 `blinds`、幾手升一級、各種停頓時間）、手數 `HAND_OPTIONS`、思考時間 `TURN_OPTIONS`；說明文字在 `js/poker-guide.js`

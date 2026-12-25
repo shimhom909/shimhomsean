@@ -111,11 +111,16 @@ function check(cond, msg) {
       const botAfter = await teamOf('bot-0');
       await host.click('#team-preview [data-id="bot-0"]');
       check(botAfter !== await teamOf('bot-0'), '足球：主機點頭像可以把人換到另一隊');
+      // 電腦強度：選「高」，比賽裡的電腦都是高；重新整理後還記得
+      check((await host.$$eval('#lv-chips .chip', (cs) => cs.map((c) => c.textContent).join(''))) === '低中高', '足球：等候室有電腦強度 低／中／高');
+      await host.click('#lv-chips [data-lv="2"]');
+      check(await host.evaluate(() => JSON.parse(localStorage.getItem('pr-soccer')).lv === 2 && document.querySelector('#lv-chips [data-lv="2"]').classList.contains('selected')), '足球：選「高」會亮起來並記住');
       const pv = await host.evaluate(() => [...document.querySelectorAll('#team-preview [data-id]')].map((f) => [f.dataset.id, f.closest('.tp').classList.contains('red') ? 'red' : 'blue']));
       await host.click('#start-btn');
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
       const inMatch = await host.evaluate(() => window.__host.match.players.map((p) => [p.id, p.team]));
       check(pv.every(([id, t]) => inMatch.some(([j, u]) => j === id && u === t)), '足球：比賽照等候室的分隊');
+      check(await host.evaluate(() => window.__host.match.players.filter((p) => p.bot).every((p) => p.lv === 2)), '足球：比賽裡的電腦用「高」強度');
       check(!(await phone.$eval('#btn-kick', (el) => el.classList.contains('hidden'))), '足球：手機有射門鍵');
       check((await phone.textContent('#btn-push')).includes('衝刺'), '足球：第二個鍵是衝刺');
       await host.waitForFunction(() => window.__host.match && window.__host.match.state === 'play', null, { timeout: 8000 });

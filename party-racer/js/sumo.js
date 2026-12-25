@@ -1,3 +1,4 @@
+import { lvRange } from './botlevel.js';
 // 摔角擂台：俯視的職業摔角大亂鬥。搖桿移動、按「衝撞」往前飛撲。
 // 方形擂台四邊有圍繩：一般撞上去會被彈回來（彈繩衝撞，回彈那一下也算衝撞）；
 // 被撞得太快就會翻過最上面那條繩子，飛出場外淘汰。最後還在台上的人拿下這一回合。
@@ -81,7 +82,7 @@ export class SumoMatch {
     this.round = 0;
     this.events = [];
     this.players = entries.map((e) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
       pts: 0, ko: 0, falls: 0,
       x: CENTER.x, y: CENTER.y, vx: 0, vy: 0, face: 0,
       alive: true, falling: false, fallT: 0, fallX: 0, fallY: 0,
@@ -452,7 +453,7 @@ export class SumoMatch {
 // 挑一個靠近圍繩或離自己近的對手，繞到他和擂台中心之間，對準了就衝撞把他往繩外推；
 // 自己太靠邊時先往中間退。
 export function sumoBot(m, p, dt) {
-  const b = p.brain || (p.brain = { t: 0, target: null, pressed: false, skill: 0.35 + m.rand() * 0.4, wait: 0.2 + m.rand() * 0.6 });
+  const b = p.brain || (p.brain = { t: 0, target: null, pressed: false, skill: lvRange(p, [[0.15, 0.5], [0.35, 0.75], [0.6, 1]], m.rand), wait: lvRange(p, [[0.4, 1.2], [0.2, 0.8], [0, 0.4]], m.rand) });
   if (b.pressed) { b.pressed = false; return { mx: 0, my: 0, d: 0 }; }
   const others = m.standing().filter((q) => q !== p);
   if (!others.length) return { mx: 0, my: 0, d: 0 };

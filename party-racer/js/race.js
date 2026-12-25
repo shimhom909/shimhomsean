@@ -5,6 +5,7 @@ import { locate, gridPose } from './track.js';
 import { makeCar, stepCar, collideCars, speedOf } from './physics.js';
 import { botInput, makeBrain } from './ai.js';
 import { placeBoxes, stepItems, useItem, botWantsItem, botDodge, ITEM } from './items.js';
+import { byLv } from './botlevel.js';
 
 export const COUNTDOWN = 3;       // 秒
 export const FINISH_GRACE = 25;   // 第一名到終點後，其他人還有幾秒可以完成
@@ -31,7 +32,8 @@ export class Race {
       const loc = locate(track, car.x, car.y);
       return Object.assign(car, {
         id: e.id, name: e.name, color: e.color, carId: e.car, bot: !!e.bot,
-        brain: e.bot ? makeBrain(rand, e.skill) : null,
+        // skill：測試可以直接指定；不然看電腦強度（低／中／高）
+        brain: e.bot ? makeBrain(rand, e.skill ?? byLv(e, [0.78, 0.86, 0.95])) : null,
         input: { s: 0, g: 0, b: 0, n: 0, it: 0 },
         item: null, itemRoll: 0, useReq: false, turboT: 0, spinT: 0, spinA: 0, shieldT: 0,
         idx: loc.i, lastAlong: loc.along,
