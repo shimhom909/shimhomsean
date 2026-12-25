@@ -4,6 +4,7 @@ import { WORLD_W, WORLD_H, DODGE, TEAMS, ROUND_OPTIONS, BALL_OPTIONS, COURT, Dod
 import { drawGym, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
 import { FX } from './fx.js';
 import { Quips } from './quips.js';
+import { giveAwards, awardHTML } from './awards.js';
 import { playMove, MOVE_WORDS } from './moves.js';
 import { whenCharasLoaded, charaImg, charaCard } from './characters.js';
 import { sfx, tone } from './audio.js';
@@ -297,7 +298,7 @@ function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
   const m = S.match;
-  const list = m.results();
+  const list = giveAwards('dodge', m.results());
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
@@ -307,7 +308,7 @@ function showResults() {
     const rows = list.filter((r) => r.team === t).sort((a, b) => (b.hits + b.catches * 2) - (a.hits + a.catches * 2));
     return `<div class="team-board ${t}${w === t ? ' win' : ''}">
       <div class="tb-head"><b>${TEAMS[t].name}</b><span>${m.wins[t]}</span>${w === t ? '<em>WIN!</em>' : ''}</div>
-      <div class="tb-cards">${rows.slice(0, 4).map((r) => `<div class="tb-card">${charaCard(r.chara)}<div class="pod-name" style="--pc:${r.color}">${esc(r.name)}</div><div class="pod-time">打中 ${r.hits}・接住 ${r.catches}・出局 ${r.outs}</div></div>`).join('')}</div>
+      <div class="tb-cards">${rows.slice(0, 4).map((r) => `<div class="tb-card">${charaCard(r.chara)}<div class="pod-name" style="--pc:${r.color}">${esc(r.name)}</div>${awardHTML(r.award)}<div class="pod-time">打中 ${r.hits}・接住 ${r.catches}・出局 ${r.outs}</div></div>`).join('')}</div>
     </div>`;
   };
   $('podium').innerHTML = `<div class="teams-result">${board('red')}<div class="tr-score">${m.wins.red} : ${m.wins.blue}</div>${board('blue')}</div>`;

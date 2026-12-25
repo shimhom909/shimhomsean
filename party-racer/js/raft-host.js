@@ -4,6 +4,7 @@ import { LEVELS, OBSTACLES, RaftMatch, levelById } from './raft.js';
 import { WORLD_W, WORLD_H, drawRiver, drawSpeedLines, drawRaftThumb, makeCamera, project } from './raft-render.js';
 import { FX } from './fx.js';
 import { Quips } from './quips.js';
+import { giveAwards } from './awards.js';
 import { playMove, markAttack, attacking } from './moves.js';
 import { whenCharasLoaded, charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
@@ -251,7 +252,7 @@ function handleEvents() {
 function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
-  const list = S.match.results();
+  const list = giveAwards('raft', S.match.results());
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();

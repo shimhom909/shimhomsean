@@ -473,3 +473,13 @@ test('電腦強度：高的比中的快、中的比低的快；沒指定就是�
   assert.ok(hi < mid && mid < lo, `兩圈時間 低 ${lo.toFixed(1)}／中 ${mid.toFixed(1)}／高 ${hi.toFixed(1)}`);
   assert.ok(lo - hi > 2, '差距要感覺得出來');
 });
+
+test('搞笑稱號用：賽車會記撞車、撞牆、被道具打轉與用道具打中人的次數', () => {
+  const tr = buildTrack(TRACKS[0]);
+  const race = new Race(tr, [
+    { id: 'a', name: 'a', color: '#fff', car: CARS[0].id, bot: true, skill: 0.9 },
+    { id: 'b', name: 'b', color: '#000', car: CARS[0].id, bot: true, skill: 0.9 },
+  ], 2, { rand: rng(5) });
+  const r0 = race.results()[0];
+  for (const k of ['bumps', 'walls', 'spins', 'itemHits']) assert.equal(typeof r0[k], 'number', k);
+});

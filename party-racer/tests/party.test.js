@@ -622,3 +622,52 @@ test('吐槽泡泡：機率沒中就不講；開場挑幾個人講開場白', ()
   assert.equal(q2.list.length, 2);
   for (const b of q2.list) assert.ok(QUIPS[{ a: 'cat', b: 'dog', c: 'alpaca' }[b.id]].start.includes(b.text));
 });
+
+// ── 頒獎台搞笑稱號 ─────────────────────────────────────
+
+import { giveAwards, CHARA_AWARDS, AWARD_GAMES } from '../js/awards.js';
+
+test('搞笑稱號：每個人都有一個稱號，同一個數據稱號只給一個人', () => {
+  const rows = [
+    { id: 'a', chara: 'cat', ko: 8, deaths: 1, best: 4, specials: 3, place: 1 },
+    { id: 'b', chara: 'dog', ko: 2, deaths: 7, best: 1, specials: 0, place: 2 },
+    { id: 'c', chara: 'rabbit', ko: 0, deaths: 2, best: 0, specials: 0, place: 3 },
+    { id: 'd', chara: 'raccoon', ko: 1, deaths: 2, best: 1, specials: 0, place: 4 },
+  ];
+  giveAwards('brawl', rows);
+  const t = Object.fromEntries(rows.map((r) => [r.id, r.award.title]));
+  assert.equal(t.a, '加班狂');
+  assert.equal(t.b, '最佳沙包獎');
+  assert.equal(t.c, '和平主義者');
+  assert.equal(t.d, CHARA_AWARDS.raccoon.title, '沒拿到數據稱號的人拿角色安慰獎');
+  assert.equal(new Set(rows.map((r) => r.award.title)).size, rows.length);
+});
+
+test('搞笑稱號：賽車、摔角、足球、躲避球、泛舟都有自己的稱號', () => {
+  assert.deepEqual(AWARD_GAMES.sort(), ['brawl', 'dodge', 'race', 'raft', 'soccer', 'sumo']);
+  const race = giveAwards('race', [
+    { id: 'a', chara: 'cat', place: 1, finished: true, best: 20, bumps: 1, walls: 0, spins: 0, itemHits: 0 },
+    { id: 'b', chara: 'dog', place: 2, finished: true, best: 21, bumps: 9, walls: 1, spins: 0, itemHits: 0 },
+    { id: 'c', chara: 'alpaca', place: 3, finished: false, best: 25, bumps: 0, walls: 2, spins: 4, itemHits: 0 },
+  ]);
+  assert.deepEqual(race.map((r) => r.award.title), ['準時下班獎', '碰碰車之王', '天旋地轉獎']);
+  const sumo = giveAwards('sumo', [
+    { id: 'a', chara: 'cat', pts: 3, ko: 4, falls: 0, selfs: 0, place: 1 },
+    { id: 'b', chara: 'dog', pts: 0, ko: 0, falls: 4, selfs: 3, place: 2 },
+  ]);
+  assert.deepEqual(sumo.map((r) => r.award.title), ['人肉推土機', '自爆王']);
+  const soc = giveAwards('soccer', [
+    { id: 'a', chara: 'cat', goals: 3, own: 0, tackles: 0, place: 1 },
+    { id: 'b', chara: 'dog', goals: 0, own: 1, tackles: 0, place: 2 },
+    { id: 'c', chara: 'capybara', goals: 0, own: 0, tackles: 0, place: 2 },
+  ]);
+  assert.deepEqual(soc.map((r) => r.award.title), ['業績達標獎', '烏龍王', '散步獎']);
+});
+
+test('搞笑稱號：摔角會記自己翻出場外的次數', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(9), items: false });
+  const p = m.players[0];
+  m.ejectOut(p, 'left', 300);
+  assert.equal(p.selfs, 1);
+  assert.equal(m.results().find((r) => r.id === p.id).selfs, 1);
+});

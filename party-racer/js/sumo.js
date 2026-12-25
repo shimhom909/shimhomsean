@@ -83,7 +83,7 @@ export class SumoMatch {
     this.events = [];
     this.players = entries.map((e) => ({
       id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
-      pts: 0, ko: 0, falls: 0,
+      pts: 0, ko: 0, falls: 0, selfs: 0,
       x: CENTER.x, y: CENTER.y, vx: 0, vy: 0, face: 0,
       alive: true, falling: false, fallT: 0, fallX: 0, fallY: 0,
       dashT: 0, dashCd: 0, dashHeld: false, lastHitBy: null, lastHitAt: -99,
@@ -325,6 +325,7 @@ export class SumoMatch {
     const by = p.lastHitBy && this.time - p.lastHitAt < SUMO.creditTime ? p.lastHitBy : null;
     const killer = by && this.players.find((q) => q.id === by);
     if (killer) killer.ko++;
+    else p.selfs++;                    // 自己翻出去（頒獎的「自爆王」）
     this.events.push({ type: 'out', id: p.id, by: killer ? killer.id : null, x: p.x, y: p.y, side, v: Math.round(vn) });
   }
 
@@ -432,7 +433,7 @@ export class SumoMatch {
     return this.standings().map((p, i) => {
       if (!prev || p.pts !== prev.pts || p.ko !== prev.ko || p.falls !== prev.falls) place = i + 1;
       prev = p;
-      return { id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, pts: p.pts, ko: p.ko, falls: p.falls, place };
+      return { id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, pts: p.pts, ko: p.ko, falls: p.falls, selfs: p.selfs, place };
     });
   }
 

@@ -4,6 +4,7 @@ import { WORLD_W, WORLD_H, SOC, TEAMS, TIME_OPTIONS, PITCHES, FIELD, GOAL, Socce
 import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip } from './soccer-render.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
+import { giveAwards, awardHTML } from './awards.js';
 import { playMove, markAttack } from './moves.js';
 import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
@@ -223,7 +224,7 @@ function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
   const m = S.match;
-  const list = m.results();
+  const list = giveAwards('soccer', m.results());
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
@@ -233,7 +234,7 @@ function showResults() {
     const rows = list.filter((r) => r.team === t).sort((a, b) => b.goals - a.goals);
     return `<div class="team-board ${t}${w === t ? ' win' : ''}">
       <div class="tb-head"><b>${TEAMS[t].name}</b><span>${m.score[t]}</span>${w === t ? '<em>WIN!</em>' : ''}</div>
-      <div class="tb-cards">${rows.slice(0, 4).map((r) => `<div class="tb-card">${charaCard(r.chara)}<div class="pod-name" style="--pc:${r.color}">${esc(r.name)}</div><div class="pod-time">進球 ${r.goals}${r.own ? `・烏龍 ${r.own}` : ''}・鏟球 ${r.tackles}</div></div>`).join('')}</div>
+      <div class="tb-cards">${rows.slice(0, 4).map((r) => `<div class="tb-card">${charaCard(r.chara)}<div class="pod-name" style="--pc:${r.color}">${esc(r.name)}</div>${awardHTML(r.award)}<div class="pod-time">進球 ${r.goals}${r.own ? `・烏龍 ${r.own}` : ''}・鏟球 ${r.tackles}</div></div>`).join('')}</div>
     </div>`;
   };
   $('podium').innerHTML = `<div class="teams-result">${board('red')}<div class="tr-score">${m.score.red} : ${m.score.blue}</div>${board('blue')}</div>`;

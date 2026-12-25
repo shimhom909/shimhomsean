@@ -13,6 +13,7 @@ import { toast, bigText, banner, resetHud, startConfetti, fmtTime } from './hud.
 import { chipRow, markChips } from './host-kit.js';
 import { FX } from './fx.js';
 import { Quips } from './quips.js';
+import { giveAwards, awardHTML } from './awards.js';
 import { ITEMS } from './items.js';
 import { drawItemBox, drawSlick, drawShot, drawShield, drawDizzy, itemIcon } from './items-render.js';
 
@@ -245,7 +246,7 @@ function handleRaceEvents() {
 function showResults() {
   if (!S.race || S.phase !== 'play') return;
   S.phase = 'results';
-  const list = S.race.results().map((r) => ({ ...r, chara: charas.get(r.id) }));
+  const list = giveAwards('race', S.race.results().map((r) => ({ ...r, chara: charas.get(r.id) })));
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
@@ -258,14 +259,14 @@ function showResults() {
     const el = document.createElement('div');
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
-    el.innerHTML = `<div class="pod-stage"><canvas></canvas>${charaImg(r.chara, 'sprite', 'pod-chibi')}</div><div class="pod-name"><span class="pod-face">${charaImg(r.chara, 'face')}</span>${esc(r.name)}</div><div class="pod-time">${sub(r)}</div><div class="pod-block"><span class="pod-no">${place}</span></div>`;
+    el.innerHTML = `<div class="pod-stage"><canvas></canvas>${charaImg(r.chara, 'sprite', 'pod-chibi')}</div><div class="pod-name"><span class="pod-face">${charaImg(r.chara, 'face')}</span>${esc(r.name)}</div>${awardHTML(r.award)}<div class="pod-time">${sub(r)}</div><div class="pod-block"><span class="pod-no">${place}</span></div>`;
     pod.appendChild(el);
   }
   $('results-table').innerHTML = list.slice(3).map((r) => `
     <div class="res-row" style="--pc:${r.color}">
       <div class="res-place">${r.place}</div>
       <div class="res-face">${charaImg(r.chara, 'face')}</div>
-      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(carById(r.car).name)} · 最快單圈 ${r.best != null ? r.best.toFixed(2) + ' 秒' : '—'}</div></div>
+      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(carById(r.car).name)} · 最快單圈 ${r.best != null ? r.best.toFixed(2) + ' 秒' : '—'}</div></div>${awardHTML(r.award, 'award sm')}
       <div class="res-time">${sub(r)}</div>
     </div>`).join('');
   $('results').classList.remove('hidden');

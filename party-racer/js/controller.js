@@ -1999,9 +1999,13 @@ function showResult() {
     rp.className = 'r-place';
     $('r-sub').textContent = '';
   }
+  // 搞笑稱號
+  const aw = mine && mine.award;
+  $('r-award').classList.toggle('hidden', !aw);
+  if (aw) $('r-award').innerHTML = `<small>你的稱號</small><b><i>${aw.icon}</i>${escapeHtml(aw.title)}</b><span>${escapeHtml(aw.desc)}</span>`;
   const tail = (r) => (game === 'brawl' ? `★ ${r.ko}` : game === 'racer' ? (r.finished ? r.time.toFixed(2) + 's' : '—') : partyTail(r));
   $('r-list').innerHTML = (results || []).map((r) =>
-    `<div class="r-row${r.id === cid ? ' me' : ''}" style="--pc:${r.color}"><b>${r.place}</b><i></i><span>${escapeHtml(r.name)}</span><em>${tail(r)}</em></div>`).join('');
+    `<div class="r-row${r.id === cid ? ' me' : ''}" style="--pc:${r.color}"><b>${r.place}</b><i></i><span>${escapeHtml(r.name)}${r.award ? ` <small class="r-aw">${r.award.icon}${escapeHtml(r.award.title)}</small>` : ''}</span><em>${tail(r)}</em></div>`).join('');
   show('c-result');
 }
 

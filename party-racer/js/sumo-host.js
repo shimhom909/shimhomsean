@@ -4,6 +4,7 @@ import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, CENTER, SUMO, SUMO_ITEMS, Sumo
 import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf, wrestlerGrip } from './sumo-render.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
+import { giveAwards } from './awards.js';
 import { playMove, markAttack } from './moves.js';
 import { charaImg } from './characters.js';
 import { sfx } from './audio.js';
@@ -254,7 +255,7 @@ function handleEvents() {
 function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
-  const list = S.match.results();
+  const list = giveAwards('sumo', S.match.results());
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();

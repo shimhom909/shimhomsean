@@ -4,6 +4,7 @@ import { ARENAS, ARENA_W, ARENA_H, BRAWL, SP, Match, arenaById, weaponById, POWE
 import { attachPost } from './post.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
+import { giveAwards, awardHTML } from './awards.js';
 import { playMove, markAttack } from './moves.js';
 import { brawlBotInput } from './brawl-ai.js';
 import {
@@ -366,7 +367,7 @@ function addFeed(k, v) {
 function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
-  const list = S.match.results();
+  const list = giveAwards('brawl', S.match.results());
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
@@ -378,7 +379,7 @@ function showResults() {
     const el = document.createElement('div');
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
-    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>` +
+    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>${awardHTML(r.award)}` +
       `<div class="pod-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}${r.specials ? `・必殺 ${r.specials}` : ''}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
     pod.appendChild(el);
   }
@@ -386,7 +387,7 @@ function showResults() {
     <div class="res-row" style="--pc:${r.color}">
       <div class="res-place">${r.place}</div>
       <div class="res-face">${charaImg(r.chara, 'face')}</div>
-      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(weaponById(r.weapon).name)}</div></div>
+      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(weaponById(r.weapon).name)}</div></div>${awardHTML(r.award, 'award sm')}
       <div class="res-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}</div>
     </div>`).join('');
   $('results').classList.remove('hidden');

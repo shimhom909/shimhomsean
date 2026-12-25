@@ -2,6 +2,7 @@
 // 摔角、足球、吹牛骰、找臥底的主機頁都用它。
 
 import { charaImg, charaCard } from './characters.js';
+import { awardHTML } from './awards.js';
 import { esc } from './room.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,7 +61,7 @@ export function showPodium(list, { sub, tail, note = () => '' }) {
     const el = document.createElement('div');
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
-    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>` +
+    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>${awardHTML(r.award)}` +
       `<div class="pod-time">${esc(sub(r))}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
     pod.appendChild(el);
   }
@@ -68,7 +69,7 @@ export function showPodium(list, { sub, tail, note = () => '' }) {
     <div class="res-row" style="--pc:${r.color}">
       <div class="res-place">${r.place}</div>
       <div class="res-face">${charaImg(r.chara, 'face')}</div>
-      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(note(r))}</div></div>
+      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(note(r))}</div></div>${awardHTML(r.award, 'award sm')}
       <div class="res-time">${esc(tail(r))}</div>
     </div>`).join('');
 }
