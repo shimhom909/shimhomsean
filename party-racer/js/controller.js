@@ -14,6 +14,8 @@ import { specialOf } from './dodge.js';
 import { ITEMS, ITEM_KINDS } from './items.js';
 import { PUNISH_KINDS } from './dice-cards.js';
 import { cardHTML, guideHTML } from './poker-guide.js';
+import { bjGuideHTML } from './blackjack-guide.js';
+import { BJ, OUTCOME } from './blackjack.js';
 import { Tilt } from './tilt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,7 +62,7 @@ let retryTimer = null;
 let retryDelay = 1000;
 let retryCount = 0;
 
-const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker', 'c-raft'];
+const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker', 'c-raft', 'c-bj'];
 const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-raft'];      // 即時操作（一直送搖桿狀態）
 const inPad = () => PADS.includes(current);
 const GAMES = {
@@ -74,6 +76,7 @@ const GAMES = {
   draw: { name: '快槍手對決', flag: 'flag draw' },
   poker: { name: '德州撲克', flag: 'flag poker' },
   raft: { name: '激流泛舟', flag: 'flag raft' },
+  blackjack: { name: '21 點', flag: 'flag bj' },
 };
 
 // 等待、搖桿、結果畫面一律橫向：手機直拿（或鎖定直向）時整個 #stage 轉 90°（CSS 的 body.land.rot），
@@ -284,6 +287,7 @@ function onMessage(m) {
       else if (m.g === 'draw') onDrawStatus(m);
       else if (m.g === 'raft') onRaftStatus(m);
       else if (m.g === 'poker') onPokerStatus(m);
+      else if (m.g === 'blackjack') onBjStatus(m);
       else if (m.g === 'dice') onDiceStatus(m);
       else if (m.g === 'spy') onSpyStatus(m);
       else onRaceStatus(m);
@@ -724,6 +728,8 @@ function enterPad() {
     enterRaft(name);
   } else if (game === 'poker') {
     enterPoker(name);
+  } else if (game === 'blackjack') {
+    enterBj(name);
   } else if (game === 'dice') {
     enterDice(name);
   } else if (game === 'spy') {
@@ -1708,6 +1714,99 @@ $('p-help').onclick = () => {
 };
 $('p-sheet-close').onclick = () => $('p-sheet').classList.add('hidden');
 
+// ── 21 點 ────────────────────────────────────────────
+
+const bj = { st: null, sent: 0 };
+
+function enterBj(name) {
+  $('j-name').textContent = name;
+  $('j-face').innerHTML = charaImg(profile.chara, 'face');
+  $('j-msg').textContent = '';
+  $('j-msg').className = 'pad-msg';
+  $('j-bets').classList.add('hidden');
+  $('j-actions').classList.add('hidden');
+  $('j-sheet').classList.add('hidden');
+  $('j-cards').innerHTML = ''; $('j-cards').dataset.key = '';
+  $('j-dcards').innerHTML = ''; $('j-dcards').dataset.key = '';
+  bj.st = null; bj.sent = 0;
+  show('c-bj');
+}
+
+function bjTotal(el, tot, soft, cards, extra = '') {
+  el.textContent = !cards.length ? '' : tot > 21 ? `${tot} 爆牌` : cards.length === 2 && tot === 21 ? '黑傑克' : soft ? `${tot - 10} 或 ${tot}` : `${tot} 點${extra}`;
+  el.className = el.className.split(' ').filter((c) => c === 'j-tot' || c === 'big').join(' ') + (tot > 21 ? ' bust' : tot === 21 ? ' t21' : '');
+}
+
+function onBjStatus(m) {
+  if (current !== 'c-bj') return;
+  bj.st = m;
+  if (m.ph !== 'bet') bj.sent = 0;
+  $('j-chips').innerHTML = m.out ? '籌碼輸光了' : `籌碼 <b>${fmtN(m.chips)}</b>${m.bet ? `・下注 ${fmtN(m.bet)}` : ''}<small>　第 ${m.rd}/${m.R} 局</small>`;
+  const ck = `${m.rd}:${m.cards.length}`;
+  if ($('j-cards').dataset.key !== ck) {
+    const prev = $('j-cards').dataset.key.split(':')[0] === String(m.rd) ? +$('j-cards').dataset.key.split(':')[1] : 0;
+    $('j-cards').dataset.key = ck;
+    $('j-cards').innerHTML = m.cards.length ? m.cards.map((c, i) => cardHTML(c, 'big' + (i >= prev ? ' deal' : ''))).join('') : '<span class="pcard slot big"></span><span class="pcard slot big"></span>';
+  }
+  $('j-cards').classList.toggle('busted', m.tot > 21);
+  bjTotal($('j-tot'), m.tot, m.soft, m.cards);
+  const dk = `${m.rd}:${m.dc.length}:${m.dh}`;
+  if ($('j-dcards').dataset.key !== dk) {
+    $('j-dcards').dataset.key = dk;
+    $('j-dcards').innerHTML = m.dc.map((c) => cardHTML(c, 'mini')).join('') + (m.dh ? cardHTML(null, 'mini') : '');
+  }
+  bjTotal($('j-dtot'), m.dt, false, m.dc, m.dh ? '＋?' : '');
+  const turn = $('j-turn');
+  turn.className = 'p-turn';
+  if (m.out) turn.innerHTML = '籌碼輸光了，看大家玩吧';
+  else if (m.ph === 'bet') {
+    turn.innerHTML = m.bet ? `已下注 <b>${fmtN(m.bet)}</b>，等其他人<small>還可以改・${m.tl} 秒</small>` : `<b>請下注！</b><small>點籌碼就下注・${m.tl} 秒後自動下 ${fmtN(Math.min(m.last, m.chips))}</small>`;
+    if (!m.bet) turn.className = 'p-turn mine' + (m.tl <= 5 ? ' urgent' : '');
+  } else if (m.ph === 'deal') turn.innerHTML = '發牌中…';
+  else if (m.my) {
+    turn.innerHTML = `<b>要牌還是停牌？</b><small>莊家明牌 ${m.up === 11 ? 'A' : m.up}・${m.tl} 秒</small>`;
+    turn.className = 'p-turn mine' + (m.tl <= 5 ? ' urgent' : '');
+  } else if (m.ph === 'play') turn.innerHTML = m.status === 'bust' ? '爆牌了…等這局結束' : m.status === 'bj' ? '<b>黑傑克！</b>等莊家開牌' : '你停了，等其他人';
+  else if (m.ph === 'dealer') turn.innerHTML = '莊家開牌中…';
+  else if (m.ph === 'settle' && m.res) {
+    turn.innerHTML = `<b>${OUTCOME[m.res]}</b>　${m.net > 0 ? `+${fmtN(m.net)}` : m.net < 0 ? `−${fmtN(-m.net)}` : '退回賭注'}${m.rd < m.R ? "<small>下一局馬上開始</small>" : ""}`;
+    turn.className = 'p-turn' + (m.net > 0 ? ' win' : '');
+  } else if (m.ph === 'done') turn.innerHTML = '牌局結束！';
+  else turn.innerHTML = '';
+  // 下注籌碼
+  const bets = $('j-bets');
+  const betting = m.ph === 'bet' && !m.out;
+  bets.classList.toggle('hidden', !betting);
+  if (betting) {
+    const opts = [...BJ.bets.filter((v) => v >= m.min && v < m.chips), m.chips];
+    const key = opts.join(',') + ':' + m.bet;
+    if (bets.dataset.key !== key) {
+      bets.dataset.key = key;
+      bets.innerHTML = opts.map((v) => `<button class="j-chip${v === m.chips ? ' all' : ''}${v === m.bet ? ' on' : ''}" type="button" data-v="${v}"><b>${v === m.chips ? '全下' : fmtN(v)}</b>${v === m.chips ? `<small>${fmtN(v)}</small>` : ''}</button>`).join('');
+    }
+  }
+  const acts = $('j-actions');
+  acts.classList.toggle('hidden', !m.my);
+  $('j-double').disabled = !m.dbl;
+  $('j-double').innerHTML = m.dbl ? `加倍<small>再下 ${fmtN(m.bet)}</small>` : '加倍';
+}
+$('j-bets').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]');
+  if (!b || !bj.st) return;
+  send({ t: 'in', a: 'bet', amt: +b.dataset.v });
+  vibrate(15);
+  for (const x of $('j-bets').children) x.classList.toggle('on', x === b);
+});
+const bjAct = (a) => { send({ t: 'in', a }); vibrate(20); if (a !== 'hit') $('j-actions').classList.add('hidden'); };
+$('j-hit').onclick = () => bjAct('hit');
+$('j-stand').onclick = () => bjAct('stand');
+$('j-double').onclick = () => { if (bj.st && bj.st.dbl) bjAct('double'); };
+$('j-help').onclick = () => {
+  if (!$('j-sheet-body').innerHTML) $('j-sheet-body').innerHTML = bjGuideHTML();
+  $('j-sheet').classList.remove('hidden');
+};
+$('j-sheet-close').onclick = () => $('j-sheet').classList.add('hidden');
+
 // ── 新遊戲的提示、結果文字 ───────────────────────────
 
 function onPartyFx(m, msgId) {
@@ -1782,6 +1881,9 @@ function onPartyFx(m, msgId) {
       else { vibrate(m.me ? [200, 80, 200] : 50); }
       return true;
     case 'speak': vibrate([80, 60, 80]); flashMsg('輪到你描述！', msgId); return true;
+    case 'bjround': vibrate(30); flashMsg(`第 ${m.n} 局`, msgId); return true;
+    case 'bjplay': vibrate([40, 40, 40]); return true;
+    case 'bjres': vibrate(m.net > 0 ? [60, 40, 120] : 50); flashMsg(m.r === 'bj' ? 'BLACKJACK!' : m.net > 0 ? `贏了 +${fmtN(m.net)}` : m.r === 'bust' ? '爆牌…' : m.net < 0 ? `輸了 −${fmtN(-m.net)}` : '平手', msgId); return true;
     case 'vote': vibrate(60); return true;
     default: return false;
   }
@@ -1795,6 +1897,7 @@ function partyResultSub(r) {
   if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分・最快 ${fmtShot(r.best)}・犯規 ${r.fouls} 次` : `贏 ${r.wins} 槍・最快 ${fmtShot(r.best)}`;
   if (game === 'poker') return r.out ? `籌碼輸光・贏了 ${r.handsWon} 手` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.handsWon} 手`;
   if (game === 'raft') return r.finished ? `抵達終點！★ ${r.stars}・跳了 ${r.jumps} 次` : `漂了 ${r.dist} m・撞上${RAFT_HIT[r.kind] || '障礙物'}・★ ${r.stars}`;
+  if (game === 'blackjack') return r.out ? `籌碼輸光・贏了 ${r.wins} 局` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.wins} 局・黑傑克 ${r.bjs} 次`;
   if (game === 'spy') return `你是<b>${{ spy: '臥底', blank: '白板', civ: '平民' }[r.role]}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
   return '';
 }
@@ -1808,6 +1911,7 @@ function partyTail(r) {
   if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分` : fmtShot(r.best);
   if (game === 'poker') return r.out ? '出局' : r.chips.toLocaleString('en-US');
   if (game === 'raft') return r.finished ? `🏁 ★ ${r.stars}` : `${r.dist} m`;
+  if (game === 'blackjack') return r.out ? '出局' : r.chips.toLocaleString('en-US');
   return '';
 }
 
@@ -1824,6 +1928,7 @@ function waitInfo() {
   if (game === 'draw' && lobby.mode) return `下一場　<b>${lobby.mode === 'duel' ? '淘汰賽' : '大亂鬥'}</b>${lobby.mode === 'all' ? `・${lobby.rounds} 回合` : ''}${lobby.fakes ? '・有假口令' : ''}`;
   if (game === 'poker' && lobby.hands) return `下一場　<b>德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
   if (game === 'raft' && lobby.levelName) return `下一場　<b>激流泛舟</b>・${escapeHtml(lobby.levelName)}`;
+  if (game === 'blackjack' && lobby.rounds) return `下一場　<b>21 點</b>・${lobby.rounds} 局・思考 ${lobby.turn} 秒`;
   if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? '・有白板' : ''}`;
   return '';
 }
@@ -1831,7 +1936,7 @@ function waitInfo() {
 // ── 震動與提示 ───────────────────────────────────────
 
 function onFx(m) {
-  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg', 'c-raft': 'rf-msg' }[current] || 'pad-msg';
+  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg', 'c-raft': 'rf-msg', 'c-bj': 'j-msg' }[current] || 'pad-msg';
   if (onPartyFx(m, msgId)) return;
   switch (m.k) {
     case 'count': vibrate(40); break;

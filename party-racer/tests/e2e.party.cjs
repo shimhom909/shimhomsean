@@ -402,6 +402,62 @@ function check(cond, msg) {
       });
     }
 
+    // ── 21 點 ──
+    {
+      const { host, phone } = await open('blackjack', 2);
+      await host.click('#guide-btn');
+      check(/黑傑克/.test(await host.textContent('#pk-guide-body')) && /加倍/.test(await host.textContent('#pk-guide-body')), '21 點：等候室可以打開玩法說明（點數、流程、要牌／停牌／加倍）');
+      await host.click('#pk-guide-close');
+      check(await phone.waitForFunction(() => /21 點/.test(document.getElementById('wait-track').textContent)).then(() => true), '21 點：手機等待畫面顯示下一場的局數');
+      await host.click('#start-btn');
+      await phone.waitForSelector('#c-bj:not(.hidden)', { timeout: 8000 });
+      await phone.waitForSelector('#j-bets:not(.hidden) .j-chip', { timeout: 5000 });
+      check((await phone.$$eval('#j-bets .j-chip', (els) => els.map((e) => e.textContent).join(','))).includes('全下'), '21 點：手機下注階段有籌碼按鈕（含全下）');
+      await phone.click('#j-bets .j-chip[data-v="200"]');
+      const me = () => host.evaluate(() => window.__bj.game.players.find((p) => !p.bot));
+      await host.waitForFunction(() => window.__bj.game.players.find((p) => !p.bot).bet === 200, null, { timeout: 3000 });
+      check(true, '21 點：手機點 200 籌碼，主機收到下注');
+      // 發牌後：手機看到自己的牌和莊家的明牌；主畫面莊家第二張蓋著
+      await host.waitForFunction(() => window.__bj.game.state !== 'bet', null, { timeout: 20000 });
+      await phone.waitForFunction(() => document.querySelectorAll('#j-cards .pcard[data-c]').length >= 2, null, { timeout: 5000 });
+      const mine = (await me()).cards;
+      const shown = await phone.$$eval('#j-cards .pcard[data-c]', (els) => els.map((e) => +e.dataset.c));
+      check(JSON.stringify(mine) === JSON.stringify(shown), '21 點：手機看到自己的牌');
+      check(/點|黑傑克|或/.test(await phone.textContent('#j-tot')), '21 點：手機顯示目前點數');
+      const st = await host.evaluate(() => window.__bj.game.state);
+      if (st === 'play' || st === 'deal') {
+        check(await host.$$eval('#bj-dcards .pcard.back', (els) => els.length) === 1, '21 點：主畫面莊家一張明牌、一張蓋著');
+        check(await host.$$eval('#bj-seats .bs-cards .pcard[data-c]', (els) => els.length) >= 6, '21 點：主畫面每個座位都亮出兩張牌');
+      }
+      // 輪到大家決定：要牌一次（沒爆就停牌）
+      const playing = await host.waitForFunction(() => { const g = window.__bj.game; const p = g.players.find((q) => !q.bot); return g.state === 'play' && !p.done; }, null, { timeout: 6000 }).then(() => true).catch(() => false);
+      if (playing) {
+        await phone.waitForSelector('#j-actions:not(.hidden)', { timeout: 3000 });
+        const n0 = (await me()).cards.length;
+        await phone.click('#j-hit');
+        await host.waitForFunction((n) => window.__bj.game.players.find((p) => !p.bot).cards.length === n + 1, n0, { timeout: 3000 });
+        check(true, '21 點：手機按「要牌」，多拿一張牌');
+        if (!(await me()).done) {
+          await phone.waitForSelector('#j-actions:not(.hidden)', { timeout: 3000 });
+          await phone.click('#j-stand');
+          await host.waitForFunction(() => window.__bj.game.players.find((p) => !p.bot).status === 'stand', null, { timeout: 3000 });
+          check(true, '21 點：手機按「停牌」');
+        }
+      } else check(true, '21 點：這局開牌就黑傑克，不用動作');
+      await host.waitForFunction(() => window.__bj.game.state === 'settle', null, { timeout: 20000 });
+      check(await host.$$eval('#bj-dcards .pcard.back', (els) => els.length) === 0, '21 點：結算時莊家的暗牌翻開了');
+      check(/莊家/.test(await host.textContent('#bj-msg')), '21 點：主畫面顯示莊家點數和結果');
+      await phone.waitForFunction(() => /贏|輸|平手|黑傑克|爆牌/.test(document.getElementById('j-turn').textContent), null, { timeout: 3000 });
+      const r = await me();
+      check(r.chips === 1000 + r.net, `21 點：籌碼照輸贏結算（${r.result} ${r.net >= 0 ? '+' : ''}${r.net}）`);
+      await phone.click('#j-help');
+      check(/A/.test(await phone.textContent('#j-sheet-body')), '21 點：手機也能看玩法說明');
+      await phone.click('#j-sheet-close');
+      await finish('21 點', host, phone, async () => {
+        check(/籌碼/.test(await phone.textContent('#r-sub')), '21 點：手機結果顯示籌碼');
+      });
+    }
+
     check(errors.length === 0, '沒有 JavaScript 錯誤' + (errors.length ? '：\n' + errors.join('\n') : ''));
     console.log('\n全部通過');
   } catch (e) {

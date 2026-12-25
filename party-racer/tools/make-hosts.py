@@ -162,6 +162,41 @@ GAMES = [
   <div id="hud-standings" class="hud-rank brawl-rank"></div>
 """,
     ),
+    dict(
+        file='blackjack.html', title='21 點', cls='host poker blackjack', flag='flag bj', start='發牌！', script='blackjack-host.js',
+        settings='      <div id="track-info" class="track-info"></div>\n      <button id="guide-btn" class="btn blue guide-btn" type="button">📖 21 點怎麼玩</button>\n'
+        + setting('局數', 'round-chips', '打幾局') + setting('思考時間', 'turn-chips', '每次思考時間') + BOTS,
+        stage="""  <div id="bj-stage" class="pk-stage bj-stage">
+    <div class="dice-top">
+      <div id="bj-round" class="clock">第 1 局</div>
+      <div id="bj-phase" class="rule-tag"></div>
+      <div id="bj-timer" class="rule-tag bj-timer"></div>
+    </div>
+    <div class="pk-table bj-table">
+      <div class="pk-felt bj-felt">
+        <div class="bj-dealer">
+          <div class="bj-dealer-tag"><i class="bj-hat"></i>莊家</div>
+          <div id="bj-dcards" class="bj-dcards"></div>
+          <div id="bj-dtotal" class="bs-total"></div>
+        </div>
+        <div class="bj-arc">BLACKJACK 賠 3 比 2・莊家 17 點以上停牌</div>
+        <div id="bj-msg" class="pk-msg"></div>
+        <div class="bj-shoe"></div>
+      </div>
+      <div id="bj-seats" class="pk-seats bj-seats"></div>
+    </div>
+    <button id="bj-help-btn" class="btn small pk-side-btn" type="button">玩法說明</button>
+  </div>
+""",
+        extra="""<div id="pk-guide" class="pk-guide hidden">
+  <div class="pk-guide-box">
+    <div class="panel-title blue"><span>21 點怎麼玩</span></div>
+    <button id="pk-guide-close" class="icon-btn pk-guide-close" type="button" title="關閉">✕</button>
+    <div id="pk-guide-body" class="pk-guide-body"></div>
+  </div>
+</div>
+""",
+    ),
 ]
 
 for g in GAMES:
