@@ -97,6 +97,7 @@ export function createRoom(opts) {
       if (m.t === 'prof') { applyProfile(p, m); room.refreshLobby(); }
       else if (m.t === 'ready') { p.ready = !!m.v; room.refreshLobby(); }
       else if (m.t === 'in' && opts.onInput) opts.onInput(p, m);
+      else if (m.t === 'team' && opts.onTeam) opts.onTeam(p, m);
     };
     link.onClose = () => {
       const p = pid && S.players.get(pid);

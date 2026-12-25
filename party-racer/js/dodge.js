@@ -84,16 +84,8 @@ const other = (t) => (t === 'red' ? 'blue' : 'red');
 // 分隊：真人照加入順序輪流分，電腦補到兩隊人數平均（和足球一樣）
 export const maxBalls = (n) => Math.max(1, Math.floor(n / 2));
 
-export function assignTeams(entries) {
-  const out = new Map();
-  let red = 0, blue = 0;
-  for (const e of [...entries.filter((x) => !x.bot), ...entries.filter((x) => x.bot)]) {
-    const t = red <= blue ? 'red' : 'blue';
-    out.set(e.id, t);
-    if (t === 'red') red++; else blue++;
-  }
-  return out;
-}
+import { assignTeams } from './teams.js';
+export { assignTeams };
 
 // 內場：自己那半邊（不能過中線）
 export function innerBox(team) {

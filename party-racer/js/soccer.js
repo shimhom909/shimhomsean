@@ -48,21 +48,8 @@ export const TEAMS = {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // 分隊：真人照加入順序輪流分，電腦補到兩隊人數平均
-export function assignTeams(entries) {
-  const out = new Map();
-  let red = 0, blue = 0;
-  for (const e of entries.filter((x) => !x.bot)) {
-    const t = red <= blue ? 'red' : 'blue';
-    out.set(e.id, t);
-    if (t === 'red') red++; else blue++;
-  }
-  for (const e of entries.filter((x) => x.bot)) {
-    const t = red <= blue ? 'red' : 'blue';
-    out.set(e.id, t);
-    if (t === 'red') red++; else blue++;
-  }
-  return out;
-}
+import { assignTeams } from './teams.js';
+export { assignTeams };
 
 // 開球站位（紅隊，藍隊左右鏡像）；第 0 個位置最靠近自家球門
 const FORMATIONS = {

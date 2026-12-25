@@ -138,6 +138,11 @@ function padRect(el) {
     : { left: r.top, top: st.offsetHeight - r.right, width: r.height, height: r.width };
 }
 for (const b of document.querySelectorAll('.flip-btn')) b.onclick = () => setFlip(!flip, true);
+// 足球、躲避球：在等待畫面自己換隊（主機會照著重新分）
+$('wait-car-name').addEventListener('click', (e) => {
+  const b = e.target.closest('.team-swap');
+  if (b) { send({ t: 'team', v: b.dataset.to }); vibrate(10); }
+});
 
 function show(id) {
   const wasLand = LAND.includes(current);
@@ -677,7 +682,8 @@ function renderWait() {
     $('wait-car-name').textContent = `${car.name} · ${car.type}`;
   } else if (game === 'soccer' || game === 'dodge') {
     const t = lobby && lobby.teams && lobby.teams[cid];
-    $('wait-car-name').innerHTML = t ? `你在 <b class="team-tag ${t}">${TEAMS[t].name}</b>` : '';
+    const o = t === 'red' ? 'blue' : 'red';
+    $('wait-car-name').innerHTML = t ? `你在 <b class="team-tag ${t}">${TEAMS[t].name}</b><button type="button" class="btn team-swap" data-to="${o}">換到${TEAMS[o].name}</button>` : '';
   } else {
     $('wait-car-name').textContent = charaById(profile.chara).name;
   }
