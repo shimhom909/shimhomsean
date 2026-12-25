@@ -511,9 +511,11 @@ export class PokerGame {
 // ── 電腦玩家 ─────────────────────────────────────────
 // 用蒙地卡羅估勝率，跟「底池賠率」比：划算就跟、很強就加注、偶爾詐唬；每個電腦個性不太一樣。
 export function pokerBot(g, p) {
-  const br = (p.brain = p.brain || { agg: 0.3 + g.rand() * 0.6, loose: 0.2 + g.rand() * 0.5, bluff: 0.03 + g.rand() * 0.09 });
+  // noise：電腦對自己牌力的誤判程度（不然勝率算得太準，很難贏）
+  const br = (p.brain = p.brain || { agg: 0.3 + g.rand() * 0.6, loose: 0.3 + g.rand() * 0.5, bluff: 0.03 + g.rand() * 0.09, noise: 0.08 + g.rand() * 0.12 });
   const opps = g.live().length - 1;
-  const eq = equity(p.hole, g.board, opps, g.board.length ? 160 : 120, g.rand);
+  const eq0 = equity(p.hole, g.board, opps, g.board.length ? 160 : 120, g.rand);
+  const eq = Math.max(0.01, Math.min(0.99, eq0 + (g.rand() - 0.5) * 2 * br.noise));
   const rel = eq * (opps + 1);                       // 1＝跟平均一樣，越大越強
   const toCall = g.toCall(p);
   const pot = g.pot;

@@ -619,6 +619,7 @@ npm run test:e2e     # 瀏覽器實際操作主機＋手機，把十個遊戲各
 - **吹牛骰**：`js/dice.js` — `DICE`（每人幾顆、開骰停多久、選懲罰的時間）、局數 `ROUND_OPTIONS`、思考時間 `TURN_OPTIONS`；懲罰卡在 `js/dice-cards.js`
 - **找臥底**：`js/spy.js` — 題庫 `WORD_PAIRS`（兩個詞＋給電腦用的線索）、時間 `SPY`、電腦白板的台詞 `BLANK_LINES`
 - **躲避球**：`js/dodge.js` — 數值 `DODGE`（跑速、丟球速度、蓄力時間、接球時機的寬度、每局時間、必殺氣漲多快 `spFill`／`spHit`／`spCatch`／`spHurt`、各必殺球的速度與效果）、必殺技 `SPECIALS`、賽制 `ROUND_OPTIONS`、球數 `BALL_OPTIONS`
+- **電腦強度**：賽車 `js/ai.js` 的 `makeBrain`（`skill` 是目標速度倍率）、大亂鬥 `js/brawl-ai.js`（瞄準誤差 `err`、反應 `react`）、摔角／足球／躲避球／泛舟各自的 `sumoBot`／`soccerBot`／`dodgeBot`／`raftBot` 裡的 `skill`、快槍手 `DRAW.botReact`、德州撲克 `pokerBot` 的 `noise`（勝率誤判）
 - **出招特效**：`js/moves.js` — 每個角色特效的長短 `LIFE`、狀聲字 `MOVE_WORDS`；擊中爆炸框的透明度在 `js/fx.js` 的 `POP_ALPHA`
 - **快槍手**：`js/draw.js` — `DRAW`（預備多久、假口令機率、電腦反應時間、延遲補償上限）、假口令 `FAKES`、得分 `POINTS`
 - **德州撲克**：`js/poker.js` — `POKER`（起始籌碼、盲注表 `blinds`、幾手升一級、各種停頓時間）、手數 `HAND_OPTIONS`、思考時間 `TURN_OPTIONS`；說明文字在 `js/poker-guide.js`

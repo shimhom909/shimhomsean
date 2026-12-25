@@ -688,7 +688,7 @@ export class DodgeMatch {
 // 不然就遠離拿著球的對手。外場的人在外圍撿球、從後面偷襲。
 export function dodgeBot(m, p, dt) {
   const br = (p.brain = p.brain || {
-    skill: 0.45 + m.rand() * 0.5, hold: 0, strafe: m.rand() < 0.5 ? 1 : -1, strafeT: 0, wantCharge: 0, jitter: m.rand() * Math.PI * 2, release: false, catchPress: false,
+    skill: 0.3 + m.rand() * 0.4, hold: 0, strafe: m.rand() < 0.5 ? 1 : -1, strafeT: 0, wantCharge: 0, jitter: m.rand() * Math.PI * 2, release: false, catchPress: false,
     wander: { x: p.x, y: p.y, t: 0 },
   });
   if (br.err === undefined) br.err = 0.07 + (1 - br.skill) * 0.2;

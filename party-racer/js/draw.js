@@ -14,8 +14,8 @@ export const DRAW = {
   window: 2.0,          // 開槍後幾秒內按都算
   result: 3.4,          // 每回合結果停多久
   maxLag: 0.25,         // 網路延遲補償的上限（秒）
-  botReact: [0.21, 0.42],
-  botFakeFall: 0.13,    // 電腦被假口令騙到的機率
+  botReact: [0.3, 0.58],
+  botFakeFall: 0.2,     // 電腦被假口令騙到的機率
   duelTo: 2,            // 淘汰賽先拿幾分晉級
 };
 export const FAKES = ['開花！', '開門！', '開心！', '開飯！', '開會！', '開車！', '開燈！', '開學！', '開獎！', '開箱！'];

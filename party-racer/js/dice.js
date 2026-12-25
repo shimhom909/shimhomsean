@@ -245,7 +245,7 @@ export function diceBot(g, p) {
   const r = g.rand();
   if (g.bid) {
     const e = expect(g.bid.f, wildNow);
-    if (g.bid.q > e + 0.9 + r * 1.2) return { a: 'call' };
+    if (g.bid.q > e + 0.6 + r * 2) return { a: 'call' };
     if (g.bid.q >= g.total) return { a: 'call' };
   }
   let best = null;
@@ -253,7 +253,7 @@ export function diceBot(g, p) {
     const q = minQtyFor(f, g.bid, g.minFirst);
     if (q > g.total) continue;
     const wild = wildNow && f !== 1;
-    const score = expect(f, wild) - q + (f === 1 ? -0.4 : 0) + g.rand() * 0.6;
+    const score = expect(f, wild) - q + (f === 1 ? -0.4 : 0) + g.rand() * 1.2;
     if (!best || score > best.score) best = { f, q, score };
   }
   if (!best) return { a: 'call' };

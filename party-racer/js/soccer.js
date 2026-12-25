@@ -392,7 +392,7 @@ export class SoccerMatch {
 // 隊上離球最近的人去搶球：繞到球後面、對準對方球門再踢；
 // 三人以上的隊伍，站位最後面的電腦當守門員；其他人往前卡位接應。
 export function soccerBot(m, p, dt) {
-  const br = (p.brain = p.brain || { pressK: false, pressD: false, react: m.rand() * 0.3, skill: 0.55 + m.rand() * 0.45, side: m.rand() < 0.5 ? -1 : 1 });
+  const br = (p.brain = p.brain || { pressK: false, pressD: false, react: 0.2 + m.rand() * 0.4, skill: 0.35 + m.rand() * 0.4, side: m.rand() < 0.5 ? -1 : 1 });
   const out = { mx: 0, my: 0, k: 0, d: 0 };
   if (br.pressK) { br.pressK = false; return out; }
   if (br.pressD) br.pressD = false;
@@ -475,7 +475,7 @@ export function soccerBot(m, p, dt) {
   // 反應慢一點，比較像人
   br.react -= dt;
   if (br.react > 0) { out.mx *= 0.4; out.my *= 0.4; }
-  else if (m.rand() < 0.01) br.react = 0.2 + m.rand() * 0.3;
+  else if (m.rand() < 0.02) br.react = 0.3 + m.rand() * 0.4;
   if (br.pressD && out.d) return out;
   return out;
 }

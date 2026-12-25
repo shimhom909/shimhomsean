@@ -10,9 +10,9 @@ function brainFor(match, p) {
     p.brain = {
       strafe: r() < 0.5 ? -1 : 1,
       strafeT: 1 + r() * 2,
-      err: 0.05 + r() * 0.09,     // 瞄準誤差（越大越不準）
-      lead: 0.6 + r() * 0.4,      // 預判提前量
-      react: 0.15 + r() * 0.2,    // 反應時間
+      err: 0.12 + r() * 0.14,     // 瞄準誤差（越大越不準）
+      lead: 0.3 + r() * 0.5,      // 預判提前量
+      react: 0.35 + r() * 0.35,   // 反應時間
       seen: 0,
       stuck: 0, unstickT: 0, unstickA: 0,
       lastX: p.x, lastY: p.y,

@@ -452,7 +452,7 @@ export class SumoMatch {
 // 挑一個靠近圍繩或離自己近的對手，繞到他和擂台中心之間，對準了就衝撞把他往繩外推；
 // 自己太靠邊時先往中間退。
 export function sumoBot(m, p, dt) {
-  const b = p.brain || (p.brain = { t: 0, target: null, pressed: false, skill: 0.6 + m.rand() * 0.4, wait: m.rand() * 0.4 });
+  const b = p.brain || (p.brain = { t: 0, target: null, pressed: false, skill: 0.35 + m.rand() * 0.4, wait: 0.2 + m.rand() * 0.6 });
   if (b.pressed) { b.pressed = false; return { mx: 0, my: 0, d: 0 }; }
   const others = m.standing().filter((q) => q !== p);
   if (!others.length) return { mx: 0, my: 0, d: 0 };

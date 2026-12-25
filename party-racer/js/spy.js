@@ -284,7 +284,7 @@ export class SpyGame {
     // 講出「我的詞對不上」的線索的人，很可疑
     const odd = others.filter((q) => q.said.some((s) => !mine.has(s)));
     // 電腦不是每次都聽得出來（不然臥底太好抓）
-    if (p.role === 'civ' && odd.length && this.rand() < 0.45) return pick(this.rand, odd).id;
+    if (p.role === 'civ' && odd.length && this.rand() < 0.3) return pick(this.rand, odd).id;
     if (p.role === 'spy') {
       const civs = others.filter((q) => q.role !== 'spy');
       if (civs.length) return pick(this.rand, civs).id;

@@ -9,9 +9,10 @@ const wrap = (a) => {
 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-export function makeBrain(rand = Math.random, skill = 0.93) {
+// skill：目標速度的倍率（1＝每個彎都開到極限）。預設 0.86，每台再隨機差一點，玩家比較追得上
+export function makeBrain(rand = Math.random, skill = 0.86) {
   return {
-    skill: clamp(skill + (rand() - 0.5) * 0.06, 0.8, 1.02),
+    skill: clamp(skill + (rand() - 0.5) * 0.1, 0.7, 1.02),
     lane: (rand() - 0.5) * 0.9,
     laneTimer: 2 + rand() * 3,
     stuck: 0,
@@ -66,7 +67,8 @@ export function botInput(track, car, brain, dt) {
     const allowed = Math.sqrt(vc * vc + 2 * brake * k * track.ds);
     if (allowed < target) target = allowed;
   }
-  target *= brain.skill;
+  // skill 越低，過彎越保守、直線也不會開到極速（噴氮氣時上限跟著提高）
+  target = Math.min(target * brain.skill, d.maxSpeed * (brain.skill + 0.06) * (car.boosting ? 1.28 : 1));
   const g = sp < target || Math.abs(diff) > 1.2 ? 1 : 0;
   const b = sp > target + 30 ? 1 : 0;
   const nos = straight && Math.abs(diff) < 0.15 && sp > 110 && car.nitro > 0.25 ? 1 : 0;
