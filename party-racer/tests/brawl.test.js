@@ -437,3 +437,112 @@ test('拿東西的圖：每個角色都有手上的東西、面向、手的位�
   assert.equal(flipFor('cat', 'hold', false), true);
   assert.equal(flipFor('dog', 'hold', true), true);
 });
+
+// ── 搞笑突發事件 ─────────────────────────────────────
+
+function gagDuel() {
+  const m = new Match(EMPTY, [
+    { id: 'a', name: 'A', color: '#f00', weapon: 'blaster', chara: 'cat' },
+    { id: 'b', name: 'B', color: '#00f', weapon: 'blaster', chara: 'dog' },
+  ], 120, { rand: rng(5), gags: true });
+  const [a, b] = faceOff(m);
+  m.nextBoss = m.nextChicken = m.nextBanana = Infinity;    // 測試自己叫出來
+  m.bananas = [];
+  return [m, a, b];
+}
+
+test('搞笑事件：預設關閉，開了才會有老闆、雞、香蕉皮', () => {
+  const off = new Match(EMPTY, [{ id: 'a', name: 'A', color: '#f00', weapon: 'blaster', chara: 'cat' }], 120, { rand: rng(1) });
+  run(off, 100);
+  assert.ok(!off.boss && !off.chicken && off.bananas.length === 0);
+  const on = new Match(EMPTY, [{ id: 'a', name: 'A', color: '#f00', weapon: 'blaster', chara: 'cat' }], 120, { rand: rng(1), gags: true });
+  const seen = new Set();
+  for (let t = 0; t < 100; t += 1 / 60) {
+    on.step(1 / 60);
+    for (const e of on.drainEvents()) seen.add(e.type);
+  }
+  for (const k of ['boss', 'chickenIn', 'banana']) assert.ok(seen.has(k), `沒有出現 ${k}`);
+  assert.ok(on.bananas.length <= BRAWL.bananaMax);
+});
+
+test('搞笑事件：老闆看到站著不動的人＝摸魚被抓、變慢；在動的人沒事', () => {
+  const [m, a, b] = gagDuel();
+  m.boss = { x: 200, y: 450, dir: 1, face: 1, mode: 'look', modeT: 9, seen: [], t: 0 };
+  a.x = 400; a.y = 450;                                     // 站著不動
+  b.x = 500; b.y = 460; b.input = { ...b.input, mx: 0, my: 1 };   // 一直在動
+  b.vy = BRAWL.speed;
+  const list = [];
+  for (let i = 0; i < 20; i++) { m.step(1 / 60); evs(m, list); }
+  assert.ok(list.some((e) => e.type === 'caught' && e.id === 'a'));
+  assert.ok(!list.some((e) => e.type === 'caught' && e.id === 'b'));
+  assert.equal(a.caught, 1);
+  assert.ok(m.speedMul(a) < m.speedMul(b) + 1e-9 && m.time < a.caughtUntil);
+  // 背對老闆的人不會被抓
+  const [m2, c] = gagDuel();
+  m2.boss = { x: 600, y: 450, dir: 1, face: 1, mode: 'look', modeT: 9, seen: [], t: 0 };
+  c.x = 400; c.y = 450;
+  for (let i = 0; i < 20; i++) m2.step(1 / 60);
+  assert.equal(c.caught, 0);
+});
+
+test('搞笑事件：老闆從一邊走到另一邊就離開，之後會再來', () => {
+  const [m] = gagDuel();
+  m.spawnBoss();
+  const list = [];
+  for (let t = 0; t < 40 && m.boss; t += 1 / 60) { m.step(1 / 60); evs(m, list); }
+  assert.equal(m.boss, null);
+  assert.ok(list.some((e) => e.type === 'bossLook'), '中途會停下來回頭看');
+  assert.ok(list.some((e) => e.type === 'bossLeave'));
+  assert.ok(Number.isFinite(m.nextBoss) && m.nextBoss > m.time);
+});
+
+test('搞笑事件：打中亂跑的雞，必殺氣大增', () => {
+  const [m, a] = gagDuel();
+  a.sp = 0;
+  m.spawnChicken();
+  const c = m.chicken;
+  c.x = 470; c.y = 450; c.vx = 0; c.vy = 0; c.turnAt = 99;
+  a.x = 400; a.y = 450; a.aim = 0;
+  a.input = { ...a.input, ax: 1, ay: 0 };
+  const list = [];
+  for (let i = 0; i < 60 && m.chicken; i++) { m.step(1 / 60); evs(m, list); }
+  assert.equal(m.chicken, null);
+  const hit = list.find((e) => e.type === 'chicken');
+  assert.ok(hit && hit.by === 'a');
+  assert.ok(a.sp >= BRAWL.chickenSp);
+  assert.equal(a.chickens, 1);
+});
+
+test('搞笑事件：踩到香蕉皮會滑出去，滑的時候不能控制也不能開槍', () => {
+  const [m, a] = gagDuel();
+  m.bananas.push({ id: 99, x: 400, y: 450, a: 0 });
+  a.x = 400; a.y = 450; a.vx = 200; a.vy = 0;
+  a.input = { ...a.input, mx: -1, my: 0, ax: 1, ay: 0 };
+  const list = [];
+  m.step(1 / 60); evs(m, list);
+  assert.ok(list.some((e) => e.type === 'slip' && e.id === 'a'));
+  assert.equal(m.bananas.length, 0);
+  assert.ok(a.slipT > 0);
+  const x0 = a.x;
+  const after = [];
+  for (let i = 0; i < 20; i++) { m.step(1 / 60); evs(m, after); }
+  assert.ok(a.x > x0 + 30, '照原本的方向滑出去（不理會往左的搖桿）');
+  assert.ok(!after.some((e) => e.type === 'shot' && (e.id === 'a' || e.owner === 'a')), '滑的時候不能開槍');
+  for (let i = 0; i < 60; i++) m.step(1 / 60);
+  assert.equal(a.slipT, 0);
+  assert.equal(a.slips, 1);
+  assert.equal(m.results().find((r) => r.id === 'a').slips, 1);
+});
+
+test('搞笑事件：香蕉皮不會長在障礙物、彈跳板或人的腳下', () => {
+  for (const arena of ARENAS) {
+    const m = new Match(arena, [{ id: 'a', name: 'A', color: '#f00', weapon: 'blaster', chara: 'cat' }], 60, { rand: rng(8), gags: true });
+    for (let i = 0; i < 30; i++) {
+      m.bananas = [];
+      const b = m.spawnBanana();
+      if (!b) continue;
+      assert.ok(!pointBlocked(m, b.x, b.y, 20), `${arena.id} 香蕉皮在障礙物裡`);
+      assert.ok(m.pads.every((q) => Math.hypot(q.x - b.x, q.y - b.y) >= 70));
+    }
+  }
+});

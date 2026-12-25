@@ -1968,6 +1968,22 @@ function onFx(m) {
       vibrate(30);
       if (current === 'c-brawl') flashMsg(`${POWERS[m.kind] ? POWERS[m.kind].name : ''}！`, 'b-msg');
       break;
+    // 大亂鬥的搞笑突發事件
+    case 'boss':
+      if (current === 'c-brawl') flashMsg('老闆來了！別站著不動', 'b-msg');
+      break;
+    case 'moyu':
+      vibrate([60, 40, 60]);
+      if (current === 'c-brawl') flashMsg('摸魚被老闆抓到！變慢了', 'b-msg');
+      break;
+    case 'slip':
+      vibrate([30, 20, 30, 20, 30]);
+      if (current === 'c-brawl') flashMsg('踩到香蕉皮！', 'b-msg');
+      break;
+    case 'chicken':
+      vibrate(40);
+      if (current === 'c-brawl') flashMsg('打中雞！必殺氣 +35', 'b-msg');
+      break;
     default: break;
   }
 }

@@ -12,6 +12,7 @@ import {
   drawArena, drawArenaOverlay, drawArenaThumb, splat, drawFighter, drawFighterTag, drawBullet, drawPower,
   makeShadeLayer, makeObstacleSprite, crateStage, drawCrateShadow, drawPools, drawPads, drawLighting,
   drawDowned, DOWN_TIME, drawZen, drawLob,
+  drawBossCone, drawBoss, drawChicken, drawBananas, drawMoyuStamp,
 } from './brawl-render.js';
 import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
@@ -22,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
 const TIMES = [1, 2, 3, 5];          // 比賽時間選項（分鐘）
 
-const G = { arenaId: ARENAS[0].id, minutes: 2 };
+const G = { arenaId: ARENAS[0].id, minutes: 2, gags: true };
 
 
 const room = createRoom({
@@ -31,9 +32,10 @@ const room = createRoom({
   loadSettings(saved) {
     if (ARENAS.some((a) => a.id === saved.arena)) G.arenaId = saved.arena;
     if (TIMES.includes(saved.minutes)) G.minutes = saved.minutes;
+    if (typeof saved.gags === 'boolean') G.gags = saved.gags;
   },
-  saveSettings: () => ({ arena: G.arenaId, minutes: G.minutes }),
-  lobbyInfo: () => ({ arena: G.arenaId, minutes: G.minutes }),
+  saveSettings: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags }),
+  lobbyInfo: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags }),
   slotSub: (p) => { const w = weaponById(p.weapon); return `${w.name} · ${w.type}`; },
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
@@ -81,6 +83,19 @@ function setupLobbyExtras() {
     c.onclick = () => { G.minutes = m; room.saveSettings(); room.refreshLobby(); };
     tc.appendChild(c);
   }
+  // 搞笑突發事件：老闆巡視、雞亂跑、香蕉皮
+  const gc = $('gag-chips');
+  gc.innerHTML = '';
+  for (const [on, label, tip] of [[true, '開', '老闆巡視、雞亂跑、香蕉皮'], [false, '關', '只打彩彈']]) {
+    const c = document.createElement('button');
+    c.className = 'chip wide';
+    c.dataset.gags = on ? '1' : '0';
+    c.textContent = label;
+    c.title = tip;
+    c.setAttribute('role', 'radio');
+    c.onclick = () => { G.gags = on; room.saveSettings(); room.refreshLobby(); };
+    gc.appendChild(c);
+  }
   $('again-btn').onclick = startMatch;
   $('lobby-btn').onclick = () => { S.match = null; resetHud(); room.backToLobby(); };
   $('end-btn').onclick = () => { if (S.match) S.match.finish(); };
@@ -89,6 +104,7 @@ function setupLobbyExtras() {
 function refreshSettingsUI() {
   for (const b of $('track-list').children) b.classList.toggle('selected', b.dataset.id === G.arenaId);
   for (const c of $('time-chips').children) c.classList.toggle('selected', +c.dataset.min === G.minutes);
+  for (const c of $('gag-chips').children) c.classList.toggle('selected', (c.dataset.gags === '1') === G.gags);
   const a = arenaById(G.arenaId);
   $('track-info').innerHTML = `<b>${esc(a.name)}</b>　${esc(a.desc)}`;
 }
@@ -116,7 +132,7 @@ function startMatch() {
   room.keepAwake();
   const entries = room.entries();
   if (!entries.length) return;
-  S.match = new Match(arenaById(G.arenaId), entries, G.minutes * 60, { botInput: brawlBotInput });
+  S.match = new Match(arenaById(G.arenaId), entries, G.minutes * 60, { botInput: brawlBotInput, gags: G.gags });
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
@@ -336,6 +352,56 @@ function handleEvents() {
         if (p) quips.say(p.id, p.chara, 'item');
         break;
       }
+      // ── 搞笑突發事件 ──
+      case 'boss':
+        banner('老闆來巡視了！別站著不動 👀');
+        sfx.whoosh();
+        room.broadcast({ t: 'fx', k: 'boss' });
+        break;
+      case 'bossLook':
+        fx.pop(e.x + 30, e.y - 150, '嗯？', { r: 26, fill: '#fbf1d8', color: '#1b1a1f', dy: -10, life: 0.7 });
+        break;
+      case 'caught': {
+        const p = byId(e.id);
+        fx.pop(e.x, e.y - 70, '摸魚被抓！', { r: 42, fill: '#e23a2c', color: '#fbf1d8', dy: -60, life: 0.9 });
+        sfx.bump();
+        if (p) {
+          quips.say(p.id, p.chara, 'hit', { force: true });
+          if (!p.bot) toast(`${p.name} 摸魚被老闆抓到，變慢 3 秒！`, p.color);
+          room.sendTo(p.id, { t: 'fx', k: 'moyu' });
+        }
+        break;
+      }
+      case 'chickenIn':
+        toast('🐔 一隻雞跑進場了！打中牠必殺氣 +35');
+        break;
+      case 'chicken': {
+        const by = byId(e.by);
+        fx.debris(e.x, e.y, { n: 16, colors: ['#ffffff', '#f2efe6', '#ffcf33'], speed: 240, up: 280 });
+        fx.stars(e.x, e.y - 20, { n: 6, color: '#ffcf33' });
+        fx.pop(e.x, e.y - 30, '咕咕咕！', { r: 36, fill: '#fbf1d8', color: '#e23a2c', dy: -60 });
+        sfx.pickup();
+        if (by) {
+          quips.say(by.id, by.chara, 'item', { force: true });
+          if (!by.bot) toast(`${by.name} 打中雞！必殺氣 +35`, by.color);
+          room.sendTo(by.id, { t: 'fx', k: 'chicken' });
+        }
+        break;
+      }
+      case 'banana':
+        fx.stars(e.x, e.y, { n: 4, color: '#ffdf4a', speed: 70 });
+        break;
+      case 'slip': {
+        const p = byId(e.id);
+        fx.pop(e.x, e.y - 50, '滑～！', { r: 32, fill: '#ffdf4a', color: '#1b1a1f', dy: -50 });
+        fx.stars(e.x, e.y - 30, { n: 5, color: '#ffdf4a', speed: 120 });
+        sfx.whoosh();
+        if (p) {
+          quips.say(p.id, p.chara, 'hit', { force: true });
+          room.sendTo(p.id, { t: 'fx', k: 'slip' });
+        }
+        break;
+      }
       case 'done':
         $('end-btn').classList.add('hidden');
         banner('時間到！', 'finish');
@@ -477,6 +543,8 @@ function render(dt) {
   for (const o of m.obstacles) if (o.breakable && !o.broken) drawCrateShadow(ctx, o);
   fx.drawGround(ctx);
   for (const pw of m.powers) drawPower(ctx, pw, m.time);
+  if (m.bananas.length) drawBananas(ctx, m.bananas, clock);
+  if (m.boss) drawBossCone(ctx, m.boss, clock);
 
   // 障礙物、角色、倒地的角色：依前後（y）排好再畫，角色走到障礙物後面就會被擋住
   const items = [];
@@ -487,6 +555,8 @@ function render(dt) {
   }
   const alive = m.players.filter((p) => p.alive);
   for (const p of alive) if (!p.jump) items.push({ y: p.y, p });
+  if (m.boss) items.push({ y: m.boss.y, boss: m.boss });
+  if (m.chicken) items.push({ y: m.chicken.y, chicken: m.chicken });
   for (let i = downs.length - 1; i >= 0; i--) {
     const d = downs[i];
     d.age = clock - d.start;
@@ -514,6 +584,8 @@ function render(dt) {
       const shake = it.o.breakable && m.time - it.o.hitAt < 0.1 ? (Math.random() - 0.5) * 5 : 0;
       ctx.drawImage(it.sp.c, it.sp.x + shake, it.sp.y, it.sp.w, it.sp.h);
     } else if (it.p) drawP(it.p);
+    else if (it.boss) drawBoss(ctx, it.boss, clock);
+    else if (it.chicken) drawChicken(ctx, it.chicken, clock);
     else drawDowned(ctx, it.d, { res });
   }
   // 被障礙物擋住的角色畫一個半透明的輪廓（不會找不到自己）
@@ -533,6 +605,7 @@ function render(dt) {
   const order = m.standings();
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
   for (const p of alive) drawFighterTag(ctx, p, rank.get(p.id));
+  for (const p of alive) if (m.time < p.caughtUntil) drawMoyuStamp(ctx, p, (p.caughtUntil - m.time) / BRAWL.bossCatch, clock);
   fx.drawAir(ctx);
   // 吐槽泡泡：活著的人在名牌上面，剛被打倒的在倒地的地方
   quips.draw(ctx, (id) => {

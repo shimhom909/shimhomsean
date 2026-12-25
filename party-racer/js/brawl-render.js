@@ -1809,7 +1809,8 @@ export function drawFighter(ctx, p, time, opts = {}) {
   const H = (ready ? img.naturalHeight * SPRITE_SCALE : 90) * popK * scale * airK;
   const W = (ready ? img.naturalWidth * SPRITE_SCALE : 60) * (pop ? 2 - popK : 1) * scale * airK;
   const foot = p.y + FOOT * scale;
-  const facingLeft = flipFor(p.chara, pose, Math.cos(p.aim) < -0.05);
+  const slipping = (p.slipT || 0) > 0;
+  const facingLeft = slipping ? Math.floor(time * 12) % 2 === 0 : flipFor(p.chara, pose, Math.cos(p.aim) < -0.05);
   const protectedNow = time < p.protectUntil;
   const blink = protectedNow && Math.floor(time * 10) % 2 === 0;
   const asleep = time < (p.sleepUntil || 0);
@@ -1859,7 +1860,7 @@ export function drawFighter(ctx, p, time, opts = {}) {
     ctx.save();
     ctx.globalAlpha = blink ? 0.45 : 1;
     ctx.translate(p.x + hp.dx, foot - bob - air);
-    ctx.rotate(hp.rot + (asleep ? (facingLeft ? -0.18 : 0.18) : 0));
+    ctx.rotate(hp.rot + (asleep ? (facingLeft ? -0.18 : 0.18) : 0) + (slipping ? Math.sin(time * 30) * 0.5 : 0));
     ctx.scale((facingLeft ? -1 : 1) * hp.sx, hp.sy);
     if (fancy) {
       // 身上的漆跟著身體翻面（wu 是畫面上的左右位置）
@@ -2275,4 +2276,208 @@ export function drawWeaponIcon(canvas, weaponId, color) {
   ctx.setTransform(k, 0, 0, k, canvas.width / 2 - 26 * k, canvas.height / 2 + 4 * k);
   drawGun(ctx, { x: 0, y: 8, aim: 0, color, weapon: { id: weaponId } }, 1);
   return true;
+}
+
+// ── 搞笑突發事件：老闆、雞、香蕉皮、摸魚印章 ─────────────
+
+const FONT = '"Noto Sans TC", system-ui, "PingFang TC", sans-serif';
+
+// 老闆的視線（地上一塊扇形）：走路時淡黃色，停下來回頭看時變紅
+export function drawBossCone(ctx, b, time) {
+  const look = b.mode === 'look';
+  const x = b.x, y = b.y + FOOT;
+  const a0 = b.face > 0 ? 0 : Math.PI;
+  const R = BRAWL.bossRange;
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y, 20, x, y, R);
+  const c = look ? '255,72,56' : '255,214,90';
+  g.addColorStop(0, `rgba(${c},${look ? 0.34 : 0.22})`);
+  g.addColorStop(1, `rgba(${c},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.arc(x, y, R, a0 - BRAWL.bossCone, a0 + BRAWL.bossCone); ctx.closePath(); ctx.fill();
+  ctx.setLineDash([10, 8]); ctx.lineDashOffset = -time * 40;
+  ctx.strokeStyle = `rgba(${c},${look ? 0.7 : 0.45})`; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a0 - BRAWL.bossCone) * R * 0.85, y + Math.sin(a0 - BRAWL.bossCone) * R * 0.85);
+  ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a0 + BRAWL.bossCone) * R * 0.85, y + Math.sin(a0 + BRAWL.bossCone) * R * 0.85);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 老闆：禿頭、粗框眼鏡、八字鬍、深藍西裝紅領帶，一手拿咖啡杯
+export function drawBoss(ctx, b, time) {
+  const walk = b.mode === 'walk';
+  const ph = walk ? time * 9 : 0;
+  const bob = walk ? Math.abs(Math.sin(ph)) * 3 : 0;
+  const x = b.x, foot = b.y + FOOT;
+  ctx.save();
+  ctx.fillStyle = 'rgba(38,30,58,0.3)';
+  ctx.beginPath(); ctx.ellipse(x + 6, foot + 2, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(x, foot - bob);
+  ctx.scale(b.face < 0 ? -1 : 1, 1);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  // 腿
+  for (const [s, o] of [[-1, Math.sin(ph)], [1, -Math.sin(ph)]]) {
+    ctx.fillStyle = '#2a2f45';
+    ctx.beginPath(); ctx.roundRect(s * 9 - 6 + o * 4, -34, 12, 32, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1b1a1f';
+    ctx.beginPath(); ctx.ellipse(s * 9 + 2 + o * 4, -2, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // 身體（西裝）
+  ctx.fillStyle = '#2f3a5e';
+  ctx.beginPath(); ctx.moveTo(-26, -30); ctx.quadraticCurveTo(-30, -70, -18, -82); ctx.lineTo(18, -82); ctx.quadraticCurveTo(30, -70, 26, -30); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // 襯衫、領帶
+  ctx.fillStyle = '#fbf8f0';
+  ctx.beginPath(); ctx.moveTo(-9, -82); ctx.lineTo(0, -60); ctx.lineTo(9, -82); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d23a2c'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-3, -80); ctx.lineTo(3, -80); ctx.lineTo(5, -56); ctx.lineTo(0, -50); ctx.lineTo(-5, -56); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 手：後面那隻插腰、前面那隻拿咖啡
+  ctx.lineWidth = 3;
+  ctx.fillStyle = '#2f3a5e';
+  ctx.beginPath(); ctx.ellipse(-27, -58, 7, 14, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(27, -58, 7, 14, -0.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fbf8f0';
+  ctx.beginPath(); ctx.roundRect(30, -66, 13, 15, 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(45, -59, 4, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 2; i++) { const s = Math.sin(time * 3 + i) * 2; ctx.beginPath(); ctx.moveTo(34 + i * 5, -70); ctx.quadraticCurveTo(32 + i * 5 + s, -76, 35 + i * 5, -82); ctx.stroke(); }
+  // 頭
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillStyle = '#f2c6a0';
+  ctx.beginPath(); ctx.arc(0, -104, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // 兩側的頭髮（頭頂禿）
+  ctx.fillStyle = '#4a3a30';
+  ctx.beginPath(); ctx.ellipse(-21, -104, 6, 11, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(21, -104, 6, 11, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(-6, -116, 8, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke();
+  // 眉毛（生氣）、眼鏡、八字鬍
+  ctx.strokeStyle = INK; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(-14, -114); ctx.lineTo(-3, -110); ctx.moveTo(14, -114); ctx.lineTo(3, -110); ctx.stroke();
+  ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(200,230,255,0.55)';
+  ctx.beginPath(); ctx.roundRect(-16, -108, 13, 10, 3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(3, -108, 13, 10, 3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-3, -104); ctx.lineTo(3, -104); ctx.stroke();
+  ctx.fillStyle = INK;
+  const eye = b.mode === 'look' ? 1.2 : 0;
+  ctx.beginPath(); ctx.arc(-9 + eye, -103, 2, 0, Math.PI * 2); ctx.arc(10 + eye, -103, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a3a30';
+  ctx.beginPath(); ctx.moveTo(0, -94); ctx.quadraticCurveTo(-12, -96, -15, -88); ctx.quadraticCurveTo(-7, -92, 0, -90); ctx.quadraticCurveTo(7, -92, 15, -88); ctx.quadraticCurveTo(12, -96, 0, -94); ctx.fill();
+  ctx.restore();
+  // 名牌「老闆」＋回頭看時的「👀？」
+  ctx.save();
+  ctx.font = `900 15px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const ty = foot - bob - 142;
+  ctx.fillStyle = '#d23a2c'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(x - 24, ty - 11, 48, 22, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fbf8f0'; ctx.fillText('老闆', x, ty + 1);
+  if (b.mode === 'look') {
+    const k = Math.min(1, (BRAWL.bossLook - b.modeT) / 0.15);
+    ctx.font = `900 ${Math.round(30 * k)}px ${FONT}`;
+    ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.fillStyle = '#ffcf33';
+    ctx.strokeText('？！', x + b.face * 36, ty - 8); ctx.fillText('？！', x + b.face * 36, ty - 8);
+  }
+  ctx.restore();
+}
+
+// 亂跑的雞：白色、紅雞冠，腳跑很快、翅膀拍不停
+export function drawChicken(ctx, c, time) {
+  const dir = c.vx < 0 ? -1 : 1;
+  const ph = time * 26;
+  const hop = Math.abs(Math.sin(ph)) * 4;
+  ctx.save();
+  ctx.fillStyle = 'rgba(38,30,58,0.28)';
+  ctx.beginPath(); ctx.ellipse(c.x + 4, c.y + FOOT - 4, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(c.x, c.y + FOOT - 6 - hop);
+  ctx.scale(dir * 1.55, 1.55);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = INK;
+  // 腳
+  ctx.strokeStyle = '#f0a020'; ctx.lineWidth = 3;
+  for (const s of [1, -1]) { const o = Math.sin(ph) * 6 * s; ctx.beginPath(); ctx.moveTo(s * 2, -8); ctx.lineTo(s * 2 + o, 2); ctx.stroke(); }
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+  // 尾巴
+  ctx.fillStyle = '#f2efe6';
+  ctx.beginPath(); ctx.moveTo(-12, -16); ctx.lineTo(-22, -26); ctx.lineTo(-19, -14); ctx.lineTo(-24, -18); ctx.lineTo(-14, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 身體
+  ctx.fillStyle = '#fbfaf5';
+  ctx.beginPath(); ctx.ellipse(0, -16, 15, 11, -0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // 翅膀（拍）
+  ctx.fillStyle = '#ece8dc';
+  const w = Math.sin(time * 34) * 0.7;
+  ctx.save(); ctx.translate(-2, -18); ctx.rotate(-0.4 + w);
+  ctx.beginPath(); ctx.ellipse(-4, 0, 9, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  // 頭
+  ctx.fillStyle = '#fbfaf5';
+  ctx.beginPath(); ctx.arc(12, -29, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e23a2c';
+  ctx.beginPath(); ctx.arc(10, -37, 3, 0, Math.PI * 2); ctx.arc(14, -38, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(17, -24, 2.2, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb02e';
+  ctx.beginPath(); ctx.moveTo(18, -31); ctx.lineTo(25, -29); ctx.lineTo(18, -27); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.beginPath(); ctx.arc(14, -31, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // 慌張的汗滴
+  if (Math.sin(time * 5) > 0) {
+    ctx.save();
+    ctx.fillStyle = '#9fd3ff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+    const sx = c.x - dir * 22, sy = c.y + FOOT - 66;
+    ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.quadraticCurveTo(sx + 5, sy, sx, sy + 3); ctx.quadraticCurveTo(sx - 5, sy, sx, sy - 6); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// 香蕉皮（平放在地上）
+export function drawBananas(ctx, list, time) {
+  for (const b of list) {
+    ctx.save();
+    ctx.translate(b.x, b.y + FOOT - 2);
+    ctx.scale(1.7, 1.7 * 0.62);
+    ctx.rotate(b.a);
+    ctx.fillStyle = 'rgba(38,30,58,0.25)';
+    ctx.beginPath(); ctx.arc(3, 4, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    for (let i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.rotate((i / 3) * Math.PI * 2 + 0.3);
+      ctx.fillStyle = i === 1 ? '#f2cf3a' : '#ffdf4a';
+      ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-8, 12, 1, 19); ctx.quadraticCurveTo(7, 12, 5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6b4a1e';
+      ctx.beginPath(); ctx.arc(1, 17, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6b4a1e';
+    ctx.fillRect(-1.5, -9, 3, 5);
+    ctx.restore();
+    // 一閃一閃提醒大家
+    const tw = (Math.sin(time * 4 + b.id) + 1) / 2;
+    if (tw > 0.85) {
+      ctx.save();
+      ctx.fillStyle = '#fffbe0'; ctx.globalAlpha = (tw - 0.85) / 0.15;
+      const sx = b.x + 18, sy = b.y + FOOT - 20;
+      ctx.beginPath(); ctx.moveTo(sx, sy - 7); ctx.lineTo(sx + 2, sy - 2); ctx.lineTo(sx + 7, sy); ctx.lineTo(sx + 2, sy + 2); ctx.lineTo(sx, sy + 7); ctx.lineTo(sx - 2, sy + 2); ctx.lineTo(sx - 7, sy); ctx.lineTo(sx - 2, sy - 2); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+// 摸魚被老闆抓到：頭上蓋一個紅色「摸魚」印章（k 0..1 剩下的時間）
+export function drawMoyuStamp(ctx, p, k, time) {
+  const y = p.y - 34;                       // 蓋在身上
+  const pop = k > 0.92 ? 1 + (k - 0.92) * 10 : 1;
+  ctx.save();
+  ctx.globalAlpha = 0.88 * Math.min(1, k * 6);
+  ctx.translate(p.x, y); ctx.rotate(-0.22 + Math.sin(time * 6) * 0.03); ctx.scale(pop, pop);
+  ctx.fillStyle = 'rgba(251,246,234,0.55)'; ctx.strokeStyle = '#d23a2c'; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.roundRect(-38, -16, 76, 32, 6); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(-33, -11.5, 66, 23, 3); ctx.stroke();
+  ctx.fillStyle = '#d23a2c'; ctx.font = `900 18px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('摸魚中', 0, 1);
+  ctx.restore();
 }

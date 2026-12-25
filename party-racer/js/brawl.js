@@ -38,7 +38,30 @@ export const BRAWL = {
   stompR: 64,          // 落地踩踏範圍
   stompDmg: 14,
   poolSlow: 0.55,      // 踩在油漆池裡的速度倍率
+  // 搞笑突發事件（等候室可以關掉）
+  bossEvery: [22, 34],  // 老闆多久來巡視一次（秒，隨機）
+  bossFirst: [14, 20],  // 開打後第一次來
+  bossSpeed: 125,
+  bossWalk: 2.3,        // 走幾秒
+  bossLook: 1.3,        // 停下來回頭看幾秒
+  bossRange: 380,       // 視線距離
+  bossCone: 0.55,       // 視線半角（弧度）
+  bossIdle: 70,         // 速度低於這個＝在摸魚
+  bossCatch: 3,         // 被抓到後變慢幾秒
+  bossSlow: 0.6,
+  chickenEvery: [16, 26],
+  chickenFirst: [8, 14],
+  chickenSpeed: 250,
+  chickenR: 22,
+  chickenLife: 10,      // 幾秒後一定往外跑
+  chickenSp: 35,        // 打中雞：必殺氣 +35
+  bananaEvery: [8, 14],
+  bananaMax: 3,
+  bananaR: 22,
+  slipTime: 0.9,        // 踩到香蕉皮滑多久（不能控制、不能開槍）
+  slipSpeed: 330,
 };
+const between = (rand, [a, b]) => a + rand() * (b - a);
 
 // ── 武器 ─────────────────────────────────────────────
 // rate：兩發之間的秒數  dmg：每顆傷害  pellets：一次幾顆  spread：散布角度
@@ -334,7 +357,7 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Match {
   // entries: [{ id, name, color, chara, weapon, bot, lv }]   chara：角色 id（characters.js）
-  constructor(arena, entries, duration, { rand = Math.random, botInput = null } = {}) {
+  constructor(arena, entries, duration, { rand = Math.random, botInput = null, gags = false } = {}) {
     this.arena = arena;
     this.duration = duration;
     this.rand = rand;
@@ -352,6 +375,15 @@ export class Match {
     this.obstacles = arena.obstacles.map((o, i) => ({ ...o, idx: i, hp: o.breakable ? BRAWL.crateHp : 0, broken: false, backAt: 0, hitAt: -9 }));
     this.pads = (arena.pads || []).map((p, i) => ({ ...p, id: i, usedAt: -9 }));
     this.pools = arena.pools || [];
+    // 搞笑突發事件：老闆巡視、雞亂跑、香蕉皮
+    this.gags = !!gags;
+    this.boss = null;
+    this.chicken = null;
+    this.bananas = [];
+    this.bananaSeq = 0;
+    this.nextBoss = this.gags ? between(rand, BRAWL.bossFirst) : Infinity;
+    this.nextChicken = this.gags ? between(rand, BRAWL.chickenFirst) : Infinity;
+    this.nextBanana = this.gags ? between(rand, BRAWL.bananaEvery) * 0.6 : Infinity;
     this.players = entries.map((e, i) => {
       const [x, y] = arena.spawns[i % arena.spawns.length];
       return {
@@ -365,6 +397,7 @@ export class Match {
         sp: 0, spHeld: false, specials: 0,
         barrageUntil: 0, zenUntil: 0, sleepUntil: 0, novaLeft: 0, novaAt: 0,
         jump: null, padCd: 0,
+        slipT: 0, caughtUntil: 0, caught: 0, slips: 0, chickens: 0,
         input: { ...NO_INPUT },
       };
     });
@@ -406,6 +439,13 @@ export class Match {
         p.dashHeld = !!inp.d; p.spHeld = !!inp.k;
         continue;
       }
+      if (p.slipT > 0 && !p.jump) {
+        // 踩到香蕉皮：滑出去、手腳亂揮，不能控制也不能開槍
+        this.slide(p, dt);
+        p.firing = false;
+        p.dashHeld = !!inp.d; p.spHeld = !!inp.k;
+        continue;
+      }
       if (p.jump) this.updateJump(p, dt);
       else this.movePlayer(p, inp, dt);
       if (!p.alive) continue;
@@ -420,11 +460,146 @@ export class Match {
     this.updateLobs(dt);
     this.updateCrates();
     this.updatePowers(dt);
+    if (this.gags) this.updateGags(dt);
 
     if (this.time >= this.duration) {
       this.state = 'done';
       this.events.push({ type: 'done' });
     }
+  }
+
+  // ── 搞笑突發事件 ──────────────────────────────────
+
+  updateGags(dt) {
+    if (!this.boss && this.time >= this.nextBoss) this.spawnBoss();
+    if (this.boss) this.updateBoss(dt);
+    if (!this.chicken && this.time >= this.nextChicken) this.spawnChicken();
+    if (this.chicken) this.updateChicken(dt);
+    if (this.time >= this.nextBanana) {
+      this.nextBanana = this.time + between(this.rand, BRAWL.bananaEvery);
+      if (this.bananas.length < BRAWL.bananaMax) this.spawnBanana();
+    }
+    this.checkBananas();
+  }
+
+  // 老闆巡視：從一邊走到另一邊，走一段就停下來回頭看；視線裡站著不動的人＝摸魚被抓（變慢一陣子）
+  spawnBoss() {
+    const dir = this.rand() < 0.5 ? 1 : -1;
+    const lanes = [260, 450, 640];
+    const y = lanes[Math.floor(this.rand() * lanes.length)];
+    this.boss = { x: dir > 0 ? -70 : ARENA_W + 70, y, dir, face: dir, mode: 'walk', modeT: BRAWL.bossWalk, seen: [], t: 0 };
+    this.events.push({ type: 'boss', dir, y });
+  }
+
+  updateBoss(dt) {
+    const b = this.boss;
+    b.t += dt;
+    b.modeT -= dt;
+    if (b.modeT <= 0) {
+      if (b.mode === 'walk' && b.x > 140 && b.x < ARENA_W - 140) {
+        b.mode = 'look'; b.modeT = BRAWL.bossLook; b.face = -b.dir;
+        this.events.push({ type: 'bossLook', x: b.x, y: b.y });
+      } else { b.mode = 'walk'; b.modeT = BRAWL.bossWalk; b.face = b.dir; }
+    }
+    if (b.mode === 'walk') b.x += b.dir * BRAWL.bossSpeed * dt;
+    for (const p of this.players) {
+      if (!p.alive || p.jump || b.seen.includes(p.id) || !this.bossSees(b, p)) continue;
+      const still = Math.hypot(p.vx, p.vy) < BRAWL.bossIdle || this.time < p.sleepUntil;
+      if (!still) continue;
+      b.seen.push(p.id);
+      p.caughtUntil = this.time + BRAWL.bossCatch;
+      p.caught++;
+      this.events.push({ type: 'caught', id: p.id, x: p.x, y: p.y });
+    }
+    if ((b.dir > 0 && b.x > ARENA_W + 80) || (b.dir < 0 && b.x < -80)) {
+      this.boss = null;
+      this.nextBoss = this.time + between(this.rand, BRAWL.bossEvery);
+      this.events.push({ type: 'bossLeave' });
+    }
+  }
+
+  bossSees(b, p) {
+    const dx = p.x - b.x, dy = p.y - b.y;
+    if (dx * b.face <= 0) return false;
+    if (Math.hypot(dx, dy) > BRAWL.bossRange) return false;
+    return Math.abs(Math.atan2(dy, Math.abs(dx))) < BRAWL.bossCone;
+  }
+
+  // 一隻雞跑進來亂竄：打中牠必殺氣大增
+  spawnChicken() {
+    const dir = this.rand() < 0.5 ? 1 : -1;
+    const y = 200 + this.rand() * (ARENA_H - 400);
+    this.chicken = { x: dir > 0 ? -24 : ARENA_W + 24, y, vx: dir * BRAWL.chickenSpeed, vy: 0, dir, t: 0, turnAt: 0.6 };
+    this.events.push({ type: 'chickenIn', dir, y });
+  }
+
+  updateChicken(dt) {
+    const c = this.chicken;
+    c.t += dt;
+    if (c.t >= c.turnAt) {
+      c.turnAt = c.t + 0.35 + this.rand() * 0.5;
+      c.vy = (this.rand() * 2 - 1) * BRAWL.chickenSpeed * 0.9;
+      if (c.t > BRAWL.chickenLife) c.dir = c.x < ARENA_W / 2 ? -1 : 1;          // 時間到了往最近的邊跑走
+      else if (c.t > 1.5 && this.rand() < 0.22) c.dir = -c.dir;                  // 慌張掉頭
+      c.vx = c.dir * BRAWL.chickenSpeed * (0.7 + this.rand() * 0.5);
+    }
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    if (c.y < 70 || c.y > ARENA_H - 70) { c.vy = -c.vy; c.y = clamp(c.y, 70, ARENA_H - 70); }
+    if (c.x > 0 && c.x < ARENA_W) for (const o of this.obstacles) if (!o.broken) pushOut(o, c, BRAWL.chickenR);
+    for (const b of this.bullets) {
+      if (b.left <= 0 || Math.hypot(b.x - c.x, b.y - c.y) > BRAWL.chickenR + b.r) continue;
+      b.left = 0;                                    // 這顆子彈下一格就消失
+      const owner = this.players.find((q) => q.id === b.owner);
+      if (owner) { owner.sp = Math.min(BRAWL.spMax, owner.sp + BRAWL.chickenSp); owner.chickens++; }
+      this.events.push({ type: 'chicken', by: b.owner, x: c.x, y: c.y });
+      this.chicken = null;
+      this.nextChicken = this.time + between(this.rand, BRAWL.chickenEvery);
+      return;
+    }
+    if (c.t > 1 && (c.x < -50 || c.x > ARENA_W + 50)) {
+      this.chicken = null;
+      this.nextChicken = this.time + between(this.rand, BRAWL.chickenEvery);
+      this.events.push({ type: 'chickenOut' });
+    }
+  }
+
+  // 香蕉皮：隨機出現在空地上，踩到就滑出去
+  spawnBanana() {
+    for (let k = 0; k < 24; k++) {
+      const x = 120 + this.rand() * (ARENA_W - 240), y = 110 + this.rand() * (ARENA_H - 220);
+      if (pointBlocked(this, x, y, 30)) continue;
+      if (this.pads.some((q) => Math.hypot(q.x - x, q.y - y) < 70)) continue;
+      if (this.bananas.some((q) => Math.hypot(q.x - x, q.y - y) < 120)) continue;
+      if (this.players.some((p) => p.alive && Math.hypot(p.x - x, p.y - y) < 90)) continue;
+      const b = { id: ++this.bananaSeq, x, y, a: this.rand() * Math.PI * 2 };
+      this.bananas.push(b);
+      this.events.push({ type: 'banana', id: b.id, x, y });
+      return b;
+    }
+    return null;
+  }
+
+  checkBananas() {
+    for (const p of this.players) {
+      if (!p.alive || p.jump || p.slipT > 0 || !this.bananas.length) continue;
+      const i = this.bananas.findIndex((b) => Math.hypot(b.x - p.x, b.y - p.y) < BRAWL.radius + BRAWL.bananaR * 0.6);
+      if (i < 0) continue;
+      const b = this.bananas.splice(i, 1)[0];
+      const sp = Math.hypot(p.vx, p.vy);
+      const a = sp > 20 ? Math.atan2(p.vy, p.vx) : this.rand() * Math.PI * 2;
+      p.vx = Math.cos(a) * BRAWL.slipSpeed; p.vy = Math.sin(a) * BRAWL.slipSpeed;
+      p.slipT = BRAWL.slipTime; p.dashT = 0;
+      p.slips++;
+      this.events.push({ type: 'slip', id: p.id, x: b.x, y: b.y, banana: b.id });
+    }
+  }
+
+  slide(p, dt) {
+    p.slipT = Math.max(0, p.slipT - dt);
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const k = Math.max(0, 1 - dt * 1.6);
+    p.vx *= k; p.vy *= k;
+    this.keepOut(p);
   }
 
   inPool(p) {
@@ -435,6 +610,7 @@ export class Match {
   speedMul(p) {
     let k = p.weapon.moveMul * (this.time < p.speedUntil ? 1.32 : 1);
     if (this.inPool(p)) k *= BRAWL.poolSlow;
+    if (this.time < p.caughtUntil) k *= BRAWL.bossSlow;       // 摸魚被老闆抓到
     if (this.players.some((q) => q !== p && q.alive && this.time < q.zenUntil && Math.hypot(q.x - p.x, q.y - p.y) < SP.zen.r)) k *= SP.zen.slow;
     return k;
   }
@@ -850,6 +1026,7 @@ export class Match {
     p.protectUntil = this.time + BRAWL.protect;
     p.cd = 0.3;
     p.sleepUntil = 0;
+    p.slipT = 0; p.caughtUntil = 0;
     this.events.push({ type: 'respawn', id: p.id });
   }
 
@@ -897,7 +1074,7 @@ export class Match {
     return this.standings().map((p, i) => {
       if (!prev || p.ko !== prev.ko || p.deaths !== prev.deaths) place = i + 1;
       prev = p;
-      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, best: p.best, specials: p.specials, place };
+      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, best: p.best, specials: p.specials, caught: p.caught, slips: p.slips, chickens: p.chickens, place };
     });
   }
 
