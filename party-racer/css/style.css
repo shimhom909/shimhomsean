@@ -1043,7 +1043,7 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 /* 主機：必殺技登場條（半透明、在畫面下方，不擋角色） */
 .sp-cut {
   position: absolute; left: 0; bottom: 9%; z-index: 6; pointer-events: none; display: flex; align-items: center; gap: 10px;
-  padding: 4px 34px 4px 12px; height: clamp(62px, 11cqh, 104px); opacity: .82;
+  padding: 4px 34px 4px 12px; height: clamp(62px, 11cqh, 104px); opacity: .7;
   background: linear-gradient(90deg, var(--pc) 0 72%, transparent), repeating-linear-gradient(-60deg, rgba(255,255,255,.18) 0 6px, transparent 6px 14px);
   border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
   animation: sp-cut 1.5s cubic-bezier(.2,.8,.2,1) forwards;
@@ -1056,7 +1056,7 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 @keyframes sp-cut {
   0% { transform: translateX(-105%); }
   18% { transform: translateX(0); }
-  78% { transform: translateX(3%); opacity: .82; }
+  78% { transform: translateX(3%); opacity: .7; }
   100% { transform: translateX(-105%); opacity: 0; }
 }
 .b-dead {
@@ -2132,3 +2132,18 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .ab-hand .pcard { background: var(--yellow); }
 .ab-tag { font-family: var(--comic); font-size: 22px; color: var(--yellow); letter-spacing: 1px; transform: rotate(-6deg); text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 4px 0 var(--ink); }
 .ab-lbl { font-size: 12px; font-weight: 900; color: var(--yellow); background: var(--ink); padding: 0 6px; border-radius: 3px; margin-right: 8px; }
+
+
+/* ── 遊戲中的提示一律半透明、放在不擋戰場的位置（不擋到玩家視線） ──
+   用 filter: opacity，因為這些元素的出現動畫本身會改 opacity */
+.hud-banner { top: 14%; font-size: clamp(24px, 4.6cqw, 60px); }
+.hud-banner span { filter: opacity(.72); box-shadow: 6px 7px 0 rgba(29, 28, 34, .7); }
+.hud-count { filter: opacity(.7); font-size: min(24cqw, 34cqh); }
+.hud-count.go { font-size: min(18cqw, 26cqh); }
+.hud-count.go::before { opacity: .55; }
+.toast { background: rgba(251, 246, 234, .8); filter: opacity(.85); }
+.hud-rank { opacity: .84; }
+.hud-lapbox { opacity: .86; }
+.hud-score { opacity: .88; }
+.hud-alive { opacity: .82; }
+.hud-feed { opacity: .78; }

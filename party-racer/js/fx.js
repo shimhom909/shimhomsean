@@ -280,7 +280,7 @@ export class FX {
       if (this.textRot) ctx.rotate(this.textRot);
       ctx.translate(0, -e.rise * (1 - (1 - k) * (1 - k)));
       ctx.scale(scale, scale);
-      ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+      ctx.globalAlpha = (k > 0.7 ? (1 - k) / 0.3 : 1) * FLOAT_ALPHA;
       ctx.font = `900 ${e.size}px "Bangers", ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       ctx.lineWidth = e.size * 0.24; ctx.strokeStyle = INK;
@@ -332,6 +332,7 @@ FX.prototype.drawPops = function drawPops(ctx) {
   }
 };
 const POP_ALPHA = 0.55;
+const FLOAT_ALPHA = 0.78;   // 飄字（+1、雙殺！）也半透明，不擋角色
 
 function starPath(ctx, x, y, r, rot = 0) {
   ctx.beginPath();

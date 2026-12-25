@@ -349,7 +349,8 @@ export function drawCutIn(ctx, c, t) {
   const kout = t > 0.72 ? Math.min(1, (t - 0.72) / 0.23) : 0;
   const off = (1 - kin) * 1900 * from - kout * 1900 * from;
   ctx.save();
-  ctx.fillStyle = `rgba(20,18,26,${0.42 * (1 - kout) * kin})`;
+  ctx.globalAlpha = 0.72;                              // 必殺字卡半透明，看得到後面的球場
+  ctx.fillStyle = `rgba(20,18,26,${0.2 * (1 - kout) * kin})`;
   ctx.fillRect(-200, -200, WORLD_W + 400, WORLD_H + 400);
   ctx.translate(off, 0);
   const y0 = 300, y1 = 580, sk = 90;
