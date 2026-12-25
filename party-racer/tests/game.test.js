@@ -92,6 +92,24 @@ test('倒數 3 秒期間車子不能動', () => {
   assert.ok(race.cars[0].x !== x0);
 });
 
+test('只按氮氣（沒按油門）也會加速噴射：手機右手只能按一顆按鈕', () => {
+  const tr = buildTrack(TRACKS[0]);
+  const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }, { id: 'q', name: 'q', color: '#000', car: 'comet' }], 1);
+  for (let i = 0; i < 200; i++) race.step(1 / 60);         // 倒數結束
+  race.setInput('p', { s: 0, g: 0, b: 0, n: 1 });
+  race.setInput('q', { s: 0, g: 1, b: 0, n: 0 });
+  const [p, q] = race.cars;
+  let boosted = false;
+  for (let i = 0; i < 90; i++) { race.step(1 / 60); boosted ||= p.boosting; }
+  assert.ok(boosted, '按氮氣要噴');
+  assert.ok(p.nitro < 0.8, '氮氣有消耗');
+  assert.ok(Math.hypot(p.vx, p.vy) > Math.hypot(q.vx, q.vy) + 5, '比只踩油門的車快');
+  // 煞車優先：按煞車＋氮氣不會往前衝
+  race.setInput('p', { s: 0, g: 0, b: 1, n: 1 });
+  for (let i = 0; i < 30; i++) race.step(1 / 60);
+  assert.equal(p.boosting, false);
+});
+
 test('倒車來回穿越終點線不會被算成一圈', () => {
   const tr = buildTrack(TRACKS[0]);
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }], 3);

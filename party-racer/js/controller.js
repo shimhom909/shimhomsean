@@ -76,16 +76,43 @@ const GAMES = {
   raft: { name: '激流泛舟', flag: 'flag raft' },
 };
 
-// 等待、搖桿、結果畫面一律橫向：手機直拿時整個 #stage 轉 90°（CSS 的 body.land.rot），
+// 等待、搖桿、結果畫面一律橫向：手機直拿（或鎖定直向）時整個 #stage 轉 90°（CSS 的 body.land.rot），
 // 能鎖方向的瀏覽器（Android 全螢幕）直接鎖成橫向。
+// 手機往左轉（頂端在左）時畫面順時針轉；往右轉（頂端在右）時要反過來轉（body.flip）。
+// 有方向感測器就自動判斷；沒有（iPhone 沒給權限）就用等待畫面的「翻轉」按鈕，按過會記住。
 const LAND = ['c-wait', ...PADS, 'c-result'];
 let rot = false;
+let flip = false, flipManual = false;
+try { flip = localStorage.getItem('pr-flip') === '1'; flipManual = flip; } catch (e) { /* ignore */ }
 function updateRot() {
   const land = LAND.includes(current);
   document.body.classList.toggle('land', land);
   rot = land && innerHeight > innerWidth;
   document.body.classList.toggle('rot', rot);
+  document.body.classList.toggle('flip', rot && flip);
 }
+function setFlip(v, manual) {
+  if (manual) {
+    flipManual = true;
+    try { localStorage.setItem('pr-flip', v ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
+  if (flip === v) return;
+  flip = v;
+  updateRot();
+}
+// 感測器：算出「天空」在手機座標裡偏向哪一邊（跟體感方向盤同一套算法）。
+// 右側邊朝上＝手機往左轉，左側邊朝上＝往右轉；要明顯而且維持 0.4 秒才換，平放桌上不會亂跳。
+let flipWant = null, flipSince = 0;
+addEventListener('deviceorientation', (e) => {
+  if (flipManual || !rot || !Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+  const ux = -Math.sin(e.gamma * Math.PI / 180) * Math.cos(e.beta * Math.PI / 180);
+  if (Math.abs(ux) < 0.45) { flipWant = null; return; }
+  const want = ux < 0;
+  if (want === flip) { flipWant = null; return; }
+  const now = performance.now();
+  if (flipWant !== want) { flipWant = want; flipSince = now; return; }
+  if (now - flipSince > 400) { flipWant = null; setFlip(want, false); }
+});
 function lockLand(on) {
   const so = screen.orientation;
   try {
@@ -98,12 +125,19 @@ addEventListener('orientationchange', () => setTimeout(updateRot, 60));
 
 // 手指在「舞台」上的座標：舞台轉了 90° 時，把螢幕座標換回橫向版面的座標
 function padXY(e) {
-  return rot ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
+  if (!rot) return { x: e.clientX, y: e.clientY };
+  const st = $('stage');
+  return flip ? { x: st.offsetWidth - e.clientY, y: e.clientX } : { x: e.clientY, y: st.offsetHeight - e.clientX };
 }
 function padRect(el) {
   const r = el.getBoundingClientRect();
-  return rot ? { left: r.top, top: innerWidth - r.right, width: r.height, height: r.width } : r;
+  if (!rot) return r;
+  const st = $('stage');
+  return flip
+    ? { left: st.offsetWidth - r.bottom, top: r.left, width: r.height, height: r.width }
+    : { left: r.top, top: st.offsetHeight - r.right, width: r.height, height: r.width };
 }
+for (const b of document.querySelectorAll('.flip-btn')) b.onclick = () => setFlip(!flip, true);
 
 function show(id) {
   const wasLand = LAND.includes(current);
@@ -823,7 +857,7 @@ const tilt = new Tilt(() => {
   const now = performance.now();
   if (now - tiltSentAt >= 50) { tiltSentAt = now; updateSteer(); }
   else if (!tiltTimer) tiltTimer = setTimeout(() => { tiltTimer = null; tiltSentAt = performance.now(); if (!steerTouches.size) updateSteer(); }, 50);
-}, () => (rot ? 90 : 0));
+}, () => (rot ? (flip ? 270 : 90) : 0));
 function markTilt() {
   $('tilt-btn').classList.toggle('on', tilt.on);
   $('tilt-btn').setAttribute('aria-pressed', tilt.on ? 'true' : 'false');

@@ -371,6 +371,13 @@ function check(cond, msg) {
       check(true, '泛舟：進度條上翻船的人變灰、打叉');
       await finish('raft', host, phone, async () => {
         check(/撞上岩石/.test(await phone.textContent('#r-sub')), '泛舟：手機結果顯示漂了幾公尺、撞上什麼');
+        // 直拿（畫面被轉過）時有「翻轉」按鈕，按了畫面反過來轉，而且會記住
+        const rotNow = await phone.evaluate(() => document.body.classList.contains('rot'));
+        await phone.click('#c-result .flip-btn');
+        const flipped = await phone.evaluate(() => ({ flip: document.body.classList.contains('flip'), saved: localStorage.getItem('pr-flip') }));
+        await phone.click('#c-result .flip-btn');
+        const back = await phone.evaluate(() => document.body.classList.contains('flip'));
+        check(rotNow && flipped.flip && flipped.saved === '1' && !back, '手機直拿時可以按「翻轉」把畫面倒過來（會記住），再按一次轉回來');
       });
     }
 
