@@ -296,10 +296,377 @@ function floorPlaza(ctx) {
   for (const [x, y] of [[40, 860], [1560, 40], [1570, 600], [30, 330]]) inkSplatter(ctx, rand, x, y, 24);
 }
 
+// ── 古城廢墟、熱帶叢林的障礙物 ─────────────────────────
+
+// 斷掉的磚牆：沿著長邊切成一格一格，每格高度不一樣（上緣參差不齊）
+function drawRuinWall(ctx, o, Z) {
+  const rand = seeded(Math.round(o.x * 7 + o.y * 13));
+  const horiz = o.w >= o.h;
+  const cell = 18;
+  const n = Math.max(1, Math.round((horiz ? o.w : o.h) / cell));
+  const hs = Array.from({ length: n }, (_, i) => Z * (i % 4 === 1 && rand() < 0.6 ? 0.42 + rand() * 0.2 : 0.72 + rand() * 0.28));
+  const front = (x, y, w, h) => {
+    ctx.fillStyle = '#a99a80'; ctx.fillRect(x, y, w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.strokeStyle = 'rgba(70,52,34,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let yy = y + h, r = 0; yy > y; yy -= 9, r++) {
+      ctx.moveTo(x, yy); ctx.lineTo(x + w, yy);
+      for (let xx = x + (r % 2 ? 0 : 9) - (x % 18); xx < x + w; xx += 18) { ctx.moveTo(xx, yy); ctx.lineTo(xx, yy - 9); }
+    }
+    ctx.stroke();
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(29,28,34,0.02)'); g.addColorStop(1, 'rgba(29,28,34,0.34)');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  };
+  const top = (x, y, w, h) => {
+    ctx.fillStyle = '#cbbd9f'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(120,150,70,0.55)';
+    if (rand() < 0.4) { ctx.beginPath(); ctx.arc(x + w * rand(), y + h * rand(), 4 + rand() * 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(70,52,34,0.35)'; ctx.fillRect(x + 2, y + 2, 3, 3);
+  };
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  if (horiz) {
+    const cw = o.w / n;
+    for (let i = 0; i < n; i++) {
+      const x = o.x + i * cw, z = hs[i];
+      front(x, o.y + o.h - z, cw, z);
+      top(x, o.y - z, cw, o.h);
+      ctx.strokeRect(x, o.y - z, cw, o.h + z);
+    }
+  } else {
+    const ch = o.h / n;
+    for (let i = 0; i < n; i++) {
+      const y = o.y + i * ch, z = hs[i];
+      front(o.x, y + ch - z, o.w, z);
+      top(o.x, y - z, o.w, ch);
+      ctx.strokeRect(o.x, y - z, o.w, ch + z);
+    }
+  }
+  // 牆腳的碎磚
+  ctx.fillStyle = '#b8a888';
+  for (let k = 0; k < 5; k++) {
+    const bx = horiz ? o.x + rand() * o.w : o.x + o.w + 3 + rand() * 10, by = horiz ? o.y + o.h + 3 + rand() * 8 : o.y + rand() * o.h;
+    ctx.beginPath(); ctx.rect(bx - 4, by - 3, 8, 5); ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  ctx.lineWidth = 4; ctx.beginPath();
+  if (horiz) { ctx.moveTo(o.x + 2, o.y + o.h); ctx.lineTo(o.x + o.w - 2, o.y + o.h); } else { ctx.moveTo(o.x + 2, o.y + o.h); ctx.lineTo(o.x + o.w - 2, o.y + o.h); }
+  ctx.stroke();
+}
+
+// 碎石堆：一顆顆石頭疊成小山
+function drawRubble(ctx, o, Z) {
+  const rand = seeded(Math.round(o.x * 3 + o.y * 5));
+  const stones = [];
+  for (let k = 0; k < 16; k++) {
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * o.r * 0.85;
+    const x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d * 0.8;
+    stones.push({ x, y, z: Z * (1 - (d / o.r) ** 2), s: 7 + rand() * 7, c: ['#b9ad94', '#a59a82', '#cfc4aa', '#958a74'][k % 4], rot: rand() * 6 });
+  }
+  stones.sort((p, q) => p.y - q.y);
+  ctx.fillStyle = 'rgba(90,70,50,0.35)';
+  ctx.beginPath(); ctx.ellipse(o.x, o.y + 4, o.r, o.r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+  for (const st of stones) {
+    const cy = st.y - st.z;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = st.rot + (i / 6) * Math.PI * 2, rr = st.s * (0.75 + ((i * 37) % 10) / 30); ctx.lineTo(st.x + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.8); }
+    ctx.closePath();
+    ctx.fillStyle = st.c; ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.arc(st.x - st.s * 0.3, cy - st.s * 0.3, st.s * 0.25, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// 陶罐（打得破）
+function drawUrn(ctx, o, Z) {
+  const { x, y, r } = o;
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.55, y);
+    ctx.bezierCurveTo(x - r * 1.25, y - Z * 0.25, x - r * 1.15, y - Z * 0.8, x - r * 0.5, y - Z * 0.92);
+    ctx.lineTo(x - r * 0.55, y - Z);
+    ctx.lineTo(x + r * 0.55, y - Z);
+    ctx.lineTo(x + r * 0.5, y - Z * 0.92);
+    ctx.bezierCurveTo(x + r * 1.15, y - Z * 0.8, x + r * 1.25, y - Z * 0.25, x + r * 0.55, y);
+    ctx.closePath();
+  };
+  ctx.fillStyle = '#c4632f'; body(); ctx.fill();
+  ctx.save(); body(); ctx.clip();
+  const g = ctx.createLinearGradient(x - r, 0, x + r, 0);
+  g.addColorStop(0, 'rgba(255,230,190,0.35)'); g.addColorStop(0.4, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(60,20,10,0.4)');
+  ctx.fillStyle = g; ctx.fillRect(x - r * 1.3, y - Z, r * 2.6, Z);
+  ctx.strokeStyle = '#2b1a14'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 8; i++) { const xx = x - r * 1.2 + (i * r * 2.4) / 8; ctx.lineTo(xx, y - Z * 0.55 + (i % 2 ? -4 : 4)); }
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5; body(); ctx.stroke();
+  ctx.fillStyle = '#3a1d10';
+  ctx.beginPath(); ctx.ellipse(x, y - Z, r * 0.55, r * 0.22, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+// 倒塌的塔：石磚圓牆，上面是破掉的城垛、裡面一堆碎石
+function drawTowerTop(ctx, o) {
+  const { x, y, r } = o;
+  ctx.fillStyle = '#c9bc9e'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#6d6150';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.66, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const rand = seeded(77);
+  for (let k = 0; k < 12; k++) {
+    const a = rand() * Math.PI * 2, d = rand() * r * 0.5;
+    ctx.fillStyle = ['#a59a82', '#8d826c', '#b9ad94'][k % 3];
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 5 + rand() * 6, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  // 從裂縫長出來的小樹
+  ctx.fillStyle = '#5f9e48'; ctx.lineWidth = 2;
+  for (const [dx, dy, s] of [[-0.2, 0.1, 13], [-0.05, -0.05, 10], [-0.3, -0.1, 9]]) { ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  // 城垛：一圈石塊，有幾塊掉了
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 16; i++) {
+    if (i % 5 === 3 || i === 9) continue;
+    const a0 = (i / 16) * Math.PI * 2, a1 = a0 + (Math.PI * 2) / 16 * 0.62;
+    ctx.fillStyle = i % 2 ? '#d8ccb0' : '#cdbf9f';
+    ctx.beginPath(); ctx.arc(x, y, r + 2, a0, a1); ctx.arc(x, y, r * 0.74, a1, a0, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+}
+
+// 熱帶大樹：地上一圈樹根，樹幹，上面是很大片的樹冠（會遮住樹下的人）
+function drawJungleBase(ctx, o, Z) {
+  ctx.fillStyle = '#5b4026'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#3e2a17'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * o.r * 0.2, o.y + Math.sin(a) * o.r * 0.2);
+    ctx.quadraticCurveTo(o.x + Math.cos(a + 0.3) * o.r * 0.7, o.y + Math.sin(a + 0.3) * o.r * 0.7, o.x + Math.cos(a) * o.r * 0.95, o.y + Math.sin(a) * o.r * 0.95);
+    ctx.stroke();
+  }
+  const tw = o.r * 0.42;
+  ctx.fillStyle = '#7a5532'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  rrect(ctx, o.x - tw / 2, o.y - Z, tw, Z, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(29,28,34,0.3)'; ctx.fillRect(o.x + tw * 0.1, o.y - Z, tw * 0.38, Z);
+  ctx.strokeStyle = 'rgba(40,24,10,0.6)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); for (let yy = o.y - Z + 8; yy < o.y; yy += 9) { ctx.moveTo(o.x - tw / 2 + 3, yy); ctx.lineTo(o.x - tw / 2 + tw * 0.4, yy + 3); } ctx.stroke();
+}
+
+function drawJungleCanopy(ctx, o) {
+  const R = o.r * 1.32;
+  const rand = seeded(Math.round(o.x + o.y * 3));
+  const lobes = [];
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; lobes.push([Math.cos(a) * R * 0.62, Math.sin(a) * R * 0.55, R * (0.42 + rand() * 0.1)]); }
+  lobes.push([0, 0, R * 0.62]);
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  for (const [dx, dy, rr] of lobes) { ctx.fillStyle = '#2f6b35'; ctx.beginPath(); ctx.arc(o.x + dx, o.y + dy, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = '#2f6b35';
+  for (const [dx, dy, rr] of lobes) { ctx.beginPath(); ctx.arc(o.x + dx, o.y + dy, rr - 2.5, 0, Math.PI * 2); ctx.fill(); }
+  // 亮綠色的葉片（左上被太陽照到）
+  for (let k = 0; k < 22; k++) {
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.8;
+    const lx = o.x + Math.cos(a) * d, ly = o.y + Math.sin(a) * d * 0.9;
+    const lit = (lx - o.x) + (ly - o.y) < 0;
+    ctx.fillStyle = lit ? '#6fb34a' : '#3f8a3c';
+    ctx.beginPath(); ctx.ellipse(lx, ly, 10, 4.5, a, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,50,20,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(lx - Math.cos(a) * 9, ly - Math.sin(a) * 9); ctx.lineTo(lx + Math.cos(a) * 9, ly + Math.sin(a) * 9); ctx.stroke();
+  }
+  ctx.fillStyle = hatch(ctx, 'rgba(10,40,20,0.35)', 6);
+  ctx.beginPath(); ctx.arc(o.x + R * 0.28, o.y + R * 0.26, R * 0.62, 0, Math.PI * 2); ctx.fill();
+  // 垂下來的藤蔓和小花
+  ctx.strokeStyle = '#3f8a3c'; ctx.lineWidth = 2.5;
+  for (const a of [0.6, 1.9, 2.6]) {
+    const sx = o.x + Math.cos(a) * R * 0.8, sy = o.y + Math.sin(a) * R * 0.7;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + 6, sy + 14, sx - 2, sy + 26); ctx.stroke();
+    ctx.fillStyle = '#ff70a6'; ctx.beginPath(); ctx.arc(sx - 2, sy + 27, 3.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffcf33';
+  for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(o.x + (rand() - 0.5) * R, o.y + (rand() - 0.5) * R * 0.8, 3, 0, Math.PI * 2); ctx.fill(); }
+}
+
+// 長青苔的大石頭
+function drawRock(ctx, o, Z) {
+  const rand = seeded(Math.round(o.x * 11 + o.y));
+  const path = () => {
+    ctx.beginPath();
+    const n = 9, pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = o.r * (0.88 + ((i * 53 + Math.round(o.x)) % 10) / 45);
+      const up = Math.sin(a) < 0 ? Z * Math.min(1, -Math.sin(a) * 1.6) : 0;
+      pts.push([o.x + Math.cos(a) * rr, o.y + Math.sin(a) * rr * 0.8 - up]);
+    }
+    const mid = (i) => [(pts[i][0] + pts[(i + 1) % n][0]) / 2, (pts[i][1] + pts[(i + 1) % n][1]) / 2];
+    ctx.moveTo(...mid(n - 1));
+    for (let i = 0; i < n; i++) ctx.quadraticCurveTo(pts[i][0], pts[i][1], ...mid(i));
+    ctx.closePath();
+  };
+  ctx.fillStyle = '#8c8a80'; path(); ctx.fill();
+  ctx.save(); path(); ctx.clip();
+  const g = ctx.createLinearGradient(o.x - o.r, o.y - Z - o.r, o.x + o.r, o.y + o.r);
+  g.addColorStop(0, 'rgba(255,255,255,0.35)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(29,28,34,0.45)');
+  ctx.fillStyle = g; ctx.fillRect(o.x - o.r * 1.2, o.y - Z - o.r, o.r * 2.4, Z + o.r * 2);
+  ctx.fillStyle = '#5f9e48';
+  ctx.beginPath(); ctx.ellipse(o.x - o.r * 0.15, o.y - Z * 0.95, o.r * 0.6, o.r * 0.32, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7fbf55';
+  ctx.beginPath(); ctx.ellipse(o.x - o.r * 0.28, o.y - Z * 1.02, o.r * 0.3, o.r * 0.14, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(29,28,34,0.5)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(o.x + o.r * 0.2, o.y - Z * 0.4); ctx.lineTo(o.x + o.r * 0.38, o.y - Z * 0.1 + rand() * 4); ctx.lineTo(o.x + o.r * 0.3, o.y + o.r * 0.3); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; path(); ctx.stroke();
+}
+
+// 樹叢：一團團葉子
+function drawBush(ctx, o, Z) {
+  const rand = seeded(Math.round(o.x + o.y * 7));
+  const horiz = o.w >= o.h;
+  const n = Math.max(3, Math.round((horiz ? o.w : o.h) / 22));
+  const puffs = [];
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n;
+    const bx = horiz ? o.x + o.w * u : o.x + o.w / 2, by = horiz ? o.y + o.h / 2 : o.y + o.h * u;
+    puffs.push([bx + (rand() - 0.5) * 6, by - Z * 0.55, 15 + rand() * 6]);
+    puffs.push([bx + (rand() - 0.5) * 10, by + o.h * 0.25 - Z * 0.2, 13 + rand() * 4]);
+  }
+  puffs.sort((a, b) => a[1] - b[1]);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  for (const [x, y, r] of puffs) {
+    ctx.fillStyle = '#3a7a3a'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5ba04a'; ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.55, 0, Math.PI * 2); ctx.fill();
+  }
+  const cols = ['#ff70a6', '#ffcf33', '#fbf8f0'];
+  for (let k = 0; k < n + 2; k++) {
+    const [x, y, r] = puffs[Math.floor(rand() * puffs.length)];
+    ctx.fillStyle = cols[k % 3]; ctx.beginPath(); ctx.arc(x + (rand() - 0.5) * r, y + (rand() - 0.5) * r, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(o.x + 4, o.y + o.h); ctx.lineTo(o.x + o.w - 4, o.y + o.h); ctx.stroke();
+}
+
+// 竹籬笆：一根根竹子中間有縫，子彈穿得過
+function drawBamboo(ctx, o, Z) {
+  const rand = seeded(Math.round(o.x * 5 + o.y));
+  const horiz = o.w >= o.h;
+  ctx.fillStyle = 'rgba(90,70,40,0.35)'; rrect(ctx, o.x, o.y, o.w, o.h, 3); ctx.fill();
+  const poles = [];
+  if (horiz) for (let x = o.x + 5; x < o.x + o.w; x += 13) poles.push([x, o.y + o.h / 2]);
+  else for (let y = o.y + 4; y < o.y + o.h; y += 13) poles.push([o.x + o.w / 2, y]);
+  const ties = [0.3, 0.72];
+  if (!horiz) poles.sort((a, b) => a[1] - b[1]);
+  for (const [px, py] of poles) {
+    const h = Z * (0.85 + rand() * 0.15);
+    ctx.fillStyle = '#b9c46a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    rrect(ctx, px - 4, py - h, 8, h, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(70,90,20,0.45)'; ctx.fillRect(px + 1, py - h + 2, 3, h - 2);
+    ctx.strokeStyle = 'rgba(70,90,20,0.9)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); for (const k of [0.33, 0.66]) { ctx.moveTo(px - 4, py - h * k); ctx.lineTo(px + 4, py - h * k); } ctx.stroke();
+  }
+  if (horiz) {
+    ctx.strokeStyle = '#7a5532'; ctx.lineWidth = 3;
+    ctx.beginPath(); for (const k of ties) { ctx.moveTo(o.x, o.y + o.h / 2 - Z * k); ctx.lineTo(o.x + o.w, o.y + o.h / 2 - Z * k); } ctx.stroke();
+  }
+}
+
+// ── 地板 ──
+
+// 古城廢墟：大小不一的石板（有的碎了、有的不見了露出泥土）、青苔、雜草、碎石、燒焦痕跡
+function floorRuins(ctx) {
+  const rand = seeded(53);
+  ctx.fillStyle = '#9c8f74'; ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+  strokes(ctx, rand, 900, ['#8a7d62', '#a89b80', '#7d7058'], [8, 20], [3, 7], [0.25, 0.45]);
+  const CW = 92, CH = 74;
+  const jit = (i, j) => { const r = seeded(i * 131 + j * 17 + 5); return [i * CW + (r() - 0.5) * 22, j * CH + (r() - 0.5) * 18]; };
+  for (let j = 0; j <= ARENA_H / CH; j++) for (let i = 0; i <= ARENA_W / CW; i++) {
+    if (rand() < 0.1) continue;                       // 這塊石板不見了
+    const p = [jit(i, j), jit(i + 1, j), jit(i + 1, j + 1), jit(i, j + 1)];
+    const v = Math.round((rand() - 0.5) * 22);
+    ctx.fillStyle = `rgb(${196 + v},${184 + v},${158 + v})`;
+    ctx.beginPath(); p.forEach(([x, y], k) => (k ? ctx.lineTo(x + 3, y + 3) : ctx.moveTo(x + 3, y + 3))); ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(29,28,34,0.45)'; ctx.lineWidth = 2; ctx.stroke();
+    if (rand() < 0.35) {                              // 裂痕
+      const [x0, y0] = p[0];
+      ctx.strokeStyle = 'rgba(29,28,34,0.4)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x0 + 10, y0 + 10);
+      for (let k = 0; k < 3; k++) ctx.lineTo(x0 + 18 + k * 18 + rand() * 10, y0 + 14 + rand() * 40);
+      ctx.stroke();
+    }
+  }
+  glowPatches(ctx, rand, 30, '96,132,60', 20, 60, 0.4);     // 青苔
+  glowPatches(ctx, rand, 10, '40,30,24', 30, 70, 0.3);      // 燒焦
+  // 雜草
+  ctx.strokeStyle = '#5f8a3a'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (let k = 0; k < 120; k++) {
+    const x = rand() * ARENA_W, y = rand() * ARENA_H;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 4, y - 8); ctx.moveTo(x, y); ctx.lineTo(x + 1, y - 10); ctx.moveTo(x, y); ctx.lineTo(x + 5, y - 7); ctx.stroke();
+  }
+  // 碎石子
+  for (let k = 0; k < 260; k++) {
+    const x = rand() * ARENA_W, y = rand() * ARENA_H, s = 2 + rand() * 4;
+    ctx.fillStyle = rand() < 0.5 ? '#b5a98e' : '#857a64';
+    ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s * 0.8); ctx.lineTo(x + s, y + s * 0.2); ctx.lineTo(x, y + s * 0.7); ctx.closePath(); ctx.fill();
+  }
+  // 褪色的古老圓形地磚（在中間的塔底下露出一圈）
+  ctx.strokeStyle = 'rgba(160,60,40,0.45)'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(ARENA_W / 2, ARENA_H / 2, 140, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(40,80,120,0.35)'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(ARENA_W / 2, ARENA_H / 2, 156, 0, Math.PI * 2); ctx.stroke();
+  for (const [x, y] of [[40, 860], [1560, 40], [1570, 600], [30, 330]]) inkSplatter(ctx, rand, x, y, 22);
+}
+
+// 熱帶叢林：深綠草地、泥土小路、落葉、蕨類、小花
+function floorJungle(ctx) {
+  const rand = seeded(61);
+  ctx.fillStyle = '#4e7a38'; ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+  glowPatches(ctx, rand, 26, '30,70,30', 60, 160, 0.45);
+  glowPatches(ctx, rand, 18, '130,170,70', 50, 120, 0.25);
+  strokes(ctx, rand, 2600, ['#3d6a2c', '#5f8f40', '#6fa04a', '#2f5a24'], [6, 14], [2, 3.5], [0.4, 0.8]);
+  // 泥土小路：從左邊彎彎曲曲到右邊，中間繞過大樹
+  const path = (pts, w) => {
+    for (const [lw, col] of [[w + 8, 'rgba(29,28,34,0.35)'], [w, '#8a6a42'], [w * 0.55, '#a5825a']]) {
+      ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(...pts[0]);
+      for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+      ctx.lineTo(...pts[pts.length - 1]);
+      ctx.stroke();
+    }
+  };
+  path([[0, 450], [180, 430], [420, 400], [600, 320], [800, 300], [1000, 320], [1180, 400], [1420, 470], [1600, 450]], 46);
+  path([[400, 900], [470, 760], [600, 560], [800, 600], [1000, 560], [1130, 340], [1200, 0]], 34);
+  // 小路上的石子和腳印
+  for (let k = 0; k < 120; k++) {
+    const t = rand(), x = t * ARENA_W, y = 450 + Math.sin(t * Math.PI * 2) * -110 + (rand() - 0.5) * 30;
+    ctx.fillStyle = 'rgba(70,50,30,0.5)'; ctx.beginPath(); ctx.arc(x, y, 1.5 + rand() * 2, 0, Math.PI * 2); ctx.fill();
+  }
+  // 蕨類
+  for (let k = 0; k < 34; k++) {
+    const x = rand() * ARENA_W, y = rand() * ARENA_H, s = 14 + rand() * 12, a0 = -Math.PI / 2 + (rand() - 0.5);
+    for (let i = -3; i <= 3; i++) {
+      const a = a0 + i * 0.38;
+      ctx.strokeStyle = '#2f6b35'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * s * 0.6, y + Math.sin(a) * s * 0.4, x + Math.cos(a) * s, y + Math.sin(a) * s * 0.8); ctx.stroke();
+      ctx.strokeStyle = '#6fb34a'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+  // 落葉和小花
+  for (let k = 0; k < 160; k++) {
+    const x = rand() * ARENA_W, y = rand() * ARENA_H;
+    ctx.fillStyle = ['#c9a43a', '#8f6a2a', '#a8c45a'][k % 3];
+    ctx.beginPath(); ctx.ellipse(x, y, 5, 2.5, rand() * 6, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let k = 0; k < 60; k++) {
+    const x = rand() * ARENA_W, y = rand() * ARENA_H;
+    ctx.fillStyle = k % 2 ? '#ff70a6' : '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 3, y + Math.sin(a) * 3, 2.4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#fbf8f0'; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 function fence(ctx, theme) {
   const t = 16;
-  const base = theme === 'shrine' ? '#e8452c' : theme === 'harbor' ? '#f3c93e' : theme === 'plaza' ? '#3b3a42' : '#4fb0bb';
-  const line = theme === 'shrine' ? 'rgba(29,28,34,0.55)' : theme === 'harbor' ? 'rgba(29,28,34,0.85)' : theme === 'plaza' ? 'rgba(255,112,166,0.9)' : 'rgba(29,70,80,0.55)';
+  const base = { shrine: '#e8452c', harbor: '#f3c93e', plaza: '#3b3a42', ruins: '#8f8270', jungle: '#6b4a2b' }[theme] || '#4fb0bb';
+  const line = { shrine: 'rgba(29,28,34,0.55)', harbor: 'rgba(29,28,34,0.85)', plaza: 'rgba(255,112,166,0.9)', ruins: 'rgba(29,28,34,0.5)', jungle: 'rgba(95,158,72,0.95)' }[theme] || 'rgba(29,70,80,0.55)';
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, ARENA_W, t); ctx.fillRect(0, ARENA_H - t, ARENA_W, t);
   ctx.fillRect(0, 0, t, ARENA_H); ctx.fillRect(ARENA_W - t, 0, t, ARENA_H);
@@ -488,6 +855,37 @@ function drawTop(ctx, o) {
       ctx.fillStyle = '#8a929a'; for (const x of [o.x + 12, o.x + o.w - 18]) ctx.fillRect(x, o.y + 3, 6, o.h - 6);
       break;
     case 'kiosk': drawKiosk(ctx, o); break;
+    case 'tower': drawTowerTop(ctx, o); break;
+    case 'column': {
+      // 柱頭：比柱子寬一點的方石
+      const c = o.r * 1.25;
+      ctx.fillStyle = '#ddd2b8'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      rrect(ctx, o.x - c, o.y - c, c * 2, c * 2, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#cbbd9f'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(96,132,60,0.6)'; ctx.beginPath(); ctx.arc(o.x - c * 0.5, o.y - c * 0.5, 5, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'colbase': {
+      // 斷掉的柱子：斷面參差不齊、顏色比較新
+      ctx.fillStyle = '#e3d8bf'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, rr = o.r * (i % 2 ? 0.82 : 1); ctx.lineTo(o.x + Math.cos(a) * rr, o.y + Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(29,28,34,0.4)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(o.x - o.r * 0.5, o.y - 3); ctx.lineTo(o.x + 2, o.y + 2); ctx.lineTo(o.x + o.r * 0.5, o.y - 4); ctx.stroke();
+      break;
+    }
+    case 'log': {
+      // 倒木頂面：樹皮、青苔、小香菇；左邊切口看得到年輪
+      ctx.fillStyle = '#8a6239'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      rrect(ctx, o.x, o.y, o.w, o.h, o.h / 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(40,24,10,0.55)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); for (let x = o.x + 12; x < o.x + o.w - 6; x += 11) { ctx.moveTo(x, o.y + 4); ctx.lineTo(x + 6, o.y + o.h - 4); } ctx.stroke();
+      ctx.fillStyle = '#5f9e48'; ctx.beginPath(); ctx.ellipse(o.x + o.w * 0.6, o.y + o.h * 0.35, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e8452c'; ctx.lineWidth = 1.5; ctx.strokeStyle = INK;
+      for (const k of [0.3, 0.36]) { ctx.beginPath(); ctx.arc(o.x + o.w * k, o.y + o.h * 0.4, 4.5, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      break;
+    }
     case 'tank': drawBarrel(ctx, o); break;
     case 'bench': drawBarrier(ctx, o); break;
     case 'wall': drawWall(ctx, o); break;
@@ -608,6 +1006,7 @@ const HEIGHT = {
   stairs: 28, tank: 46, bench: 24, wall: 58, vent: 18, plant: 30, box: 36, crate: 36, offer: 30,
   shrine: 46, sakura: 54, lantern: 36, torii: 62, container: 64, bollard: 22, pond: 0,
   curve: 40, board: 76, fence: 48, kiosk: 58,
+  ruinwall: 50, column: 74, colbase: 26, rubble: 18, urn: 26, tower: 66, jtree: 62, rock: 32, log: 22, bush: 26, bamboo: 54,
 };
 export const heightOf = (o) => (HEIGHT[o.kind] ?? 24);
 
@@ -633,6 +1032,9 @@ function sideColor(o) {
     case 'container': return CONTAINER_COLORS[(o.c || 0) % CONTAINER_COLORS.length][1];
     case 'board': return BOARD_COLORS[(o.c || 0) % BOARD_COLORS.length];
     case 'kiosk': return '#b07a45';
+    case 'column': case 'colbase': return '#c9bc9e';
+    case 'tower': return '#b3a587';
+    case 'log': return '#6b4a2b';
     default: return '#999';
   }
 }
@@ -788,6 +1190,34 @@ function frontDetail(ctx, o, Z) {
       ctx.beginPath(); for (let x = o.x + 12; x < o.x + o.w; x += 12) { ctx.moveTo(x, fy + 16 + Z * 0.44); ctx.lineTo(x, o.y + o.h); } ctx.stroke();
       break;
     }
+    case 'column': case 'colbase':
+      ctx.strokeStyle = 'rgba(80,66,44,0.5)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); for (const k of [-0.6, -0.25, 0.1, 0.45]) { ctx.moveTo(o.x + o.r * k, fy + 4); ctx.lineTo(o.x + o.r * k, o.y + o.r * Math.sqrt(1 - k * k) - 2); } ctx.stroke();
+      ctx.fillStyle = 'rgba(96,132,60,0.55)'; ctx.beginPath(); ctx.ellipse(o.x - o.r * 0.3, o.y + o.r * 0.6, o.r * 0.5, 6, 0, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'tower': {
+      ctx.strokeStyle = 'rgba(70,52,34,0.55)'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let yy = fy + 12, r = 0; yy < o.y + o.r; yy += 12, r++) {
+        ctx.moveTo(o.x - o.r, yy); ctx.lineTo(o.x + o.r, yy);
+        for (let xx = o.x - o.r + (r % 2 ? 0 : 14); xx < o.x + o.r; xx += 28) { ctx.moveTo(xx, yy); ctx.lineTo(xx, yy - 12); }
+      }
+      ctx.stroke();
+      // 拱形小門（黑黑的）
+      ctx.fillStyle = '#2b2620'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(o.x - 14, o.y + o.r - 4); ctx.lineTo(o.x - 14, fy + Z * 0.55); ctx.arc(o.x, fy + Z * 0.55, 14, Math.PI, 0); ctx.lineTo(o.x + 14, o.y + o.r - 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(96,132,60,0.6)';
+      for (const [dx, dy, r] of [[-0.6, 0.6, 12], [0.55, 0.3, 9], [0.2, 0.8, 7]]) { ctx.beginPath(); ctx.arc(o.x + dx * o.r, fy + Z * dy, r, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
+    case 'log':
+      ctx.strokeStyle = 'rgba(40,24,10,0.6)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); for (let x = o.x + 10; x < o.x + o.w; x += 13) { ctx.moveTo(x, fy + 3); ctx.lineTo(x - 3, o.y + o.h - 3); } ctx.stroke();
+      ctx.fillStyle = '#d9b57a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(o.x + 7, fy + Z / 2 + 1, 7, Z / 2 + 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,80,40,0.8)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(o.x + 7, fy + Z / 2 + 1, 3.5, Z / 4, 0, 0, Math.PI * 2); ctx.stroke();
+      break;
     case 'tank':
       ctx.strokeStyle = 'rgba(29,28,34,0.55)'; ctx.lineWidth = 2.5;
       for (const k of [0.33, 0.7]) { ctx.beginPath(); ctx.ellipse(o.x, fy + Z * k, o.r, o.r * 0.35, 0, 0, Math.PI); ctx.stroke(); }
@@ -820,6 +1250,9 @@ export function drawObstacle(ctx, o, stage = 0) {
   const Z = heightOf(o);
   if (o.kind === 'curve') { drawCurvePiece(ctx, o, Z); return; }
   if (o.kind === 'fence') { drawFence(ctx, o, Z); return; }
+  const custom = { ruinwall: drawRuinWall, rubble: drawRubble, urn: drawUrn, rock: drawRock, bush: drawBush, bamboo: drawBamboo }[o.kind];
+  if (custom) { custom(ctx, o, Z); return; }
+  if (o.kind === 'jtree') { drawJungleBase(ctx, o, Z); drawJungleCanopy(ctx, { ...o, y: o.y - Z }); return; }
   if (o.kind === 'sakura') drawTreeBase(ctx, o, Z);
   else if (Z > 0) { if (o.r) extrudeCircle(ctx, o, Z); else extrudeRect(ctx, o, Z); }
   const t = { ...o, y: o.y - Z };
@@ -992,7 +1425,7 @@ function shadowPath(ctx, o, Z) {
   const dx = Z * LIGHT.x, dy = Z * LIGHT.y;
   ctx.beginPath();
   if (o.r) {
-    const a = Math.atan2(dy, dx), r = o.kind === 'sakura' ? o.r * 1.05 : o.r;
+    const a = Math.atan2(dy, dx), r = o.kind === 'sakura' ? o.r * 1.05 : o.kind === 'jtree' ? o.r * 1.3 : o.r;
     ctx.arc(o.x, o.y, r, a + Math.PI / 2, a + Math.PI * 1.5);
     ctx.arc(o.x + dx, o.y + dy, r, a - Math.PI / 2, a + Math.PI / 2);
     ctx.closePath();
@@ -1040,7 +1473,7 @@ export function drawCrateShadow(ctx, o) {
 // 每個障礙物先畫成一張小圖，比賽時跟角色一起依前後順序貼上去
 export function makeObstacleSprite(o, k, stage = 0) {
   const Z = heightOf(o);
-  const pad = 16;
+  const pad = 16 + (o.kind === 'jtree' ? o.r * 0.45 : 0) + (o.kind === 'column' ? o.r * 0.3 : 0);
   const x0 = (o.r ? o.x - o.r : o.x) - pad, y0 = (o.r ? o.y - o.r : o.y) - Z - pad;
   const w = (o.r ? o.r * 2 : o.w) + pad * 2, h = (o.r ? o.r * 2 : o.h) + Z + pad * 2;
   const c = document.createElement('canvas');
@@ -1060,6 +1493,8 @@ export function drawArena(ctx, arena) {
   if (arena.theme === 'shrine') floorShrine(ctx);
   else if (arena.theme === 'harbor') floorHarbor(ctx);
   else if (arena.theme === 'plaza') floorPlaza(ctx);
+  else if (arena.theme === 'ruins') floorRuins(ctx);
+  else if (arena.theme === 'jungle') floorJungle(ctx);
   else floorRooftop(ctx);
   fence(ctx, arena.theme);
   for (const o of arena.obstacles) if (heightOf(o) === 0) drawTop(ctx, o);
@@ -1094,7 +1529,7 @@ export function drawArenaThumb(canvas, arena) {
 // 整個畫面的光：中間亮、四角暗（暗角）
 export function drawLighting(ctx, theme) {
   const g = ctx.createRadialGradient(ARENA_W / 2, ARENA_H * 0.45, ARENA_H * 0.25, ARENA_W / 2, ARENA_H / 2, ARENA_W * 0.62);
-  const edge = theme === 'harbor' ? '18,28,48' : theme === 'shrine' ? '60,24,40' : theme === 'plaza' ? '40,20,60' : '20,40,60';
+  const edge = { harbor: '18,28,48', shrine: '60,24,40', plaza: '40,20,60', ruins: '50,34,20', jungle: '8,36,18' }[theme] || '20,40,60';
   g.addColorStop(0, 'rgba(255,244,214,0.07)');
   g.addColorStop(0.55, 'rgba(255,244,214,0)');
   g.addColorStop(1, `rgba(${edge},0.34)`);

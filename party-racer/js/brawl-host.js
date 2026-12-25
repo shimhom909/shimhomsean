@@ -105,8 +105,8 @@ let clock = 0;                 // 畫面時間（比賽停格時也會走）
 let freeze = 0;                // 擊倒瞬間停格
 let slow = { t: 0, k: 1 };     // 慢動作
 let cam = null;                // 鏡頭拉近 { x, y, z, t, dur }
-const AMBIENT_OF = { shrine: ['petals', 0.8], rooftop: ['leaves', 0.5], harbor: ['leaves', 0.25], plaza: ['leaves', 0.2] };
-const BG_OF = { shrine: '#d6c8aa', rooftop: '#7cc4cc', harbor: '#2b5f86', plaza: '#3a3440' };
+const AMBIENT_OF = { shrine: ['petals', 0.8], rooftop: ['leaves', 0.5], harbor: ['leaves', 0.25], plaza: ['leaves', 0.2], ruins: ['sand', 0.35], jungle: ['leaves', 0.9] };
+const BG_OF = { shrine: '#d6c8aa', rooftop: '#7cc4cc', harbor: '#2b5f86', plaza: '#3a3440', ruins: '#5e5446', jungle: '#1d3a22' };
 
 function startMatch() {
   room.keepAwake();
@@ -388,7 +388,7 @@ function showResults() {
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const post = attachPost(canvas);                    // 後製光影（WebGL；不支援或太慢會自己關）
-const LOOK_OF = { harbor: 'dusk' };
+const LOOK_OF = { harbor: 'dusk', ruins: 'dusk', jungle: 'jungle' };
 const bg = document.createElement('canvas');      // 地面（畫一次）
 const paint = document.createElement('canvas');   // 地上的彩漆（一直累積）
 let shade = null;                                 // 障礙物的影子（疊在彩漆上面）

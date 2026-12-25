@@ -9,6 +9,7 @@ const LOOKS = {
   // vib 鮮豔度 con 對比 sun 陽光強度 bloom 泛光 cloud 雲影 vig 暗角
   sunny: { sat: 1.18, vib: 0.35, con: 0.28, sun: 0.1, bloom: 0.75, cloud: 0.1, vig: 0.26, warm: [1.04, 1.01, 0.95], cool: [0.82, 0.9, 1.12], sunDir: [0.7, 0.42] },
   dusk: { sat: 1.15, vib: 0.32, con: 0.28, sun: 0.14, bloom: 0.85, cloud: 0.06, vig: 0.34, warm: [1.1, 0.99, 0.86], cool: [0.8, 0.85, 1.15], sunDir: [0.8, 0.3] },
+  jungle: { sat: 1.16, vib: 0.35, con: 0.3, sun: 0.12, bloom: 0.6, cloud: 0.18, vig: 0.34, warm: [1.05, 1.03, 0.9], cool: [0.8, 0.95, 1.06], sunDir: [0.6, 0.5] },
   night: { sat: 1.12, vib: 0.3, con: 0.22, sun: 0.04, bloom: 1.0, cloud: 0.0, vig: 0.42, warm: [1.04, 1.0, 0.96], cool: [0.78, 0.86, 1.18], sunDir: [0.5, 0.5] },
 };
 
