@@ -1,3 +1,4 @@
+import { lvRange } from './botlevel.js';
 // 泛舟：每個人坐自己的橡皮艇，一起順著同一條河往下漂。大家在河上的前後位置一樣（都跟著水流走），
 // 只能左右移動和跳：手機上只有 ◀ ▶ 和「跳」。
 //   岩石：很高，跳不過去，只能左右閃開
@@ -108,7 +109,7 @@ export class RaftMatch {
     this.ranks = n <= 3 ? 1 : n <= 6 ? 2 : 3;
     const W = RIVER.half - RIVER.raftHalf;
     this.players = entries.map((e, i) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
       rank: i % this.ranks, zo: -(i % this.ranks) * RAFT.rankGap,
       x: n === 1 ? 0 : -W + (2 * W * (i + 0.5)) / n, vx: 0, h: 0, vh: 0, g: 10, jumpCd: 0, jHeld: false, jumpQ: 0,
       out: false, finished: false, crashZ: 0, crashD: 0, crashKind: null, crashX: 0, outAt: 0,
@@ -489,15 +490,15 @@ export function airWindow(h, v) {
 // 每台電腦的反應和跳的時機準度不一樣，難度越高越容易出錯。
 export function raftBot(m, p, dt = 1 / 60) {
   const b = p.brain || (p.brain = {
-    skill: 0.55 + m.rand() * 0.4, target: p.x, think: 0,
+    skill: lvRange(p, [[0.15, 0.55], [0.4, 0.8], [0.75, 1]], m.rand), target: p.x, think: 0,
   });
   const v = m.speed();
-  const look = v * (1.5 + b.skill * 1.0);
+  const look = v * (1.1 + b.skill * 0.9);
   // 鱷魚會游：算牠 t 秒後在哪
   const xAt = (o, t) => (o.kind === 'croc' ? clamp(o.x0 + Math.sin((m.time + t) * o.w0 + o.ph) * o.amp, -RIVER.half + o.w, RIVER.half - o.w) : o.x);
   b.think -= dt;
   if (b.think <= 0) {
-    b.think = 0.1 + (1 - b.skill) * 0.22;
+    b.think = 0.16 + (1 - b.skill) * 0.4;
     const z0 = m.zOf(p);
     const ahead = m.obstacles.filter((o) => o.z > z0 - o.dz - RIVER.raftLen && o.z < z0 + look);
     const others = m.alive().filter((q) => q !== p && q.rank === p.rank);
@@ -528,7 +529,7 @@ export function raftBot(m, p, dt = 1 / 60) {
       if (cost < bestCost) { bestCost = cost; best = x; }
     }
     // 偶爾看錯
-    b.target = best + (m.rand() - 0.5) * (1 - b.skill) * 0.8;
+    b.target = best + (m.rand() - 0.5) * (1 - b.skill) * 2.4;
   }
   const dx = b.target - p.x;
   // 快到了就先放開，用水的阻力停下來
@@ -549,7 +550,7 @@ export function raftBot(m, p, dt = 1 / 60) {
       // 最好的起跳時機：讓「跳得比它高」的那段時間剛好蓋住和它並排的那段
       const [ta, tb] = airWindow(def.h, v);
       const best = (ta + tb - 2 * (o.dz + RIVER.raftLen) / v) / 2;
-      const lead = Math.max(0.05, best) + (m.rand() - 0.5) * (1 - b.skill) * 0.4;
+      const lead = Math.max(0.05, best) + (m.rand() - 0.5) * (1 - b.skill) * 0.7;
       if (t > 0 && t < lead) { j = 1; break; }
     }
     // 高的星星：跳起來吃

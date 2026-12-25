@@ -14,8 +14,15 @@ const $ = (id) => document.getElementById(id);
 const G = { minutes: 3, pitch: PITCHES[0].id };
 
 // 等候室目前的分隊（真人依加入順序輪流、電腦補平）
+// 主機點頭像或玩家在手機上選的隊（id → 'red' | 'blue'），沒選的自動平均分
+const PICKS = new Map();
 function lobbyTeams() {
-  return assignTeams([...room.humans().filter((p) => p.connected), ...S.bots]);
+  return assignTeams([...room.humans().filter((p) => p.connected), ...S.bots], PICKS);
+}
+function pickTeam(id, t) {
+  if (S.phase === 'play' || (t !== 'red' && t !== 'blue')) return;
+  PICKS.set(id, t);
+  room.refreshLobby();
 }
 
 const room = createRoom({
@@ -37,6 +44,7 @@ const room = createRoom({
     p.input = { mx: m.mx, my: m.my, k: m.k, d: m.d };
     if (S.match) S.match.setInput(p.id, p.input);
   },
+  onTeam(p, m) { pickTeam(p.id, m.v); },
   onDrop(p) {
     p.input = { mx: 0, my: 0, k: 0, d: 0 };
     if (S.match) S.match.setInput(p.id, p.input);
@@ -44,6 +52,11 @@ const room = createRoom({
   onReady() {
     cardList('track-list', PITCHES, (cv, pt) => drawSoccerThumb(cv, { pitch: pt }), (id) => { G.pitch = id; room.saveSettings(); room.refreshLobby(); });
     chipRow('time-chips', TIME_OPTIONS, (v) => `${v} 分`, (v) => { G.minutes = v; room.saveSettings(); room.refreshLobby(); });
+    // 點隊伍預覽裡的頭像：換到另一隊
+    $('team-preview').onclick = (e) => {
+      const f = e.target.closest('[data-id]');
+      if (f) pickTeam(f.dataset.id, lobbyTeams().get(f.dataset.id) === 'red' ? 'blue' : 'red');
+    };
     $('again-btn').onclick = startMatch;
     $('lobby-btn').onclick = () => { S.match = null; resetHud(); room.backToLobby(); };
     $('end-btn').onclick = () => { if (S.match) S.match.finish(); };
@@ -56,9 +69,9 @@ const room = createRoom({
     const tm = lobbyTeams();
     const all = [...room.humans().filter((p) => p.connected), ...S.bots];
     const side = (t) => all.filter((p) => tm.get(p.id) === t)
-      .map((p) => `<span class="tp-face" style="--pc:${p.color}" title="${esc(p.name)}">${charaImg(p.chara, 'face')}</span>`).join('');
+      .map((p) => `<button type="button" class="tp-face" data-id="${esc(p.id)}" style="--pc:${p.color}" title="${esc(p.name)}：點一下換隊">${charaImg(p.chara, 'face')}</button>`).join('');
     const nr = all.filter((p) => tm.get(p.id) === 'red').length, nb = all.length - nr;
-    $('team-preview').innerHTML = `<div class="tp red"><b>紅隊 ${nr}</b>${side('red')}</div><i>VS</i><div class="tp blue"><b>藍隊 ${nb}</b>${side('blue')}</div>`;
+    $('team-preview').innerHTML = `<div class="tp red"><b>紅隊 ${nr}</b>${side('red')}</div><i>VS</i><div class="tp blue"><b>藍隊 ${nb}</b>${side('blue')}</div><p class="tp-hint">點頭像可以換隊，玩家也能在手機上自己換</p>`;
   },
   start: startMatch,
 });
@@ -78,7 +91,7 @@ function startMatch() {
   room.keepAwake();
   const entries = room.entries();
   if (entries.length < 2) return;
-  S.match = new SoccerMatch(entries, G.minutes, { pitch: pitchById(G.pitch) });
+  S.match = new SoccerMatch(entries, G.minutes, { pitch: pitchById(G.pitch), teams: assignTeams(entries, PICKS) });
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';

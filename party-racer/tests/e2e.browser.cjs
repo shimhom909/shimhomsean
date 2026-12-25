@@ -115,6 +115,14 @@ function check(cond, msg) {
     check(car.g === 1 && car.prog - p0 > 60, `按住油門車子會往前跑（前進 ${(car.prog - p0).toFixed(0)}，速度 ${car.sp}）`);
     await b.keyboard.up('ArrowUp');
     await a.mouse.up();
+    // 氮氣：只按氮氣（右手不用同時按油門）就會噴
+    const nb = await (await a.$('#btn-nitro')).boundingBox();
+    await a.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2);
+    await a.mouse.down();
+    await host.waitForTimeout(500);
+    const boost = await host.evaluate(() => { const c = window.__host.race.cars.find((x) => x.name === '阿明'); return { bo: c.boosting, ni: c.nitro, g: c.input.g }; });
+    await a.mouse.up();
+    check(boost.bo && boost.g === 0 && boost.ni < 0.95, `只按手機上的氮氣就會噴射加速（不用同時按油門，氮氣剩 ${boost.ni.toFixed(2)}）`);
     await a.waitForFunction(() => /\d/.test(document.getElementById('pad-pos').textContent));
     check(true, '手機上顯示名次');
     // 儀表板：時間在跑、轉速表指針有轉、小地圖畫出賽道和車
@@ -168,6 +176,20 @@ function check(cond, msg) {
     // 轉 90° 後，方向盤的「左邊」在螢幕上方、「右邊」在螢幕下方
     const sTop = await steerAt(0.5, 0.06), sBottom = await steerAt(0.5, 0.94);
     check(sTop === -1 && sBottom === 1, `直拿轉成橫向後，按方向盤的左邊轉左、右邊轉右（${sTop}, ${sBottom}）`);
+    // 手機往右轉（頂端在右、左側邊朝上）：感測器偵測到就把畫面反過來轉，左右也跟著反過來
+    for (let i = 0; i < 8; i++) {
+      await a.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 5, gamma: 80 })));
+      await a.waitForTimeout(80);
+    }
+    const fl = await a.evaluate(() => {
+      const r = document.getElementById('stage').getBoundingClientRect();
+      return { flip: document.body.classList.contains('flip'), fits: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 };
+    });
+    check(fl.flip && fl.fits, '手機往另一邊轉時，感測器偵測到會把畫面反過來轉，而且完整在螢幕裡');
+    const rs2 = await (await a.$('#steer')).boundingBox();
+    Object.assign(rs, rs2);
+    const fTop = await steerAt(0.5, 0.06), fBottom = await steerAt(0.5, 0.94);
+    check(fTop === 1 && fBottom === -1, `反過來轉之後，方向盤的左邊在螢幕下方、右邊在上方（${fTop}, ${fBottom}）`);
     await a.setViewportSize({ width: 844, height: 390 });
 
     await host.click('#end-btn');

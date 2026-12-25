@@ -48,21 +48,9 @@ export const TEAMS = {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // 分隊：真人照加入順序輪流分，電腦補到兩隊人數平均
-export function assignTeams(entries) {
-  const out = new Map();
-  let red = 0, blue = 0;
-  for (const e of entries.filter((x) => !x.bot)) {
-    const t = red <= blue ? 'red' : 'blue';
-    out.set(e.id, t);
-    if (t === 'red') red++; else blue++;
-  }
-  for (const e of entries.filter((x) => x.bot)) {
-    const t = red <= blue ? 'red' : 'blue';
-    out.set(e.id, t);
-    if (t === 'red') red++; else blue++;
-  }
-  return out;
-}
+import { assignTeams } from './teams.js';
+import { lvRange } from './botlevel.js';
+export { assignTeams };
 
 // 開球站位（紅隊，藍隊左右鏡像）；第 0 個位置最靠近自家球門
 const FORMATIONS = {
@@ -117,7 +105,7 @@ export class SoccerMatch {
     this.events = [];
     const tm = teams || assignTeams(entries);
     this.players = entries.map((e) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, team: tm.get(e.id) || 'red',
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv, team: tm.get(e.id) || 'red',
       x: MID.x, y: MID.y, vx: 0, vy: 0, face: 0,
       dashT: 0, dashCd: 0, dashHeld: false, dashAge: 9, kickCd: 0, kickHeld: false, stunT: 0,
       goals: 0, own: 0, tackles: 0, slot: 0,
@@ -392,7 +380,7 @@ export class SoccerMatch {
 // 隊上離球最近的人去搶球：繞到球後面、對準對方球門再踢；
 // 三人以上的隊伍，站位最後面的電腦當守門員；其他人往前卡位接應。
 export function soccerBot(m, p, dt) {
-  const br = (p.brain = p.brain || { pressK: false, pressD: false, react: m.rand() * 0.3, skill: 0.55 + m.rand() * 0.45, side: m.rand() < 0.5 ? -1 : 1 });
+  const br = (p.brain = p.brain || { pressK: false, pressD: false, react: lvRange(p, [[0.4, 0.9], [0.2, 0.6], [0, 0.3]], m.rand), skill: lvRange(p, [[0.15, 0.5], [0.35, 0.75], [0.55, 1]], m.rand), side: m.rand() < 0.5 ? -1 : 1 });
   const out = { mx: 0, my: 0, k: 0, d: 0 };
   if (br.pressK) { br.pressK = false; return out; }
   if (br.pressD) br.pressD = false;
@@ -475,7 +463,7 @@ export function soccerBot(m, p, dt) {
   // 反應慢一點，比較像人
   br.react -= dt;
   if (br.react > 0) { out.mx *= 0.4; out.my *= 0.4; }
-  else if (m.rand() < 0.01) br.react = 0.2 + m.rand() * 0.3;
+  else if (m.rand() < 0.02) br.react = lvRange(p, [[0.5, 1], [0.3, 0.7], [0.2, 0.5]], m.rand);
   if (br.pressD && out.d) return out;
   return out;
 }

@@ -6,6 +6,7 @@
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
 
 import { CARDS, PUNISH_KINDS } from './dice-cards.js';
+import { byLv } from './botlevel.js';
 
 export const DICE = {
   perPlayer: 5,
@@ -62,7 +63,7 @@ export class DiceGame {
     this.rounds = rounds;
     this.turnTime = turnTime;
     this.botThink = botThink;
-    this.players = entries.map((e) => ({ id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, dice: [], pen: 0, calls: 0, caught: 0, auto: 0, cards: 0 }));
+    this.players = entries.map((e) => ({ id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv, dice: [], pen: 0, calls: 0, caught: 0, auto: 0, cards: 0 }));
     this.round = 0;
     this.events = [];
     this.starter = Math.floor(rand() * this.players.length);
@@ -245,7 +246,8 @@ export function diceBot(g, p) {
   const r = g.rand();
   if (g.bid) {
     const e = expect(g.bid.f, wildNow);
-    if (g.bid.q > e + 0.9 + r * 1.2) return { a: 'call' };
+    // 強度越低，越常亂抓或該抓不抓
+    if (g.bid.q > e + byLv(p, [0.3, 0.6, 0.9]) + r * byLv(p, [3, 2, 1.2])) return { a: 'call' };
     if (g.bid.q >= g.total) return { a: 'call' };
   }
   let best = null;
@@ -253,7 +255,7 @@ export function diceBot(g, p) {
     const q = minQtyFor(f, g.bid, g.minFirst);
     if (q > g.total) continue;
     const wild = wildNow && f !== 1;
-    const score = expect(f, wild) - q + (f === 1 ? -0.4 : 0) + g.rand() * 0.6;
+    const score = expect(f, wild) - q + (f === 1 ? -0.4 : 0) + g.rand() * byLv(p, [1.8, 1.2, 0.6]);
     if (!best || score > best.score) best = { f, q, score };
   }
   if (!best) return { a: 'call' };

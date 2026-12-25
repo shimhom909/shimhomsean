@@ -406,7 +406,7 @@ test('快槍手：大亂鬥打完設定回合；電腦反應時間在範圍內',
   assert.equal(g.state, 'done');
   assert.equal(g.round, 8);
   assert.ok(times.length > 20);
-  for (const x of times) assert.ok(x >= DRAW.botReact[0] - 0.02 && x <= DRAW.botReact[1] + 0.02, `電腦反應 ${x}`);
+  for (const x of times) assert.ok(x >= DRAW.botReact[1][0] - 0.02 && x <= DRAW.botReact[1][1] + 0.02, `電腦反應 ${x}`);
   const res = g.results();
   assert.equal(res[0].place, 1);
   for (let i = 1; i < res.length; i++) assert.ok(res[i].pts <= res[i - 1].pts);

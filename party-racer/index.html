@@ -97,6 +97,14 @@
       <p class="game-ctrl">🛶 手機只有 ◀ ▶ 和「跳」</p>
       <button class="btn go big host-btn" data-href="raft.html">建立房間</button>
     </div>
+    <div class="panel game-card" data-game="blackjack">
+      <div class="panel-title blue"><span>遊戲 11</span></div>
+      <div class="game-art art-felt"><div id="art-bj" class="art-bj"></div></div>
+      <h2 class="game-title">21 點</h2>
+      <p class="game-desc">大家一起挑戰電腦莊家！越接近 21 點越好，超過就爆牌。下注、要牌、停牌、加倍，大家同時決定不用等，附玩法說明。</p>
+      <p class="game-ctrl">🃏 手機看牌・下注・要牌／停牌／加倍</p>
+      <button class="btn go big host-btn" data-href="blackjack.html">建立房間</button>
+    </div>
   </div>
 
   <div class="panel">
@@ -184,6 +192,10 @@
     document.getElementById('art-poker').innerHTML =
       `<div class="ap-board">${[22, 23, 24, 48, 2].map((c) => cardHTML(c, 'mini')).join('')}</div>` +
       `<div class="ap-hole">${cardHTML(21, 'mini')}${cardHTML(25, 'mini')}</div><div class="ap-chips"><i class="chip-ico"></i><i class="chip-ico"></i><i class="chip-ico"></i><b>ALL IN</b></div>`;
+    // 21 點：莊家一明一暗、自己黑傑克
+    document.getElementById('art-bj').innerHTML =
+      `<div class="ab-dealer"><span class="ab-lbl">莊家</span>${cardHTML(18, 'mini')}${cardHTML(null, 'mini')}</div>` +
+      `<div class="ab-hand">${cardHTML(12, 'mini')}${cardHTML(37, 'mini')}</div><div class="ab-tag">BLACKJACK!</div>`;
     document.getElementById('roster').innerHTML = CHARACTERS.map((c) => charaCard(c.id, { alt: 'hold' })).join('');
   });
 </script>

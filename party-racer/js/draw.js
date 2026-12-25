@@ -1,3 +1,4 @@
+import { byLv } from './botlevel.js';
 // 快槍手對決：主畫面喊「預備…」，等到出現「開槍！」才能按手機上的大按鈕，最快的人贏。
 // 太早按（包括看到「開花！」「開門！」這種假口令就按）＝犯規。
 // 兩種玩法：
@@ -14,8 +15,8 @@ export const DRAW = {
   window: 2.0,          // 開槍後幾秒內按都算
   result: 3.4,          // 每回合結果停多久
   maxLag: 0.25,         // 網路延遲補償的上限（秒）
-  botReact: [0.21, 0.42],
-  botFakeFall: 0.13,    // 電腦被假口令騙到的機率
+  botReact: [[0.42, 0.75], [0.3, 0.58], [0.21, 0.42]],   // 電腦開槍後多久按（秒），依強度［低, 中, 高］
+  botFakeFall: [0.3, 0.2, 0.13],    // 電腦被假口令騙到的機率
   duelTo: 2,            // 淘汰賽先拿幾分晉級
 };
 export const FAKES = ['開花！', '開門！', '開心！', '開飯！', '開會！', '開車！', '開燈！', '開學！', '開獎！', '開箱！'];
@@ -41,7 +42,7 @@ export class DrawGame {
     this.round = 0;
     this.events = [];
     this.players = entries.map((e) => ({
-      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
+      id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
       pts: 0, wins: 0, fouls: 0, best: null, times: [], place: 0, alive: true, elim: 0,
     }));
     this.shots = new Map();          // 這一回合：id → { t: 反應秒數 } 或 { foul: true }
@@ -153,9 +154,9 @@ export class DrawGame {
     for (const p of this.shooters()) {
       if (!p.bot || this.shots.has(p.id)) continue;
       if (fire) {
-        const [a, b] = DRAW.botReact;
+        const [a, b] = byLv(p, DRAW.botReact);
         this.botPlan.set(p.id, this.time + a + this.rand() * (b - a));
-      } else if (this.fake && this.rand() < DRAW.botFakeFall) {
+      } else if (this.fake && this.rand() < byLv(p, DRAW.botFakeFall)) {
         this.botPlan.set(p.id, -(this.fake.at + 0.2 + this.rand() * 0.3));   // 負數：預備階段的第幾秒
       }
     }

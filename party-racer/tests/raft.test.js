@@ -238,7 +238,7 @@ test('泛舟：全部翻船就提早結束', () => {
   assert.equal(m.state, 'done');
 });
 
-test('泛舟：電腦會閃會跳，簡單難度大多撐到終點，難度越高翻越多', () => {
+test('泛舟：電腦會閃會跳，簡單難度不少能撐到終點（但不會全部），難度越高翻越多', () => {
   const rate = (lv) => {
     let fin = 0, total = 0, jumps = 0;
     for (let seed = 1; seed <= 4; seed++) {
@@ -251,7 +251,22 @@ test('泛舟：電腦會閃會跳，簡單難度大多撐到終點，難度越�
     return { rate: fin / total, jumps };
   };
   const easy = rate('easy'), insane = rate('insane');
-  assert.ok(easy.rate >= 0.5, `簡單難度電腦完成率 ${easy.rate}`);
+  assert.ok(easy.rate >= 0.3 && easy.rate < 0.85, `簡單難度電腦完成率 ${easy.rate}`);
   assert.ok(easy.jumps > 10, '電腦會跳');
   assert.ok(insane.rate < easy.rate, `地獄難度比較難（${insane.rate} < ${easy.rate}）`);
+});
+
+test('泛舟：電腦強度越高，撐到終點的越多', () => {
+  const rate = (lv) => {
+    let fin = 0, total = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      const m = new RaftMatch(people(6, true).map((p) => ({ ...p, lv })), 'easy', { rand: rng(seed * 7) });
+      let t = 0;
+      while (m.state !== 'done' && t < 400) { m.step(1 / 60); t += 1 / 60; }
+      for (const p of m.players) { total++; if (p.finished) fin++; }
+    }
+    return fin / total;
+  };
+  const lo = rate(0), hi = rate(2);
+  assert.ok(hi > lo + 0.2, `完成率 低 ${lo}／高 ${hi}`);
 });

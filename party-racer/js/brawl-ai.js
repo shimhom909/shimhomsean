@@ -1,6 +1,7 @@
 // 彩彈大亂鬥的電腦玩家：找目標、保持武器喜歡的距離、左右閃、預判射擊、低血量去撿補血。
 
 import { BRAWL, lineOfSight, pointBlocked } from './brawl.js';
+import { lvRange } from './botlevel.js';
 
 const clampAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -10,9 +11,10 @@ function brainFor(match, p) {
     p.brain = {
       strafe: r() < 0.5 ? -1 : 1,
       strafeT: 1 + r() * 2,
-      err: 0.05 + r() * 0.09,     // 瞄準誤差（越大越不準）
-      lead: 0.6 + r() * 0.4,      // 預判提前量
-      react: 0.15 + r() * 0.2,    // 反應時間
+      // 依電腦強度［低, 中, 高］
+      err: lvRange(p, [[0.2, 0.4], [0.12, 0.26], [0.05, 0.14]], r),      // 瞄準誤差（越大越不準）
+      lead: lvRange(p, [[0.1, 0.5], [0.3, 0.8], [0.6, 1]], r),          // 預判提前量
+      react: lvRange(p, [[0.55, 0.95], [0.35, 0.7], [0.15, 0.35]], r),  // 反應時間
       seen: 0,
       stuck: 0, unstickT: 0, unstickA: 0,
       lastX: p.x, lastY: p.y,

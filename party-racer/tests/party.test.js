@@ -565,3 +565,42 @@ test('找臥底：全部電腦也能自己打完', () => {
     assert.ok(g.log.length > 0, '電腦會說線索');
   }
 });
+
+test('網站部署會帶上每一個遊戲頁面（漏掉的話線上會 404）', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const here = new URL('.', import.meta.url).pathname;
+  const yml = readFileSync(here + '../../.github/workflows/daily.yml', 'utf8');
+  const pages = readdirSync(here + '..').filter((f) => f.endsWith('.html'));
+  assert.ok(pages.includes('raft.html') && pages.length >= 12);
+  const globbed = /cp -r party-racer\/\*\.html/.test(yml);
+  for (const f of pages) assert.ok(globbed || yml.includes('party-racer/' + f), `部署設定沒有帶上 ${f}`);
+});
+
+test('分隊：選了隊的照選的，其餘平均分；大家都選同一隊時另一隊至少留一人', () => {
+  const P = (id, bot = false) => ({ id, bot });
+  const es = [P('a'), P('b'), P('c'), P('bot-0', true), P('bot-1', true), P('bot-2', true)];
+  // 沒選：真人輪流，電腦補平
+  const t0 = assignTeams(es);
+  assert.deepEqual(['a', 'b', 'c'].map((id) => t0.get(id)), ['red', 'blue', 'red']);
+  assert.equal([...t0.values()].filter((t) => t === 'red').length, 3);
+  // a、b 都選藍：c 和電腦先補紅隊
+  const t1 = assignTeams(es, new Map([['a', 'blue'], ['b', 'blue']]));
+  assert.equal(t1.get('a'), 'blue');
+  assert.equal(t1.get('b'), 'blue');
+  assert.equal(t1.get('c'), 'red');
+  assert.equal([...t1.values()].filter((t) => t === 'red').length, 3);
+  // 物件形式也可以，亂填的值不算
+  const t2 = assignTeams(es, { c: 'blue', a: 'green' });
+  assert.equal(t2.get('c'), 'blue');
+  // 全部選紅：最後一台電腦被換去藍隊
+  const all = Object.fromEntries(es.map((e) => [e.id, 'red']));
+  const t3 = assignTeams(es, all);
+  assert.equal(t3.get('bot-2'), 'blue');
+  assert.equal([...t3.values()].filter((t) => t === 'blue').length, 1);
+  // 只有真人、都選紅：最後一位真人去藍隊
+  const t4 = assignTeams([P('a'), P('b')], { a: 'red', b: 'red' });
+  assert.deepEqual([t4.get('a'), t4.get('b')], ['red', 'blue']);
+  // 比賽照傳進去的分隊
+  const m = new SoccerMatch(es.map((e) => ({ ...e, name: e.id, color: '#fff', chara: 'cat' })), 1, { teams: t1, rand: () => 0.5 });
+  assert.deepEqual(m.players.filter((p) => p.team === 'blue').map((p) => p.id).slice(0, 2), ['a', 'b']);
+});

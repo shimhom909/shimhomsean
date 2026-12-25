@@ -98,8 +98,29 @@ function check(cond, msg) {
       check(/紅隊 3/.test(preview) && /藍隊 3/.test(preview), '足球：等候室顯示 3 對 3 分隊');
       await phone.waitForFunction(() => /隊/.test(document.getElementById('wait-car-name').textContent));
       check(true, '足球：手機等待畫面顯示自己在哪一隊');
+      // 換隊：手機上按「換到藍隊」，主機的分隊跟著變；主機點頭像也能換
+      const myId = await host.evaluate(() => [...window.__host.players.keys()][0]);
+      const teamOf = (id) => host.evaluate((i) => document.querySelector(`#team-preview [data-id="${i}"]`).closest('.tp').classList.contains('red') ? 'red' : 'blue', id);
+      const t0 = await teamOf(myId);
+      await phone.click('#wait-car-name .team-swap');
+      await host.waitForFunction(([i, t]) => !document.querySelector(`#team-preview .tp.${t} [data-id="${i}"]`), [myId, t0], { timeout: 3000 });
+      const t1 = await teamOf(myId);
+      await phone.waitForFunction((t) => document.querySelector('#wait-car-name .team-tag').classList.contains(t), t1, { timeout: 3000 });
+      check(t1 !== t0, `足球：手機按「換隊」從${t0 === 'red' ? '紅' : '藍'}隊換到${t1 === 'red' ? '紅' : '藍'}隊，手機也顯示新的隊`);
+      await host.click('#team-preview [data-id="bot-0"]');
+      const botAfter = await teamOf('bot-0');
+      await host.click('#team-preview [data-id="bot-0"]');
+      check(botAfter !== await teamOf('bot-0'), '足球：主機點頭像可以把人換到另一隊');
+      // 電腦強度：選「高」，比賽裡的電腦都是高；重新整理後還記得
+      check((await host.$$eval('#lv-chips .chip', (cs) => cs.map((c) => c.textContent).join(''))) === '低中高', '足球：等候室有電腦強度 低／中／高');
+      await host.click('#lv-chips [data-lv="2"]');
+      check(await host.evaluate(() => JSON.parse(localStorage.getItem('pr-soccer')).lv === 2 && document.querySelector('#lv-chips [data-lv="2"]').classList.contains('selected')), '足球：選「高」會亮起來並記住');
+      const pv = await host.evaluate(() => [...document.querySelectorAll('#team-preview [data-id]')].map((f) => [f.dataset.id, f.closest('.tp').classList.contains('red') ? 'red' : 'blue']));
       await host.click('#start-btn');
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
+      const inMatch = await host.evaluate(() => window.__host.match.players.map((p) => [p.id, p.team]));
+      check(pv.every(([id, t]) => inMatch.some(([j, u]) => j === id && u === t)), '足球：比賽照等候室的分隊');
+      check(await host.evaluate(() => window.__host.match.players.filter((p) => p.bot).every((p) => p.lv === 2)), '足球：比賽裡的電腦用「高」強度');
       check(!(await phone.$eval('#btn-kick', (el) => el.classList.contains('hidden'))), '足球：手機有射門鍵');
       check((await phone.textContent('#btn-push')).includes('衝刺'), '足球：第二個鍵是衝刺');
       await host.waitForFunction(() => window.__host.match && window.__host.match.state === 'play', null, { timeout: 8000 });
@@ -371,6 +392,69 @@ function check(cond, msg) {
       check(true, '泛舟：進度條上翻船的人變灰、打叉');
       await finish('raft', host, phone, async () => {
         check(/撞上岩石/.test(await phone.textContent('#r-sub')), '泛舟：手機結果顯示漂了幾公尺、撞上什麼');
+        // 直拿（畫面被轉過）時有「翻轉」按鈕，按了畫面反過來轉，而且會記住
+        const rotNow = await phone.evaluate(() => document.body.classList.contains('rot'));
+        await phone.click('#c-result .flip-btn');
+        const flipped = await phone.evaluate(() => ({ flip: document.body.classList.contains('flip'), saved: localStorage.getItem('pr-flip') }));
+        await phone.click('#c-result .flip-btn');
+        const back = await phone.evaluate(() => document.body.classList.contains('flip'));
+        check(rotNow && flipped.flip && flipped.saved === '1' && !back, '手機直拿時可以按「翻轉」把畫面倒過來（會記住），再按一次轉回來');
+      });
+    }
+
+    // ── 21 點 ──
+    {
+      const { host, phone } = await open('blackjack', 2);
+      await host.click('#guide-btn');
+      check(/黑傑克/.test(await host.textContent('#pk-guide-body')) && /加倍/.test(await host.textContent('#pk-guide-body')), '21 點：等候室可以打開玩法說明（點數、流程、要牌／停牌／加倍）');
+      await host.click('#pk-guide-close');
+      check(await phone.waitForFunction(() => /21 點/.test(document.getElementById('wait-track').textContent)).then(() => true), '21 點：手機等待畫面顯示下一場的局數');
+      await host.click('#start-btn');
+      await phone.waitForSelector('#c-bj:not(.hidden)', { timeout: 8000 });
+      await phone.waitForSelector('#j-bets:not(.hidden) .j-chip', { timeout: 5000 });
+      check((await phone.$$eval('#j-bets .j-chip', (els) => els.map((e) => e.textContent).join(','))).includes('全下'), '21 點：手機下注階段有籌碼按鈕（含全下）');
+      await phone.click('#j-bets .j-chip[data-v="200"]');
+      const me = () => host.evaluate(() => window.__bj.game.players.find((p) => !p.bot));
+      await host.waitForFunction(() => window.__bj.game.players.find((p) => !p.bot).bet === 200, null, { timeout: 3000 });
+      check(true, '21 點：手機點 200 籌碼，主機收到下注');
+      // 發牌後：手機看到自己的牌和莊家的明牌；主畫面莊家第二張蓋著
+      await host.waitForFunction(() => window.__bj.game.state !== 'bet', null, { timeout: 20000 });
+      await phone.waitForFunction(() => document.querySelectorAll('#j-cards .pcard[data-c]').length >= 2, null, { timeout: 5000 });
+      const mine = (await me()).cards;
+      const shown = await phone.$$eval('#j-cards .pcard[data-c]', (els) => els.map((e) => +e.dataset.c));
+      check(JSON.stringify(mine) === JSON.stringify(shown), '21 點：手機看到自己的牌');
+      check(/點|黑傑克|或/.test(await phone.textContent('#j-tot')), '21 點：手機顯示目前點數');
+      const st = await host.evaluate(() => window.__bj.game.state);
+      if (st === 'play' || st === 'deal') {
+        check(await host.$$eval('#bj-dcards .pcard.back', (els) => els.length) === 1, '21 點：主畫面莊家一張明牌、一張蓋著');
+        check(await host.$$eval('#bj-seats .bs-cards .pcard[data-c]', (els) => els.length) >= 6, '21 點：主畫面每個座位都亮出兩張牌');
+      }
+      // 輪到大家決定：要牌一次（沒爆就停牌）
+      const playing = await host.waitForFunction(() => { const g = window.__bj.game; const p = g.players.find((q) => !q.bot); return g.state === 'play' && !p.done; }, null, { timeout: 6000 }).then(() => true).catch(() => false);
+      if (playing) {
+        await phone.waitForSelector('#j-actions:not(.hidden)', { timeout: 3000 });
+        const n0 = (await me()).cards.length;
+        await phone.click('#j-hit');
+        await host.waitForFunction((n) => window.__bj.game.players.find((p) => !p.bot).cards.length === n + 1, n0, { timeout: 3000 });
+        check(true, '21 點：手機按「要牌」，多拿一張牌');
+        if (!(await me()).done) {
+          await phone.waitForSelector('#j-actions:not(.hidden)', { timeout: 3000 });
+          await phone.click('#j-stand');
+          await host.waitForFunction(() => window.__bj.game.players.find((p) => !p.bot).status === 'stand', null, { timeout: 3000 });
+          check(true, '21 點：手機按「停牌」');
+        }
+      } else check(true, '21 點：這局開牌就黑傑克，不用動作');
+      await host.waitForFunction(() => window.__bj.game.state === 'settle', null, { timeout: 20000 });
+      check(await host.$$eval('#bj-dcards .pcard.back', (els) => els.length) === 0, '21 點：結算時莊家的暗牌翻開了');
+      check(/莊家/.test(await host.textContent('#bj-msg')), '21 點：主畫面顯示莊家點數和結果');
+      await phone.waitForFunction(() => /贏|輸|平手|黑傑克|爆牌/.test(document.getElementById('j-turn').textContent), null, { timeout: 3000 });
+      const r = await me();
+      check(r.chips === 1000 + r.net, `21 點：籌碼照輸贏結算（${r.result} ${r.net >= 0 ? '+' : ''}${r.net}）`);
+      await phone.click('#j-help');
+      check(/A/.test(await phone.textContent('#j-sheet-body')), '21 點：手機也能看玩法說明');
+      await phone.click('#j-sheet-close');
+      await finish('21 點', host, phone, async () => {
+        check(/籌碼/.test(await phone.textContent('#r-sub')), '21 點：手機結果顯示籌碼');
       });
     }
 

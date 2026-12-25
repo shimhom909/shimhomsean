@@ -92,6 +92,24 @@ test('倒數 3 秒期間車子不能動', () => {
   assert.ok(race.cars[0].x !== x0);
 });
 
+test('只按氮氣（沒按油門）也會加速噴射：手機右手只能按一顆按鈕', () => {
+  const tr = buildTrack(TRACKS[0]);
+  const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }, { id: 'q', name: 'q', color: '#000', car: 'comet' }], 1);
+  for (let i = 0; i < 200; i++) race.step(1 / 60);         // 倒數結束
+  race.setInput('p', { s: 0, g: 0, b: 0, n: 1 });
+  race.setInput('q', { s: 0, g: 1, b: 0, n: 0 });
+  const [p, q] = race.cars;
+  let boosted = false;
+  for (let i = 0; i < 90; i++) { race.step(1 / 60); boosted ||= p.boosting; }
+  assert.ok(boosted, '按氮氣要噴');
+  assert.ok(p.nitro < 0.8, '氮氣有消耗');
+  assert.ok(Math.hypot(p.vx, p.vy) > Math.hypot(q.vx, q.vy) + 5, '比只踩油門的車快');
+  // 煞車優先：按煞車＋氮氣不會往前衝
+  race.setInput('p', { s: 0, g: 0, b: 1, n: 1 });
+  for (let i = 0; i < 30; i++) race.step(1 / 60);
+  assert.equal(p.boosting, false);
+});
+
 test('倒車來回穿越終點線不會被算成一圈', () => {
   const tr = buildTrack(TRACKS[0]);
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }], 3);
@@ -432,4 +450,26 @@ test('體感方向盤：手機鎖定直向、遊戲畫面被轉成橫向時，�
   const read = (extra) => { const t = new Tilt(() => {}, () => extra); t.read({ beta: 15, gamma: 0 }); return t.v; };
   assert.equal(read(0), 0, '直向畫面：前後傾不會轉');
   assert.ok(read(90) > 0.15, '畫面轉 90° 後，橫拿右邊放低＝右轉');
+});
+
+test('電腦強度：高的比中的快、中的比低的快；沒指定就是中', async () => {
+  const { lvOf, byLv, lvRange } = await import('../js/botlevel.js');
+  assert.equal(lvOf({}), 1);
+  assert.equal(lvOf({ lv: 7 }), 1);
+  assert.equal(byLv({ lv: 2 }, ['a', 'b', 'c']), 'c');
+  const v = lvRange({ lv: 0 }, [[1, 2], [3, 4], [5, 6]], () => 0.5);
+  assert.equal(v, 1.5);
+  const time = (lv) => {
+    let tot = 0;
+    for (let s = 1; s <= 2; s++) {
+      const race = new Race(buildTrack(TRACKS[0]), [{ id: 'a', name: 'a', color: '#fff', car: CARS[0].id, bot: true, lv }], 2, { rand: rng(s) });
+      for (let i = 0; i < 60 * 300 && !race.cars[0].finished; i++) race.step(1 / 60);
+      assert.ok(race.cars[0].finished, `強度 ${lv} 要跑完`);
+      tot += race.cars[0].finishTime;
+    }
+    return tot / 2;
+  };
+  const lo = time(0), mid = time(1), hi = time(2);
+  assert.ok(hi < mid && mid < lo, `兩圈時間 低 ${lo.toFixed(1)}／中 ${mid.toFixed(1)}／高 ${hi.toFixed(1)}`);
+  assert.ok(lo - hi > 2, '差距要感覺得出來');
 });

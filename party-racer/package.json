@@ -4,7 +4,7 @@
   "type": "module",
   "description": "手機派對遊戲（派對賽車、彩彈大亂鬥、相撲擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克）：主機顯示遊戲畫面，朋友掃 QR code 用手機當搖桿",
   "scripts": {
-    "test": "node --test tests/game.test.js tests/brawl.test.js tests/party.test.js tests/arena.test.js tests/raft.test.js",
+    "test": "node --test tests/game.test.js tests/brawl.test.js tests/party.test.js tests/arena.test.js tests/raft.test.js tests/blackjack.test.js",
     "test:e2e": "node tests/e2e.browser.cjs && node tests/e2e.brawl.cjs && node tests/e2e.party.cjs",
     "serve": "python3 -m http.server 8080"
   }

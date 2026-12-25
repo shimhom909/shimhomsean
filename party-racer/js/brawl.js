@@ -188,7 +188,7 @@ export class Match {
     this.players = entries.map((e, i) => {
       const [x, y] = arena.spawns[i % arena.spawns.length];
       return {
-        id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot,
+        id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
         weapon: weaponById(e.weapon), brain: null,
         x, y, vx: 0, vy: 0, aim: Math.atan2(ARENA_H / 2 - y, ARENA_W / 2 - x),
         hp: BRAWL.hp, shield: 0, alive: true, respawnAt: 0, protectUntil: 0,

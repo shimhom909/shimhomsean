@@ -33,7 +33,8 @@ export function speedOf(car) {
 export function stepCar(car, inp, dt) {
   const d = car.def;
   const turbo = car.turboT > 0;
-  const gas = turbo || (!!inp.g && !inp.b);
+  // 按氮氣就等於踩油門：手機上右手只能按一顆，不用同時按住油門
+  const gas = turbo || ((!!inp.g || !!inp.n) && !inp.b);
 
   // 1. 轉向：輸入做平滑化，速度太低轉不動，高速時稍微遲鈍
   car.steer += (clamp(inp.s || 0, -1, 1) - car.steer) * Math.min(1, dt * 14);
@@ -54,7 +55,7 @@ export function stepCar(car, inp, dt) {
   let maxV = d.maxSpeed * (car.offroad ? d.offroad : 1);
   let acc = d.accel * (car.offroad ? 0.5 + d.offroad * 0.5 : 1);
 
-  // 3. 氮氣：按住油門＋氮氣時消耗；要至少有一點存量才能啟動，避免一直閃爍
+  // 3. 氮氣：按住氮氣時消耗（會自動踩油門）；要至少有一點存量才能啟動，避免一直閃爍
   const wantNitro = !!inp.n && gas;
   if (turbo) {
     car.boosting = true;
