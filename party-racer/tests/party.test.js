@@ -565,3 +565,13 @@ test('找臥底：全部電腦也能自己打完', () => {
     assert.ok(g.log.length > 0, '電腦會說線索');
   }
 });
+
+test('網站部署會帶上每一個遊戲頁面（漏掉的話線上會 404）', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const here = new URL('.', import.meta.url).pathname;
+  const yml = readFileSync(here + '../../.github/workflows/daily.yml', 'utf8');
+  const pages = readdirSync(here + '..').filter((f) => f.endsWith('.html'));
+  assert.ok(pages.includes('raft.html') && pages.length >= 12);
+  const globbed = /cp -r party-racer\/\*\.html/.test(yml);
+  for (const f of pages) assert.ok(globbed || yml.includes('party-racer/' + f), `部署設定沒有帶上 ${f}`);
+});
