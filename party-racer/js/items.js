@@ -209,6 +209,9 @@ function hitCar(race, car, cause, by, x, y) {
   car.turboT = 0;
   car.vx *= ITEM.spinSlow; car.vy *= ITEM.spinSlow;
   race.events.push({ type: 'spin', id: car.id, cause, by, x: car.x, y: car.y });
+  car.spins = (car.spins || 0) + 1;
+  const hitter = by && by !== car.id && race.cars.find((c) => c.id === by);
+  if (hitter) hitter.itemHits = (hitter.itemHits || 0) + 1;
 }
 
 // 用掉手上的道具

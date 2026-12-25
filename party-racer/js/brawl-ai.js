@@ -1,6 +1,7 @@
-// 彩彈大亂鬥的電腦玩家：找目標、保持武器喜歡的距離、左右閃、預判射擊、低血量去撿補血。
+// 彩彈大亂鬥的電腦玩家：找目標、保持武器喜歡的距離、左右閃、預判射擊、低血量去撿補血、
+// 集滿氣看時機放必殺技、沒對手可打時順手打破木箱。
 
-import { BRAWL, lineOfSight, pointBlocked } from './brawl.js';
+import { BRAWL, SP, lineOfSight, pointBlocked, specialOf, obstacleCenter } from './brawl.js';
 import { lvRange } from './botlevel.js';
 
 const clampAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -15,6 +16,8 @@ function brainFor(match, p) {
       err: lvRange(p, [[0.2, 0.4], [0.12, 0.26], [0.05, 0.14]], r),      // 瞄準誤差（越大越不準）
       lead: lvRange(p, [[0.1, 0.5], [0.3, 0.8], [0.6, 1]], r),          // 預判提前量
       react: lvRange(p, [[0.55, 0.95], [0.35, 0.7], [0.15, 0.35]], r),  // 反應時間
+      spWait: lvRange(p, [[2, 6], [0.6, 2.4], [0, 0.8]], r),           // 集滿氣後多久才會想放
+      spT: 0,
       seen: 0,
       stuck: 0, unstickT: 0, unstickA: 0,
       lastX: p.x, lastY: p.y,
@@ -28,7 +31,7 @@ function steer(match, p, ang) {
   for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
     const a = ang + off;
     const x = p.x + Math.cos(a) * 44, y = p.y + Math.sin(a) * 44;
-    if (!pointBlocked(match.arena, x, y, BRAWL.radius + 2)) return a;
+    if (!pointBlocked(match, x, y, BRAWL.radius + 2)) return a;
   }
   return ang + Math.PI;
 }
@@ -44,14 +47,14 @@ export function brawlBotInput(match, p, dt) {
   let target = null, best = Infinity;
   for (const q of foes) {
     const d = Math.hypot(q.x - p.x, q.y - p.y);
-    const los = lineOfSight(match.arena, p.x, p.y, q.x, q.y, 4);
+    const los = lineOfSight(match, p.x, p.y, q.x, q.y, 4);
     const score = d * (los ? 1 : 1.7) * (match.time < q.protectUntil ? 1.5 : 1);
     if (score < best) { best = score; target = q; }
   }
   const dx = target.x - p.x, dy = target.y - p.y;
   const dist = Math.hypot(dx, dy);
   const toT = Math.atan2(dy, dx);
-  const los = lineOfSight(match.arena, p.x, p.y, target.x, target.y, 4);
+  const los = lineOfSight(match, p.x, p.y, target.x, target.y, 4);
   b.seen = los ? b.seen + dt : 0;
 
   // 移動方向
@@ -81,7 +84,49 @@ export function brawlBotInput(match, p, dt) {
   const t = dist / p.weapon.speed;
   const lx = target.x + target.vx * t * b.lead, ly = target.y + target.vy * t * b.lead;
   const aimA = Math.atan2(ly - p.y, lx - p.x) + (r() - 0.5) * 2 * b.err;
-  const fire = los && b.seen > b.react && dist < p.weapon.range * 0.92 && match.time >= p.protectUntil - 1;
+  let fire = los && b.seen > b.react && dist < p.weapon.range * 0.92 && match.time >= p.protectUntil - 1;
+  let ax = Math.cos(aimA), ay = Math.sin(aimA);
+
+  // 沒有對手看得到：附近有木箱就打破它（裡面有道具）
+  if (!fire && !foes.some((q) => lineOfSight(match, p.x, p.y, q.x, q.y, 4))) {
+    let crate = null, cd = 420;
+    for (const o of match.obstacles) {
+      if (!o.breakable || o.broken) continue;
+      const [cx, cy] = obstacleCenter(o);
+      const d = Math.hypot(cx - p.x, cy - p.y);
+      if (d < cd && lineOfSight(match, p.x, p.y, cx, cy, 2, o)) { cd = d; crate = [cx, cy]; }
+    }
+    if (crate) {
+      const a = Math.atan2(crate[1] - p.y, crate[0] - p.x) + (r() - 0.5) * b.err;
+      fire = true; ax = Math.cos(a); ay = Math.sin(a);
+    }
+  }
+
+  // 必殺技：集滿氣、等一下（電腦越弱等越久），看到好時機才放
+  let k = 0;
+  if (p.sp >= BRAWL.spMax) {
+    b.spT += dt;
+    if (b.spT > b.spWait) {
+      const near = (R) => foes.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) < R).length;
+      const kind = specialOf(p.chara).kind;
+      let use = false;
+      if (kind === 'homing') use = near(750) >= 1;
+      else if (kind === 'barrage') use = los && dist < 650;
+      else if (kind === 'pierce') use = los && dist < 1000 && b.seen > b.react;
+      else if (kind === 'zen') use = (p.hp < 55 && near(420) >= 1) || near(300) >= 2;
+      else if (kind === 'nova') use = near(260) >= 1 || near(380) >= 2;
+      else if (kind === 'sleep') {
+        use = dist > 90 && dist < SP.sleep.range + 20;
+        // 丟的距離用瞄準搖桿推多遠表示
+        const m = Math.max(0.4, Math.min(1, dist / SP.sleep.range));
+        if (use) { fire = true; ax = Math.cos(aimA) * m; ay = Math.sin(aimA) * m; }
+      }
+      if (use) {
+        k = 1; b.spT = 0;
+        if (kind === 'pierce') { fire = true; ax = Math.cos(aimA); ay = Math.sin(aimA); }
+      }
+    }
+  } else b.spT = 0;
 
   // 剛被打到偶爾衝刺閃開；霰彈槍會衝刺接近
   let dash = 0;
@@ -92,7 +137,7 @@ export function brawlBotInput(match, p, dt) {
 
   return {
     mx: Math.cos(moveA), my: Math.sin(moveA),
-    ax: fire ? Math.cos(aimA) : 0, ay: fire ? Math.sin(aimA) : 0,
-    d: dash,
+    ax: fire ? ax : 0, ay: fire ? ay : 0,
+    d: dash, k,
   };
 }

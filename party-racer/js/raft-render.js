@@ -4,6 +4,7 @@
 
 import { RIVER, RAFT, OBSTACLES, riverX, RaftMatch } from './raft.js';
 import { drawChibi, drawNameTag, INK } from './sprites.js';
+import { drawLifeRing } from './gags.js';
 import { charaImage } from './characters.js';
 
 export const WORLD_W = 1600, WORLD_H = 900;
@@ -618,12 +619,16 @@ function drawRaft(ctx, cam, p, o) {
   const ih = img && img.naturalHeight ? img.naturalHeight : 390;
   const scale = (1.35 * fc.s) / ih;
   const sink = (o.out ? 0.1 : 0.45) * fc.s;
+  // 翻船的人套著救生圈（後半圈在角色後面、前半圈在前面）
+  const ringY = fc.y + sink - 0.42 * fc.s, ringRx = 0.42 * fc.s, ringRy = 0.16 * fc.s, ringW = Math.max(3, 0.11 * fc.s);
+  if (o.out) drawLifeRing(ctx, fc.x, ringY, ringRx, ringRy, { w: ringW, part: 'back' });
   drawChibi(ctx, {
     x: fc.x, y: fc.y + sink, chara: p.chara, color: p.color, scale, ring: null, ringW: 0,
     faceLeft: o.faceLeft, squash: o.squash || 0, pose: o.pose, key: 'raft' + p.id,
     rot: o.out ? Math.sin(o.t * 2) * 0.12 + 0.25 : o.tilt || 0,
   });
   const headY = fc.y + sink - 1.35 * fc.s;
+  if (o.out) drawLifeRing(ctx, fc.x, ringY, ringRx, ringRy, { w: ringW, part: 'front' });
   if (!o.out) {
     // 前面那半圈船身（蓋在角色的腳前面）
     const nOut = raftNear(x, z, RIVER.raftHalf, RIVER.raftLen, 0.55);
@@ -697,7 +702,7 @@ function drawPaddle(ctx, cam, p, o, fc) {
 // ── 整個畫面 ───────────────────────────────────────
 
 // fxOf(p)：{ squash, pose, tilt }（被撞壓扁、出招換圖）
-export function drawRiver(ctx, m, t, { fxOf = () => ({}), tags = true } = {}) {
+export function drawRiver(ctx, m, t, { fxOf = () => ({}), tags = true, headsOut = null } = {}) {
   const cam = makeCamera(m);
   drawSky(ctx, cam, t);
   drawGround(ctx, cam, m);
@@ -731,6 +736,7 @@ export function drawRiver(ctx, m, t, { fxOf = () => ({}), tags = true } = {}) {
   items.sort((a, b) => b.z - a.z);
   for (const it of items) it.draw(ctx);
   if (tags) for (const hd of heads) drawNameTag(ctx, hd.x, hd.y - 12, hd.p.name, hd.p.color, hd.p.out ? '✖' : hd.p.stars ? hd.p.stars : '');
+  if (headsOut) headsOut.push(...heads);      // 主機要知道每個人頭在哪（吐槽泡泡）
   return cam;
 }
 

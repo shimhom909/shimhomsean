@@ -491,7 +491,11 @@ a.icon-btn { text-decoration: none; color: inherit; }
   width: 1.9em; height: 1.9em; border-radius: 50%; overflow: hidden; flex: none; background: #fff; border: 2px solid var(--pc, var(--ink));
 }
 .feed-hit { font-size: 1.1em; }
-.brawl-rank .rk-row { min-width: 170px; }
+.brawl-rank .rk-row { min-width: 150px; }
+.hud-feed, .brawl-rank { transition: opacity .25s; }
+.hud-feed { opacity: .82; }
+.hud-feed .feed-row { font-size: clamp(10px, 1.15cqw, 13px); }
+.hud-feed.peek, .brawl-rank.peek { opacity: .22; }
 .brawl-rank .rk-face { transform: skewX(10deg); }
 .rk-row.dead { opacity: .55; }
 
@@ -1024,6 +1028,37 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .pbtn.dash { min-height: 64px; --fill: #d9cfb8; }
 .pbtn.dash .charge { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--charge, 1) * 100%); background: var(--orange); border-top: 3px solid var(--ink); transition: height .12s linear; }
 .pbtn.dash.full { animation: boost-ready 1s ease-in-out infinite; }
+.b-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.b-btns .pbtn { min-width: 0; }
+.pbtn.spbtn { min-height: 64px; --fill: #d9cfb8; }
+.pbtn.spbtn .charge { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--charge, 0) * 100%); background: linear-gradient(#c79bff, #8e5bd0); border-top: 3px solid var(--ink); transition: height .2s linear; }
+.pbtn.spbtn.full .charge { background: linear-gradient(#ffe27a, #f5a623); }
+.pbtn.spbtn.full { animation: boost-ready .7s ease-in-out infinite; }
+.pbtn.spbtn > span { display: flex; flex-direction: column; align-items: center; line-height: 1; gap: 2px; }
+.pbtn.spbtn > span b { font-family: var(--comic); font-weight: 400; font-size: clamp(14px, 4.2cqmin, 22px); white-space: nowrap; }
+.pbtn.spbtn > span small { font-family: system-ui, sans-serif; font-weight: 900; font-size: 10px; letter-spacing: 0; }
+.wpn-sp { margin: 8px 2px 2px; padding: 6px 10px; border: 2.5px solid var(--ink); border-radius: 3px; background: #efe2ff; box-shadow: 2px 2px 0 var(--ink); font-size: 13px; line-height: 1.45; }
+.wpn-sp b { display: block; color: #5a2fa0; font-size: 14px; }
+
+/* 主機：必殺技登場條（半透明、在畫面下方，不擋角色） */
+.sp-cut {
+  position: absolute; left: 0; bottom: 9%; z-index: 6; pointer-events: none; display: flex; align-items: center; gap: 10px;
+  padding: 4px 34px 4px 12px; height: clamp(62px, 11cqh, 104px); opacity: .7;
+  background: linear-gradient(90deg, var(--pc) 0 72%, transparent), repeating-linear-gradient(-60deg, rgba(255,255,255,.18) 0 6px, transparent 6px 14px);
+  border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
+  animation: sp-cut 1.5s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.sp-cut .sp-art { height: 150%; align-self: flex-end; filter: drop-shadow(3px 3px 0 rgba(27,26,31,.7)); }
+.sp-cut .sp-art img { height: 100%; width: auto; display: block; }
+.sp-cut .sp-txt { display: flex; flex-direction: column; line-height: 1; color: #fff; text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); }
+.sp-cut .sp-txt small { font-weight: 900; font-size: clamp(12px, 1.6cqw, 18px); }
+.sp-cut .sp-txt b { font-family: var(--comic); font-weight: 400; font-size: clamp(26px, 4cqw, 52px); letter-spacing: 2px; }
+@keyframes sp-cut {
+  0% { transform: translateX(-105%); }
+  18% { transform: translateX(0); }
+  78% { transform: translateX(3%); opacity: .7; }
+  100% { transform: translateX(-105%); opacity: 0; }
+}
 .b-dead {
   position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   background: radial-gradient(circle, rgba(0, 0, 0, .35) 30%, transparent 34%) 0 0 / 8px 8px, rgba(27, 26, 31, .72); color: #fff; font-weight: 900; pointer-events: none;
@@ -1377,30 +1412,6 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 @keyframes cup-lift { 0% { transform: none; } 30% { transform: translateY(4px) rotate(-6deg); } 100% { transform: translateY(-90px) rotate(18deg); opacity: 0; } }
 .seat-cup .die { transition: transform .15s, opacity .3s, background .15s; }
 
-/* 真心話大冒險：兩張蓋著的卡，選了就翻面 */
-.dice-reveal.punish > :not(.rv-pick) { display: none; }
-.rv-pick { display: none; }
-.dice-reveal.punish .rv-pick { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
-.pk-title { display: flex; align-items: center; gap: 10px; background: var(--yellow); border: 3px solid var(--ink); border-left: 12px solid var(--pc); padding: 6px 16px; box-shadow: 4px 4px 0 var(--ink); }
-.pk-title img { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fbf3df; }
-.pk-time { font-style: normal; font-family: var(--comic); color: var(--red); font-size: 1.3em; min-width: 1.2em; }
-.pk-cards { display: flex; gap: clamp(14px, 3cqw, 40px); justify-content: center; perspective: 900px; }
-.pk-card { height: clamp(150px, 30cqh, 320px); aspect-ratio: 4 / 5; transition: opacity .4s, transform .4s; }
-.pk-card:nth-child(1) { transform: rotate(-4deg); animation: pk-wobble 1.6s ease-in-out infinite; }
-.pk-card:nth-child(2) { transform: rotate(4deg); animation: pk-wobble 1.6s .8s ease-in-out infinite; }
-@keyframes pk-wobble { 50% { translate: 0 -8px; } }
-.pk-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1); }
-.pk-back, .pk-front { position: absolute; inset: 0; backface-visibility: hidden; border: 4px solid var(--ink); border-radius: 14px; box-shadow: 6px 7px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; }
-.pk-back { background: radial-gradient(circle, rgba(27, 26, 31, .22) 28%, transparent 32%) 0 0 / 10px 10px, var(--kc); color: #fff; }
-.pk-back em { font-style: normal; font-size: 2.4em; filter: drop-shadow(2px 2px 0 var(--ink)); }
-.pk-back b { font-family: var(--comic); font-weight: 400; font-size: 1.5em; letter-spacing: 2px; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 4px 0 var(--ink); }
-.pk-front { background: var(--paper); transform: rotateY(180deg); border-top: 14px solid var(--kc); }
-.pk-front small { font-size: .7em; color: var(--ink-soft); }
-.pk-front p { margin: 0; font-size: clamp(15px, 2.6cqh, 26px); line-height: 1.35; }
-.dice-reveal.carded .pk-card { animation: none; }
-.dice-reveal.carded .pk-card:not(.chosen) { opacity: .25; transform: scale(.85) rotate(-4deg); }
-.dice-reveal.carded .pk-card.chosen { transform: scale(1.06); z-index: 1; }
-.pk-card.chosen .pk-inner { transform: rotateY(180deg); }
 
 .seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
 .seat {
@@ -1568,19 +1579,7 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .d-turn .die { font-size: 18px; }
 .d-controls { display: flex; flex-direction: column; gap: 10px; transition: opacity .2s; }
 .d-controls.off { opacity: .45; pointer-events: none; }
-.d-punish { display: flex; flex-direction: column; gap: 10px; animation: pop-in .3s; }
-.dp-title { text-align: center; font-weight: 900; font-size: 18px; color: #fff; background: var(--red); border: 3px solid var(--ink); padding: 4px; transform: rotate(-1deg); box-shadow: 3px 3px 0 var(--ink); }
-.dp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.dp-btn { min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; border: 4px solid var(--ink); border-radius: 14px; box-shadow: 5px 6px 0 var(--ink); cursor: pointer; font: inherit;
   background: radial-gradient(circle, rgba(27, 26, 31, .2) 28%, transparent 32%) 0 0 / 9px 9px, var(--kc); }
-.dp-btn.truth { --kc: #4fc3f7; transform: rotate(-2deg); }
-.dp-btn.dare { --kc: #ff6b4a; transform: rotate(2deg); }
-.dp-btn:active { transform: translate(3px, 4px); box-shadow: 1px 1px 0 var(--ink); }
-.dp-btn em { font-style: normal; font-size: 34px; }
-.dp-btn b { font-family: var(--comic); font-weight: 400; font-size: 24px; letter-spacing: 1px; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 3px 0 var(--ink); }
-.d-card { background: var(--paper); border: 4px solid var(--ink); border-top: 12px solid var(--kc, var(--yellow)); border-radius: 12px; box-shadow: 5px 6px 0 var(--ink); padding: 10px 14px; text-align: center; animation: pop-in .35s cubic-bezier(.3, 1.6, .5, 1); }
-.d-card small { font-size: 13px; color: var(--ink-soft); font-weight: 900; }
-.d-card p { margin: 4px 0 0; font-size: 19px; font-weight: 900; line-height: 1.35; }
 .d-qty { display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 900; font-size: 18px; }
 .d-qty .arrow-btn { width: 52px; height: 46px; font-size: 26px; }
 .d-qty b { font-family: var(--comic); font-weight: 400; font-size: 42px; min-width: 1.4em; text-align: center; line-height: 1; }
@@ -1629,9 +1628,6 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   .dpad > .d-top { grid-column: 1; }
   #c-dice .d-cup, #c-dice .d-bid, #c-dice .d-turn { grid-column: 1; align-self: start; }
   #c-dice .d-controls { grid-column: 2; grid-row: 1 / span 4; justify-content: center; }
-  #c-dice .d-punish, #c-dice .d-card { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
-  .dp-btn { min-height: min(120px, 32cqh); }
-  .dp-btn em { font-size: 26px; }
   #c-dice .pad-msg { grid-column: 1; }
   #c-spy .word-card { grid-column: 1; grid-row: 2 / span 3; min-height: 0; }
   #c-spy .s-phase, #c-spy #s-done, #c-spy .s-vote, #c-spy .pad-msg { grid-column: 2; }
@@ -2136,3 +2132,43 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .ab-hand .pcard { background: var(--yellow); }
 .ab-tag { font-family: var(--comic); font-size: 22px; color: var(--yellow); letter-spacing: 1px; transform: rotate(-6deg); text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 4px 0 var(--ink); }
 .ab-lbl { font-size: 12px; font-weight: 900; color: var(--yellow); background: var(--ink); padding: 0 6px; border-radius: 3px; margin-right: 8px; }
+
+
+/* ── 遊戲中的提示一律半透明、放在不擋戰場的位置（不擋到玩家視線） ──
+   用 filter: opacity，因為這些元素的出現動畫本身會改 opacity */
+.hud-banner { top: 14%; font-size: clamp(24px, 4.6cqw, 60px); }
+.hud-banner span { filter: opacity(.72); box-shadow: 6px 7px 0 rgba(29, 28, 34, .7); }
+.hud-count { filter: opacity(.7); font-size: min(24cqw, 34cqh); }
+.hud-count.go { font-size: min(18cqw, 26cqh); }
+.hud-count.go::before { opacity: .55; }
+.toast { background: rgba(251, 246, 234, .8); filter: opacity(.85); }
+.hud-rank { opacity: .84; }
+.hud-lapbox { opacity: .86; }
+.hud-score { opacity: .88; }
+.hud-alive { opacity: .82; }
+.hud-feed { opacity: .78; }
+
+/* ── 頒獎台的搞笑稱號 ── */
+.award {
+  display: inline-flex; align-items: center; gap: 4px; margin: 3px auto 1px; padding: 1px 9px 1px 4px; max-width: 100%;
+  background: var(--yellow); color: var(--ink); border: 2.5px solid var(--ink); border-radius: 999px; box-shadow: 2px 2px 0 var(--ink);
+  font-weight: 900; font-size: clamp(11px, 1.15cqw, 14px); white-space: nowrap; transform: rotate(-2deg);
+  animation: award-pop .5s cubic-bezier(.2, 1.7, .4, 1) .6s both;
+}
+.award i { font-style: normal; font-size: 1.15em; }
+.award b { overflow: hidden; text-overflow: ellipsis; }
+.award.sm { margin: 0 6px; font-size: 12px; transform: rotate(-1deg); animation-delay: .9s; flex: none; }
+.tb-card .award { font-size: 11px; padding: 0 6px 0 3px; }
+@keyframes award-pop { from { transform: scale(0) rotate(-20deg); opacity: 0; } to { transform: rotate(-2deg); opacity: 1; } }
+
+/* 手機結果畫面 */
+.r-award {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; margin: 6px auto 2px; padding: 5px 16px 6px;
+  background: var(--yellow); border: 3px solid var(--ink); border-radius: var(--wob-s); box-shadow: 3px 4px 0 var(--ink); transform: rotate(-2deg);
+  animation: award-pop .5s cubic-bezier(.2, 1.7, .4, 1) .3s both;
+}
+.r-award small { font-size: 11px; font-weight: 900; color: var(--muted); }
+.r-award b { font-size: 20px; font-weight: 900; display: flex; align-items: center; gap: 6px; }
+.r-award b i { font-style: normal; }
+.r-award span { font-size: 12px; font-weight: 900; color: var(--ink); opacity: .75; }
+.r-row .r-aw { font-size: .78em; color: var(--muted); font-weight: 900; margin-left: 4px; white-space: nowrap; }

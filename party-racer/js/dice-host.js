@@ -1,7 +1,6 @@
 // 吹牛骰的主機畫面：桌面上每個人的骰盅、目前喊價的對話框、喊價紀錄、抓！之後開骰。
 
 import { DiceGame, ROUND_OPTIONS, TURN_OPTIONS, DICE, dieHTML, countFace } from './dice.js';
-import { PUNISH_KINDS } from './dice-cards.js';
 import { charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
 import { createRoom, esc, show } from './room.js';
@@ -9,8 +8,7 @@ import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
 import { chipRow, markChips, showPodium, runLoop } from './host-kit.js';
 
 const $ = (id) => document.getElementById(id);
-// punish：1＝輸的人還要抽真心話／大冒險卡
-const G = { rounds: 8, turnTime: 30, punish: 1 };
+const G = { rounds: 8, turnTime: 30 };
 
 const room = createRoom({
   game: 'dice',
@@ -19,16 +17,15 @@ const room = createRoom({
   loadSettings(saved) {
     if (ROUND_OPTIONS.includes(saved.rounds)) G.rounds = saved.rounds;
     if (TURN_OPTIONS.includes(saved.turn)) G.turnTime = saved.turn;
-    if (saved.punish === 0 || saved.punish === 1) G.punish = saved.punish;
   },
-  saveSettings: () => ({ rounds: G.rounds, turn: G.turnTime, punish: G.punish }),
-  lobbyInfo: () => ({ rounds: G.rounds, turn: G.turnTime, punish: G.punish }),
+  saveSettings: () => ({ rounds: G.rounds, turn: G.turnTime }),
+  lobbyInfo: () => ({ rounds: G.rounds, turn: G.turnTime }),
   slotSub: () => '',
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
   },
   onInput(p, m) {
-    if (!S.game || S.phase !== 'play' || (m.a !== 'bid' && m.a !== 'call' && m.a !== 'pick')) return;
+    if (!S.game || S.phase !== 'play' || (m.a !== 'bid' && m.a !== 'call')) return;
     const err = S.game.act(p.id, m);
     if (err) room.sendTo(p.id, { t: 'fx', k: 'err', msg: err });
     else dirty = true;
@@ -36,7 +33,6 @@ const room = createRoom({
   onReady() {
     chipRow('round-chips', ROUND_OPTIONS, (v) => `${v} 局`, (v) => { G.rounds = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('turn-chips', TURN_OPTIONS, (v) => `${v} 秒`, (v) => { G.turnTime = v; room.saveSettings(); room.refreshLobby(); });
-    chipRow('punish-chips', [0, 1], (v) => (v ? '真心話大冒險' : '只罰喝'), (v) => { G.punish = v; room.saveSettings(); room.refreshLobby(); });
     $('again-btn').onclick = startGame;
     $('lobby-btn').onclick = () => { S.game = null; resetHud(); room.backToLobby(); };
     $('end-btn').onclick = () => { if (S.game) S.game.finish(); };
@@ -44,9 +40,7 @@ const room = createRoom({
   afterRefresh() {
     markChips('round-chips', G.rounds);
     markChips('turn-chips', G.turnTime);
-    markChips('punish-chips', G.punish);
-    $('track-info').innerHTML = '每人 5 顆骰子只有自己看得到。輪流喊「全場至少幾個幾點」，下一家要喊更大或<b>抓！</b>開骰，輸的罰一杯。<b>1 點萬用</b>（有人喊過 1 點就不算）。'
-      + (G.punish ? '<br>💬🔥 輸的人還要在手機上選<b>真心話</b>或<b>大冒險</b>，抽一張卡照做。' : '');
+    $('track-info').innerHTML = '每人 5 顆骰子只有自己看得到。輪流喊「全場至少幾個幾點」，下一家要喊更大或<b>抓！</b>開骰，輸的罰一杯。<b>1 點萬用</b>（有人喊過 1 點就不算）。';
   },
   start: startGame,
 });
@@ -58,7 +52,7 @@ function startGame() {
   room.keepAwake();
   const entries = room.entries();
   if (entries.length < 2) return;
-  S.game = new DiceGame(entries, G.rounds, { turnTime: G.turnTime, punish: !!G.punish });
+  S.game = new DiceGame(entries, G.rounds, { turnTime: G.turnTime });
   clearTimeout(revealTimer); clearInterval(countTimer);
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
@@ -118,12 +112,6 @@ function handleEvents() {
         clearTimeout(revealTimer);
         revealTimer = setTimeout(() => showReveal(e), 900);
         break;
-      case 'punish':
-        showPick(e.id);
-        break;
-      case 'card':
-        showCard(e);
-        break;
       case 'done':
         $('end-btn').classList.add('hidden');
         banner('喝完收工！', 'finish');
@@ -151,8 +139,7 @@ function showReveal(rv) {
     <div class="rv-end">
       <div class="rv-verdict ${rv.truth ? 'ok' : 'bust'}">${rv.truth ? '喊成立！' : '吹牛被抓包！'}</div>
       <div class="rv-loser" style="--pc:${loser.color}">${charaImg(loser.chara, 'face')}<span>${esc(loser.name)} 罰一杯！</span><em>🍺</em></div>
-    </div>
-    <div class="rv-pick"></div>`;
+    </div>`;
   const tray = box.querySelector('.rv-tray'), num = box.querySelector('.rv-n');
   const hits = [...document.querySelectorAll('#dice-seats .seat-cup .die[data-hit="1"]')];
   let n = 0;
@@ -187,38 +174,6 @@ function showReveal(rv) {
   }, 500);
 }
 
-// 真心話大冒險：兩張蓋著的卡，輸的人在手機上選
-function showPick(id) {
-  const p = byId(id);
-  const box = $('dice-reveal');
-  if (!p || box.classList.contains('hidden')) return;
-  box.classList.add('punish');
-  box.querySelector('.rv-pick').innerHTML = `
-    <div class="pk-title" style="--pc:${p.color}">${charaImg(p.chara, 'face')}<span><b>${esc(p.name)}</b> ${p.bot ? '正在選…' : '用手機選一張！'}</span><i class="pk-time"></i></div>
-    <div class="pk-cards">${Object.entries(PUNISH_KINDS).map(([k, v]) => `
-      <div class="pk-card" data-k="${k}" style="--kc:${v.color}">
-        <div class="pk-inner">
-          <div class="pk-back"><em>${v.icon}</em><b>${v.name}</b></div>
-          <div class="pk-front"><small>${v.icon} ${v.name}</small><p></p></div>
-        </div>
-      </div>`).join('')}</div>`;
-  sfx.join();
-}
-
-function showCard(e) {
-  const box = $('dice-reveal');
-  const card = box.querySelector(`.pk-card[data-k="${e.kind}"]`);
-  if (!card) { showPick(e.id); return showCard(e); }
-  card.querySelector('.pk-front p').textContent = e.text;
-  box.classList.add('carded');
-  card.classList.add('chosen');
-  const p = byId(e.id);
-  const t = box.querySelector('.pk-title span');
-  if (p && t) t.innerHTML = `<b>${esc(p.name)}</b> ${e.auto && !p.bot ? '時間到，幫你抽了' : '抽到'}${PUNISH_KINDS[e.kind].name}！`;
-  sfx.finish();
-  room.broadcast({ t: 'fx', k: 'card', kind: e.kind, name: p ? p.name : '' });
-}
-
 function showResults() {
   if (!S.game || S.phase !== 'play') return;
   S.phase = 'results';
@@ -228,7 +183,7 @@ function showResults() {
   room.refreshLobby();
   $('results-title').textContent = '最清醒的人';
   showPodium(list, {
-    sub: (r) => `罰 ${r.pen} 杯・被抓包 ${r.caught} 次${r.cards ? `・抽卡 ${r.cards} 張` : ''}`,
+    sub: (r) => `罰 ${r.pen} 杯・被抓包 ${r.caught} 次`,
     tail: (r) => `🍺 × ${r.pen}`,
     note: (r) => `抓人 ${r.calls} 次・被抓包 ${r.caught} 次`,
   });
@@ -257,7 +212,7 @@ function render() {
     const p = byId(h.by);
     return `<span class="hb" style="--pc:${p.color}">${esc(p.name)} <b>${h.q}</b>×${dieHTML(h.f)}</span>`;
   }).join('');
-  const rv = (g.state === 'reveal' || g.state === 'punish') ? g.reveal : null;
+  const rv = g.state === 'reveal' ? g.reveal : null;
   for (const el of $('dice-seats').children) {
     const p = byId(el.dataset.id);
     el.classList.toggle('turn', !!cur && g.state === 'bid' && cur.id === p.id);
@@ -279,8 +234,6 @@ function render() {
 
 function tickTimers() {
   const g = S.game;
-  const pt = document.querySelector('#dice-reveal .pk-time');
-  if (pt) pt.textContent = g.state === 'punish' && !g.card ? `${Math.max(0, Math.ceil(g.timer))}` : '';
   for (const el of $('dice-seats').children) {
     const on = g.state === 'bid' && g.current.id === el.dataset.id;
     el.querySelector('.seat-timer i').style.width = on ? `${Math.max(0, g.timer / g.turnTime) * 100}%` : '0%';
@@ -293,7 +246,7 @@ function sendStatus(now, force) {
   statusAt = now;
   const g = S.game;
   const cur = g.current;
-  const rv = (g.state === 'reveal' || g.state === 'punish') && g.reveal ? g.reveal : null;
+  const rv = g.state === 'reveal' && g.reveal ? g.reveal : null;
   const bidder = g.bid && byId(g.bid.by);
   for (const p of g.players) {
     if (p.bot) continue;
@@ -303,8 +256,6 @@ function sendStatus(now, force) {
       bid: g.bid ? { q: g.bid.q, f: g.bid.f, n: bidder.name, me: bidder.id === p.id ? 1 : 0 } : null,
       min: g.minFirst, ones: g.onesCalled ? 1 : 0, total: g.total,
       rv: rv ? { q: rv.q, f: rv.f, c: rv.count, ok: rv.truth ? 1 : 0, lo: byId(rv.loser).name, me: rv.loser === p.id ? 1 : 0 } : null,
-      pu: g.state === 'punish' ? 1 : 0,
-      cd: g.state === 'punish' && g.card ? { k: g.card.kind, t: g.card.text } : null,
     });
   }
 }

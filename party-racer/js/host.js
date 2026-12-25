@@ -12,8 +12,12 @@ import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtTime } from './hud.js';
 import { chipRow, markChips } from './host-kit.js';
 import { FX } from './fx.js';
+import { Quips } from './quips.js';
+import { giveAwards, awardHTML } from './awards.js';
 import { ITEMS } from './items.js';
 import { drawItemBox, drawSlick, drawShot, drawShield, drawDizzy, itemIcon } from './items-render.js';
+import { TILT, tiltY, groundMatrix, upright } from './oblique.js';
+import { attachPost } from './post.js';
 
 const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
@@ -28,6 +32,7 @@ function getTrack(id) {
 const G = { trackId: TRACKS[0].id, laps: 3, mode: 'race' };
 const MODES = ['race', 'items'];
 const fx = new FX({ max: 600 });
+const quips = new Quips();     // 角色吐槽泡泡
 
 const room = createRoom({
   game: 'racer',
@@ -129,6 +134,7 @@ function startRace() {
   S.phase = 'play';
   particles.length = 0;
   fx.clear();
+  quips.clear();
   finalLapShown = false;
   resetHud();
   $('end-btn').classList.remove('hidden');
@@ -151,6 +157,7 @@ function handleRaceEvents() {
       bigText('GO!', 'go');
       sfx.go();
       room.broadcast({ t: 'fx', k: 'go' });
+      quips.opening(race.cars.map((c) => ({ id: c.id, chara: charas.get(c.id) })), 2);
     } else if (e.type === 'lap') {
       const car = race.cars.find((c) => c.id === e.id);
       if (car && !car.bot) {
@@ -167,6 +174,7 @@ function handleRaceEvents() {
       if (car) toast(`🏁 ${car.name} 第 ${e.place} 名抵達！`, car.color);
       if (car && e.place <= 3) fx.confetti(car.x, car.y, { n: e.place === 1 ? 60 : 30, up: 260, speed: 260, life: 1.6 });
       if (e.place === 1 && car) banner(`FINISH! ${car.name}`, 'finish');
+      if (car) quips.say(car.id, charas.get(car.id), e.place === 1 ? 'win' : e.place === race.cars.length ? 'out' : 'phew', { force: e.place === 1 });
       sfx.finish();
       room.sendTo(e.id, { t: 'fx', k: 'finish', place: e.place });
     } else if (e.type === 'bump') {
@@ -189,6 +197,7 @@ function handleRaceEvents() {
       if (e.kind && car && !car.bot) { sfx.pickup(); room.sendTo(e.id, { t: 'fx', k: 'box' }); }
     } else if (e.type === 'itemReady') {
       room.sendTo(e.id, { t: 'fx', k: 'itemReady', kind: e.kind });
+      quips.say(e.id, charas.get(e.id), 'item', { chance: 0.3 });
     } else if (e.type === 'use') {
       const car = race.cars.find((c) => c.id === e.id);
       if (!car) continue;
@@ -219,6 +228,8 @@ function handleRaceEvents() {
         toast(`💫 ${car.name} 被${who}${e.cause === 'oil' ? '滑倒' : '打中'}了！`, car.color);
       }
       room.sendTo(e.id, { t: 'fx', k: 'spin', cause: e.cause });
+      quips.say(car.id, charas.get(car.id), 'hit', { chance: 0.6 });
+      if (by && by.id !== car.id) quips.say(by.id, charas.get(by.id), 'ko', { chance: 0.5 });
       if (by && by.id !== car.id) room.sendTo(by.id, { t: 'fx', k: 'itemHit', name: car.name });
     } else if (e.type === 'block') {
       fx.ring(e.x, e.y, { r0: 14, r1: 60, life: 0.4, w: 4, color: '#7fd6ff' });
@@ -237,7 +248,7 @@ function handleRaceEvents() {
 function showResults() {
   if (!S.race || S.phase !== 'play') return;
   S.phase = 'results';
-  const list = S.race.results().map((r) => ({ ...r, chara: charas.get(r.id) }));
+  const list = giveAwards('race', S.race.results().map((r) => ({ ...r, chara: charas.get(r.id) })));
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
@@ -250,14 +261,14 @@ function showResults() {
     const el = document.createElement('div');
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
-    el.innerHTML = `<div class="pod-stage"><canvas></canvas>${charaImg(r.chara, 'sprite', 'pod-chibi')}</div><div class="pod-name"><span class="pod-face">${charaImg(r.chara, 'face')}</span>${esc(r.name)}</div><div class="pod-time">${sub(r)}</div><div class="pod-block"><span class="pod-no">${place}</span></div>`;
+    el.innerHTML = `<div class="pod-stage"><canvas></canvas>${charaImg(r.chara, 'sprite', 'pod-chibi')}</div><div class="pod-name"><span class="pod-face">${charaImg(r.chara, 'face')}</span>${esc(r.name)}</div>${awardHTML(r.award)}<div class="pod-time">${sub(r)}</div><div class="pod-block"><span class="pod-no">${place}</span></div>`;
     pod.appendChild(el);
   }
   $('results-table').innerHTML = list.slice(3).map((r) => `
     <div class="res-row" style="--pc:${r.color}">
       <div class="res-place">${r.place}</div>
       <div class="res-face">${charaImg(r.chara, 'face')}</div>
-      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(carById(r.car).name)} · 最快單圈 ${r.best != null ? r.best.toFixed(2) + ' 秒' : '—'}</div></div>
+      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(carById(r.car).name)} · 最快單圈 ${r.best != null ? r.best.toFixed(2) + ' 秒' : '—'}</div></div>${awardHTML(r.award, 'award sm')}
       <div class="res-time">${sub(r)}</div>
     </div>`).join('');
   $('results').classList.remove('hidden');
@@ -277,6 +288,11 @@ const ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas');
 const skid = document.createElement('canvas');
 let view = null;
+// 電視、電腦（橫的畫面）用 2.5D 斜視角；直立的手機轉 90 度，維持平面俯視
+let tilt = 1;
+const post = attachPost(canvas, { look: 'sunny' });
+const POST_LOOK = { meadow: 'sunny', park: 'sunny', desert: 'dusk', city: 'night' };
+const up = (x, y, fn) => upright(ctx, x, y, tilt, fn);
 
 function resize() {
   if (!S.track) return;
@@ -291,21 +307,25 @@ function resize() {
   const ox = (w - ww * s) / 2, oy = (h - wh * s) / 2;
   const k = s * dpr;
   const m = rot ? [0, k, -k, 0, (ox + WORLD.h * s) * dpr, oy * dpr] : [k, 0, 0, k, ox * dpr, oy * dpr];
-  view = { dpr, s, ox, oy, rot, w, h, m };
+  tilt = rot ? 1 : TILT;
+  const gm = tilt === 1 ? m : groundMatrix(m, WORLD.h, tilt);
+  view = { dpr, s, ox, oy, rot, w, h, m, gm };
   fx.textRot = rot ? -Math.PI / 2 : 0;
+  fx.upY = 1 / tilt;
+  post?.setLook(POST_LOOK[(S.track.def && S.track.def.theme) || 'meadow'] || 'sunny');
 
   const b = bg.getContext('2d');
   b.setTransform(1, 0, 0, 1, 0, 0);
   b.fillStyle = themeOf(S.track).letterbox;
   b.fillRect(0, 0, bg.width, bg.height);
   b.setTransform(...m);
-  drawTrackScene(b, S.track, { iconAngle: rot ? -Math.PI / 2 : 0 });
+  drawTrackScene(b, S.track, { iconAngle: rot ? -Math.PI / 2 : 0, tilt });
   skid.getContext('2d').clearRect(0, 0, skid.width, skid.height);
 }
 window.addEventListener('resize', () => { if (S.phase === 'play' || S.phase === 'results') resize(); });
 
 function toScreen(x, y) {
-  return view.rot ? [view.ox + (WORLD.h - y) * view.s, view.oy + x * view.s] : [view.ox + x * view.s, view.oy + y * view.s];
+  return view.rot ? [view.ox + (WORLD.h - y) * view.s, view.oy + x * view.s] : [view.ox + x * view.s, view.oy + tiltY(y, WORLD.h, tilt) * view.s];
 }
 
 const particles = [];
@@ -322,7 +342,7 @@ function updateParticles(dt) {
 
 function drawSkids(race) {
   const g = skid.getContext('2d');
-  g.setTransform(...view.m);
+  g.setTransform(...view.gm);
   g.lineCap = 'round';
   for (const car of race.cars) {
     const sz = CAR_SIZE[car.def.shape];
@@ -357,7 +377,7 @@ function render() {
   // 畫面震動：整個賽道一起位移（胎痕畫布用沒震動的座標畫，貼上去時再一起位移）
   const [qx, qy] = fx.shakeOffset();
   const dx = qx * view.dpr, dy = qy * view.dpr;
-  const m = [...view.m];
+  const m = [...view.gm];
   m[4] += dx; m[5] += dy;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (dx || dy) { ctx.fillStyle = themeOf(S.track).letterbox; ctx.fillRect(0, 0, canvas.width, canvas.height); }
@@ -375,7 +395,7 @@ function render() {
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + age * (p.grow || 0)), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  for (const b of race.boxes) drawItemBox(ctx, b, time, fx.textRot);
+  for (const b of race.boxes) up(b.x, b.y, () => drawItemBox(ctx, b, time, fx.textRot));
   if (themeOf(S.track).night) drawHeadlights(race);
 
   for (const car of race.cars) {
@@ -389,11 +409,11 @@ function render() {
 
   ctx.setTransform(...m);
   for (const car of race.cars) {
-    if (car.shieldT > 0) drawShield(ctx, car, time);
-    if (car.spinT > 0) drawDizzy(ctx, car, time);
+    if (car.shieldT > 0) up(car.x, car.y, () => drawShield(ctx, car, time));
+    if (car.spinT > 0) up(car.x, car.y, () => drawDizzy(ctx, car, time));
   }
   for (const sh of race.shots) drawShot(ctx, sh, time);
-  drawGantry(ctx, S.track);
+  drawGantry(ctx, S.track, tilt === 1 ? {} : { lift: 62 / tilt, k: tilt });
   fx.drawAir(ctx);
 
   // 名牌（螢幕座標，不跟著賽道旋轉）：玩家顏色的膠囊＋名次徽章
@@ -452,6 +472,14 @@ function render() {
       ctx.fillText('⚠ 逆向！', sx, sy + fs * 2);
     }
   }
+  // 吐槽泡泡：在名牌上面（螢幕座標）
+  quips.draw(ctx, (id) => {
+    const car = race.cars.find((c) => c.id === id);
+    if (!car) return null;
+    const [px, py] = toScreen(car.x, car.y);
+    return { x: px + qx, y: py + qy - fs * 3.1 };
+  }, { size: fs * 1.15, bounds: { w: canvas.width / view.dpr, h: canvas.height / view.dpr } });
+  post?.render();
 }
 
 // 夜景賽道：每台車前面照出一道車燈光（煞車時車尾也會亮，畫在車上）
@@ -559,6 +587,7 @@ function frame(now) {
     }
     updateParticles(dt);
     fx.update(dt);
+    quips.update(dt);
     render();
     updateHud(now);
   }

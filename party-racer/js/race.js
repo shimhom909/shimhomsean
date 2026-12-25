@@ -39,6 +39,7 @@ export class Race {
         idx: loc.i, lastAlong: loc.along,
         prog: loc.along > track.length / 2 ? loc.along - track.length : loc.along,
         lapsDone: 0, lapStart: 0, lapTimes: [], best: null,
+        bumps: 0, walls: 0, spins: 0, itemHits: 0,          // 頒獎稱號用的統計
         finished: false, finishTime: null, place: null,
         wrongTimer: 0, wrongWay: false,
       });
@@ -97,6 +98,7 @@ export class Race {
       if (hit.power > 70) {
         this.events.push({ type: 'bump', id: hit.a.id, power: hit.power });
         this.events.push({ type: 'bump', id: hit.b.id, power: hit.power });
+        hit.a.bumps++; hit.b.bumps++;
       }
     }
 
@@ -135,7 +137,7 @@ export class Race {
       if (vn > 0) {
         car.vx -= nx * vn * 1.4; car.vy -= ny * vn * 1.4;
         car.vx *= 0.85; car.vy *= 0.85;
-        if (vn > 60) this.events.push({ type: 'bump', id: car.id, power: vn, wall: true });
+        if (vn > 60) { this.events.push({ type: 'bump', id: car.id, power: vn, wall: true }); car.walls++; }
       }
     }
   }
@@ -209,6 +211,7 @@ export class Race {
       id: c.id, name: c.name, color: c.color, car: c.carId, bot: c.bot,
       place: k + 1, finished: c.finished, time: c.finishTime, best: c.best,
       laps: Math.min(this.laps, c.lapsDone),
+      bumps: c.bumps, walls: c.walls, spins: c.spins, itemHits: c.itemHits,
     }));
   }
 

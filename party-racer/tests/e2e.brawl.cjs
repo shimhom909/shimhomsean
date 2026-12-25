@@ -62,6 +62,7 @@ function check(cond, msg) {
     check(await a.waitForFunction(() => { const im = document.querySelector('#chara-art .chara-hold img'); return im && im.complete && im.naturalWidth > 0 && /-hold\.webp/.test(im.src); }).then(() => true), '角色設定畫面也有拿東西時的樣子');
     check((await a.$$('.chara-card')).length === 6, '六位角色可以選');
     check((await a.textContent('#chara-name')) === '躺平兔', '選了兔子，大卡片顯示「躺平兔」');
+    check((await a.textContent('#wpn-sp')).includes('全壘打'), '武器庫寫出兔子的必殺技「全壘打」');
     await a.click('#ready-btn');
     await b.click('#ready-btn');
     await host.waitForTimeout(300);
@@ -110,6 +111,22 @@ function check(cond, msg) {
     await host.waitForTimeout(200);
     await a.waitForFunction(() => document.getElementById('b-hp-num').textContent !== '');
     check(true, '手機顯示血量與分數');
+
+    // 必殺技：手機按鈕顯示招式名、集滿會亮、按下去主機放出必殺
+    check((await a.textContent('#sp-label')) === '全壘打', '手機的必殺技按鈕寫著「全壘打」');
+    await host.evaluate(() => { window.__host.match.players.find((x) => x.name === '小櫻').sp = 100; });
+    await a.waitForSelector('#btn-sp.full', { timeout: 3000 });
+    check(true, '必殺氣集滿，手機按鈕會亮');
+    const spBox = await (await a.$('#btn-sp')).boundingBox();
+    await a.mouse.move(spBox.x + spBox.width / 2, spBox.y + spBox.height / 2);
+    await a.mouse.down();
+    await host.waitForFunction(() => window.__host.match.players.find((x) => x.name === '小櫻').specials >= 1, null, { timeout: 3000 });
+    await a.mouse.up();
+    check(true, '按手機的必殺技按鈕，主機放出必殺');
+    await host.waitForSelector('.sp-cut', { timeout: 2000 });
+    check(true, '主機畫面跳出必殺技登場條');
+    await a.waitForFunction(() => !document.getElementById('btn-sp').classList.contains('full'), null, { timeout: 3000 });
+    check(true, '放完必殺，手機按鈕的氣歸零');
 
     // 安排一次擊倒：讓阿翔站在小櫻正前方，小櫻開火
     await host.evaluate(() => {

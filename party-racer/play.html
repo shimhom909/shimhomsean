@@ -88,6 +88,7 @@
         <div class="car-title"><span id="wpn-name" class="car-name"></span><span id="wpn-type" class="car-type"></span></div>
         <div id="wpn-desc" class="car-desc"></div>
         <div id="wpn-stats" class="stats"></div>
+        <div id="wpn-sp" class="wpn-sp"></div>
         <div id="wpn-list" class="car-thumbs wpn-thumbs"></div>
       </div>
     </div>
@@ -179,7 +180,10 @@
       <div class="b-stats"><span>擊倒 <b id="b-ko">0</b></span><span>被擊倒 <b id="b-de">0</b></span><span class="b-time" id="b-time">-:--</span></div>
       <div id="b-buffs" class="b-buffs"></div>
       <div id="b-msg" class="pad-msg"></div>
-      <button id="btn-dash" class="pbtn dash" data-sfx="ZOOM!"><i class="charge"></i><span>衝刺</span></button>
+      <div class="b-btns">
+        <button id="btn-dash" class="pbtn dash" data-sfx="ZOOM!"><i class="charge"></i><span>衝刺</span></button>
+        <button id="btn-sp" class="pbtn spbtn" data-sfx="SUPER!"><i class="charge"></i><span><small>必殺技</small><b id="sp-label">—</b></span></button>
+      </div>
     </div>
     <div id="stick-aim" class="stick-zone aim">
       <div class="stick-base"><div class="stick-knob"></div></div>
@@ -252,11 +256,6 @@
       <div id="d-faces" class="d-faces"></div>
       <div class="d-actions"><button id="d-say" class="btn go big">喊！</button><button id="d-call" class="btn blue big">抓！</button></div>
     </div>
-    <div id="d-punish" class="d-punish hidden">
-      <div class="dp-title">你輸了！選一種懲罰</div>
-      <div class="dp-btns"><button class="dp-btn truth" data-k="truth"><em>💬</em><b>真心話</b></button><button class="dp-btn dare" data-k="dare"><em>🔥</em><b>大冒險</b></button></div>
-    </div>
-    <div id="d-card" class="d-card hidden"><small></small><p></p></div>
     <div id="d-msg" class="pad-msg"></div>
   </div>
 </section>
@@ -364,6 +363,7 @@
     <div id="r-art" class="r-art"></div>
     <div id="r-place" class="r-place"></div>
     <div id="r-sub" class="r-sub"></div>
+    <div id="r-award" class="r-award hidden"></div>
     <div id="r-list" class="r-list"></div>
   </div>
   <p class="wait-msg">等待主機開下一場…</p>

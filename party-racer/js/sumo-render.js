@@ -5,7 +5,9 @@
 
 import { WORLD_W, WORLD_H, CENTER, SUMO, RING, FLOOR } from './sumo.js';
 import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { drawBirdsCircle, drawWhiteFlag, drawLifeRing } from './gags.js';
 import { attacking } from './moves.js';
+import { TILT, toGround, tiltY, upright } from './oblique.js';
 
 const SCALE = 0.34;          // Q 版圖縮放（世界單位／像素）
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
@@ -15,6 +17,10 @@ const P = RING.post, A = RING.apron;
 // 護欄：左右兩道、後面一道（前面沒有，免得擋住畫面）
 const WALL = { x0: FLOOR.x0 - 18, x1: FLOOR.x1 + 18, y: FLOOR.y0 - 20 };
 const POSTS = { nw: [C.x - P, C.y - P], ne: [C.x + P, C.y - P], sw: [C.x - P, C.y + P], se: [C.x + P, C.y + P] };
+// 2.5D：地板往後倒（oblique.js）。高度（柱子、繩子、台裙）要除以 TILT 才會是原本的高度；站著的東西用 up() 拉回直立
+const HK = 1 / TILT;
+const up = (ctx, x, y, fn) => upright(ctx, x, y, TILT, fn);
+const BACK_Y = WALL.y - 40;   // 地板到這條線為止，再後面是後牆（畫面座標畫）
 
 export const THEMES = {
   arena: {
@@ -40,22 +46,345 @@ const themeOf = (stage) => THEMES[stage.theme] || THEMES.arena;
 
 // ── 靜態背景（畫一次）─────────────────────────────────
 
+// 現在的座標要是畫面座標（跟世界一樣大）：先畫後牆，再換成地板座標畫場地和擂台
 export function drawSumoBackground(ctx, stage) {
   const T = themeOf(stage);
   const rand = seeded({ arena: 41, foam: 77, roof: 13 }[stage.theme] || 41);
+  const back = seeded({ arena: 5, foam: 9, roof: 3 }[stage.theme] || 5);
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (stage.theme === 'foam') drawPoolBack(ctx, T, back);
+  else if (stage.theme === 'roof') drawRoofBack(ctx, T, back);
+  else drawArenaBack(ctx, T, back);
+  ctx.save();
+  toGround(ctx, WORLD_H);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(-400, BACK_Y, WORLD_W + 800, WORLD_H + 600); ctx.clip();
   if (stage.theme === 'foam') drawPoolSide(ctx, T, rand);
   else if (stage.theme === 'roof') drawRooftop(ctx, T, rand);
   else drawArenaHall(ctx, T, rand);
+  // 後牆腳的陰影
+  const ao = ctx.createLinearGradient(0, BACK_Y, 0, BACK_Y + 90);
+  ao.addColorStop(0, 'rgba(8,6,16,0.45)'); ao.addColorStop(1, 'rgba(8,6,16,0)');
+  ctx.fillStyle = ao; ctx.fillRect(-400, BACK_Y, WORLD_W + 800, 90);
+  ctx.restore();
+  if (stage.theme === 'roof') roofProps(ctx);
   drawRingBody(ctx, stage, T, rand);
   // 打光：擂台最亮，越往外越暗（夜景更明顯）
   const g = ctx.createRadialGradient(C.x, C.y, A * 0.9, C.x, C.y, 1050);
   g.addColorStop(0, 'rgba(10,8,20,0)');
-  g.addColorStop(1, T.night ? 'rgba(10,8,20,0.62)' : 'rgba(20,40,60,0.22)');
+  g.addColorStop(1, T.night ? 'rgba(10,8,20,0.55)' : 'rgba(20,40,60,0.2)');
   ctx.fillStyle = g;
-  ctx.fillRect(-200, -200, WORLD_W + 400, WORLD_H + 400);
+  ctx.fillRect(-400, -500, WORLD_W + 800, WORLD_H + 900);
   ctx.restore();
+  ctx.restore();
+}
+
+// ── 後牆（畫面座標，y 從 0 到 tiltY(BACK_Y)）─────────────
+
+const backBase = () => tiltY(BACK_Y, WORLD_H);
+
+// 看台：一排一排往上退，越上面越小、越暗
+function tierCrowd(ctx, rand, x0, x1, y0, y1, rows, skip) {
+  const rowY = (i) => y0 + (y1 - y0) * (i / rows);
+  for (let i = 0; i < rows; i++) {
+    const ya = rowY(i), yb = rowY(i + 1), h = yb - ya;
+    const k = 0.62 + 0.38 * (i / rows);
+    ctx.fillStyle = i % 2 ? '#25223a' : '#2d2a46';
+    ctx.fillRect(x0, ya, x1 - x0, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(x0, yb - h * 0.22, x1 - x0, h * 0.22);
+    const step = 34 * k;
+    for (let x = x0 + (i % 2) * step * 0.5; x < x1; x += step) {
+      if (skip && x > skip[0] && x < skip[1]) continue;
+      if (rand() < 0.07) continue;
+      fan(ctx, x + (rand() - 0.5) * 5, yb - h * 0.22 - 12 * k, rand, k, Math.max(0, rows - 1 - i) + 1);
+    }
+  }
+}
+
+// 冠軍擂台：兩邊看台坐滿觀眾，中間是入場舞台（桁架、大螢幕、煙火柱）
+function drawArenaBack(ctx, T, rand) {
+  const yb = backBase();
+  ctx.fillStyle = '#16141f';
+  ctx.fillRect(-300, -300, WORLD_W + 600, yb + 300);
+  const sx0 = C.x - 270, sx1 = C.x + 270;
+  tierCrowd(ctx, rand, -300, WORLD_W + 300, -8, yb - 18, 6, [sx0 - 20, sx1 + 20]);
+  // 看台前的廣告看板
+  ctx.fillStyle = '#0f0e18';
+  ctx.fillRect(-300, yb - 20, WORLD_W + 600, 20);
+  ctx.font = `900 14px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ['PARTY ★ RUMBLE', 'NO MERCY', '加班到天亮', 'PARTY ★ RUMBLE', '今晚誰倒下'].forEach((t, i) => {
+    const x = 120 + i * 340;
+    if (x > sx0 - 40 && x < sx1 + 40) return;
+    ctx.fillStyle = i % 2 ? '#7ef0ff' : '#ffcf33'; ctx.fillText(t, x, yb - 9);
+  });
+  // 舞台：桁架塔
+  ctx.save();
+  for (const x of [sx0 - 22, sx1 + 22]) truss(ctx, x - 12, -20, 24, yb - 4, true);
+  truss(ctx, sx0 - 34, 2, sx1 - sx0 + 68, 20, false);
+  // 大螢幕
+  const y0 = 26, y1 = yb - 54;
+  ctx.fillStyle = '#0f0e18'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.rect(sx0, y0, sx1 - sx0, y1 - y0); ctx.fill(); ctx.stroke();
+  const sg = ctx.createLinearGradient(0, y0, 0, y1);
+  sg.addColorStop(0, '#3a1f6b'); sg.addColorStop(0.55, '#c2306b'); sg.addColorStop(1, '#ff8a3c');
+  ctx.fillStyle = sg; ctx.globalAlpha = 0.85;
+  ctx.fillRect(sx0 + 6, y0 + 6, sx1 - sx0 - 12, y1 - y0 - 12);
+  ctx.globalAlpha = 1;
+  // 螢幕上的放射線
+  ctx.save();
+  ctx.beginPath(); ctx.rect(sx0 + 6, y0 + 6, sx1 - sx0 - 12, y1 - y0 - 12); ctx.clip();
+  ctx.fillStyle = 'rgba(255,220,120,0.18)';
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(C.x, (y0 + y1) / 2);
+    ctx.lineTo(C.x + Math.cos(a) * 600, (y0 + y1) / 2 + Math.sin(a) * 600);
+    ctx.lineTo(C.x + Math.cos(a + 0.12) * 600, (y0 + y1) / 2 + Math.sin(a + 0.12) * 600);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let y = y0 + 6; y < y1; y += 4) ctx.fillRect(sx0 + 6, y, sx1 - sx0 - 12, 1.5);
+  ctx.restore();
+  ctx.font = `900 44px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 9; ctx.strokeStyle = INK; ctx.strokeText('PARTY RUMBLE', C.x, (y0 + y1) / 2 + 2);
+  ctx.fillStyle = '#ffcf33'; ctx.fillText('PARTY RUMBLE', C.x, (y0 + y1) / 2 + 2);
+  ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#fbf1d8';
+  ctx.fillText('★ 派對摔角之夜 ★', C.x, y1 - 16);
+  // 舞台平台（正面看得到）＋入場口
+  const p0 = y1 + 6;
+  ctx.fillStyle = '#2b2838'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.rect(sx0 - 50, p0, sx1 - sx0 + 100, yb - p0); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#3a3654';
+  ctx.fillRect(sx0 - 50, p0, sx1 - sx0 + 100, 8);
+  for (let x = sx0 - 40; x < sx1 + 50; x += 26) {
+    ctx.fillStyle = (x / 26) % 2 < 1 ? '#ffcf33' : '#fbf1d8';
+    ctx.beginPath(); ctx.arc(x, yb - 8, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#0f0e18';
+  ctx.beginPath(); ctx.rect(C.x - 62, p0 + 8, 124, yb - p0 - 8); ctx.fill();
+  const lg = ctx.createLinearGradient(0, p0, 0, yb);
+  lg.addColorStop(0, 'rgba(255,200,120,0.5)'); lg.addColorStop(1, 'rgba(255,200,120,0)');
+  ctx.fillStyle = lg; ctx.fillRect(C.x - 62, p0 + 8, 124, yb - p0 - 8);
+  // 煙火柱
+  for (const x of [sx0 - 70, sx1 + 70]) {
+    ctx.fillStyle = '#3a3654'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.rect(x - 12, yb - 30, 24, 30); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff8a3c';
+    ctx.beginPath(); ctx.moveTo(x - 10, yb - 30); ctx.quadraticCurveTo(x - 16, yb - 70, x, yb - 96); ctx.quadraticCurveTo(x + 16, yb - 70, x + 10, yb - 30); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcf33';
+    ctx.beginPath(); ctx.moveTo(x - 5, yb - 30); ctx.quadraticCurveTo(x - 7, yb - 54, x, yb - 70); ctx.quadraticCurveTo(x + 7, yb - 54, x + 5, yb - 30); ctx.closePath(); ctx.fill();
+  }
+  // 桁架上的燈
+  for (let i = 0; i < 9; i++) {
+    const x = sx0 - 20 + i * ((sx1 - sx0 + 40) / 8);
+    const c = ['#ff70a6', '#7ef0ff', '#ffcf33'][i % 3];
+    const g = ctx.createRadialGradient(x, 24, 1, x, 24, 22);
+    g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - 22, 2, 44, 44);
+    ctx.fillStyle = '#1b1a1f'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - 6, 16, 12, 10, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, 26, 3.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // 兩邊的直立布條
+  for (const [x, c, t] of [[150, '#e23a2c', 'RUMBLE'], [WORLD_W - 150, '#2a5db0', 'RUMBLE']]) {
+    ctx.save();
+    ctx.translate(x, -4);
+    ctx.fillStyle = c; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(26, 0); ctx.lineTo(26, 120); ctx.lineTo(0, 136); ctx.lineTo(-26, 120); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fbf1d8'; ctx.font = `900 17px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    t.split('').forEach((ch, i) => ctx.fillText(ch, 0, 16 + i * 18));
+    ctx.restore();
+  }
+}
+
+// 桁架：鐵管＋之字形斜撐
+function truss(ctx, x, y, w, h, vertical) {
+  ctx.save();
+  ctx.strokeStyle = INK; ctx.lineWidth = 5;
+  ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = '#9aa0ad'; ctx.lineWidth = 2.5;
+  ctx.strokeRect(x, y, w, h);
+  ctx.lineWidth = 1.6; ctx.strokeStyle = '#7d8392';
+  ctx.beginPath();
+  if (vertical) for (let yy = y, k = 0; yy < y + h; yy += w, k++) { ctx.moveTo(x + (k % 2 ? w : 0), yy); ctx.lineTo(x + (k % 2 ? 0 : w), Math.min(y + h, yy + w)); }
+  else for (let xx = x, k = 0; xx < x + w; xx += h, k++) { ctx.moveTo(xx, y + (k % 2 ? h : 0)); ctx.lineTo(Math.min(x + w, xx + h), y + (k % 2 ? 0 : h)); }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 泡泡擂台：海邊的大白天，藍天白雲、海平線、DJ 舞台、彩旗、充氣溜滑梯
+function drawPoolBack(ctx, T, rand) {
+  const yb = backBase();
+  const sea = 92, deck = 128;
+  const sky = ctx.createLinearGradient(0, -40, 0, sea);
+  sky.addColorStop(0, '#5bc0f0'); sky.addColorStop(1, '#bfeaff');
+  ctx.fillStyle = sky; ctx.fillRect(-300, -300, WORLD_W + 600, sea + 300);
+  // 太陽、雲
+  const sun = ctx.createRadialGradient(240, 20, 10, 240, 20, 130);
+  sun.addColorStop(0, 'rgba(255,250,210,1)'); sun.addColorStop(0.25, 'rgba(255,240,170,0.9)'); sun.addColorStop(1, 'rgba(255,240,170,0)');
+  ctx.fillStyle = sun; ctx.fillRect(110, -110, 260, 260);
+  for (const [x, y, s] of [[520, 26, 1], [980, 14, 1.3], [1380, 40, 0.9], [60, 60, 0.8]]) cloud(ctx, x, y, s);
+  // 海
+  ctx.fillStyle = '#2aa3d8'; ctx.fillRect(-300, sea, WORLD_W + 600, deck - sea);
+  ctx.fillStyle = '#5cc5ec'; ctx.fillRect(-300, sea, WORLD_W + 600, 5);
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 40; i++) {
+    const x = rand() * WORLD_W, y = sea + 8 + rand() * (deck - sea - 12), w = 10 + rand() * 26;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+  }
+  // 遠方的小島
+  ctx.fillStyle = '#3b8a5a';
+  ctx.beginPath(); ctx.ellipse(1240, sea + 2, 110, 18, 0, Math.PI, 0); ctx.fill();
+  for (const x of [1200, 1260]) { ctx.strokeStyle = '#2f6b47'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, sea - 8); ctx.lineTo(x + 4, sea - 34); ctx.stroke(); ctx.fillStyle = '#2f6b47'; ctx.beginPath(); ctx.ellipse(x + 4, sea - 36, 16, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+  // 池邊步道
+  ctx.fillStyle = '#f3e6c6'; ctx.fillRect(-300, deck, WORLD_W + 600, yb - deck);
+  ctx.strokeStyle = 'rgba(160,130,80,0.35)'; ctx.lineWidth = 2;
+  for (let x = -300; x < WORLD_W + 300; x += 44) { ctx.beginPath(); ctx.moveTo(x, deck); ctx.lineTo(x, yb); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-300, (deck + yb) / 2); ctx.lineTo(WORLD_W + 300, (deck + yb) / 2); ctx.stroke();
+  // 彩旗（兩條）
+  for (const [y0, sag] of [[6, 46], [20, 38]]) {
+    ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = -20; x <= WORLD_W + 20; x += 20) { const u = (x % 400) / 400; const y = y0 + Math.sin(u * Math.PI) * sag; x === -20 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.stroke();
+    for (let x = 0, k = 0; x <= WORLD_W; x += 40, k++) {
+      const u = (x % 400) / 400, y = y0 + Math.sin(u * Math.PI) * sag;
+      ctx.fillStyle = SHIRTS[k % 7]; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 18); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  // 充氣溜滑梯（左）
+  ctx.save();
+  ctx.translate(250, yb);
+  ctx.fillStyle = '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.roundRect(-70, -120, 50, 120, 14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff70a6';
+  ctx.beginPath(); ctx.moveTo(-30, -118); ctx.quadraticCurveTo(40, -110, 70, -8); ctx.lineTo(110, -8); ctx.lineTo(110, 0); ctx.lineTo(40, 0); ctx.quadraticCurveTo(10, -80, -30, -86); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-20, -108); ctx.quadraticCurveTo(36, -98, 58, -12); ctx.stroke();
+  ctx.restore();
+  // DJ 舞台：拱門招牌、DJ 台、兩邊大喇叭、泡泡砲
+  const dx0 = C.x - 190, dx1 = C.x + 190;
+  ctx.fillStyle = '#ff70a6'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(dx0, yb); ctx.lineTo(dx0, 40); ctx.quadraticCurveTo(C.x, -8, dx1, 40); ctx.lineTo(dx1, yb); ctx.lineTo(dx1 - 22, yb); ctx.lineTo(dx1 - 22, 52); ctx.quadraticCurveTo(C.x, 16, dx0 + 22, 52); ctx.lineTo(dx0 + 22, yb); ctx.closePath(); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const u = i / 11, x = dx0 + 11 + u * (dx1 - dx0 - 22), y = 46 - Math.sin(u * Math.PI) * 30;
+    ctx.fillStyle = i % 2 ? '#7ef0ff' : '#ffcf33';
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.font = `900 30px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.strokeText('FOAM PARTY', C.x, 64);
+  ctx.fillStyle = '#7ef0ff'; ctx.fillText('FOAM PARTY', C.x, 64);
+  ctx.fillStyle = '#1b1a1f'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.rect(C.x - 110, yb - 52, 220, 52); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#3a3654';
+  for (const x of [C.x - 60, C.x + 60]) { ctx.beginPath(); ctx.arc(x, yb - 40, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#7ef0ff'; ctx.beginPath(); ctx.arc(x, yb - 40, 4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#3a3654'; }
+  for (let i = 0; i < 9; i++) { ctx.fillStyle = ['#ff70a6', '#ffcf33', '#7ef0ff'][i % 3]; ctx.fillRect(C.x - 36 + i * 8, yb - 22, 5, 10 - (i % 3) * 3); }
+  for (const x of [dx0 - 44, dx1 + 44]) {
+    ctx.fillStyle = '#2b2a30'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.rect(x - 30, yb - 96, 60, 96); ctx.fill(); ctx.stroke();
+    for (const [yy, r] of [[yb - 66, 20], [yb - 24, 12]]) {
+      ctx.fillStyle = '#4b4a52'; ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, yy, r * 0.35, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // 泡泡砲噴出來的泡泡
+  for (const [x, dir] of [[dx0 - 110, 1], [dx1 + 110, -1]]) {
+    ctx.fillStyle = '#9aa0ad'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.save(); ctx.translate(x, yb - 20); ctx.rotate(-dir * 0.5);
+    ctx.beginPath(); ctx.roundRect(-14, -40, 28, 50, 6); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    for (let i = 0; i < 9; i++) foamBlob(ctx, x + dir * (20 + i * 16) + (rand() - 0.5) * 20, yb - 70 - i * 9 + (rand() - 0.5) * 20, 12 + rand() * 12, rand);
+  }
+  // 椰子樹
+  for (const x of [70, 470, 1130, 1530]) up(ctx, x, yb - 4, () => palm(ctx, x, yb - 4, rand));
+  // 跳舞的人
+  for (let x = 560; x < dx0 - 60; x += 38) fan(ctx, x + (rand() - 0.5) * 8, yb - 14, rand, 0.8, 1);
+  for (let x = dx1 + 70; x < 1060; x += 38) fan(ctx, x + (rand() - 0.5) * 8, yb - 14, rand, 0.8, 1);
+  for (const [x, y, c] of [[700, 40, '#e23a2c'], [930, 70, '#ffcf33']]) beachBall(ctx, x, y, c);
+}
+
+function cloud(ctx, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(27,26,31,0.35)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const [dx, dy, r] of [[-40, 6, 20], [-14, -6, 28], [18, 0, 24], [44, 8, 17]]) { ctx.moveTo(dx + r, dy); ctx.arc(dx, dy, r, 0, Math.PI * 2); }
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(160,210,240,0.45)';
+  ctx.beginPath(); ctx.ellipse(0, 18, 58, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function beachBall(ctx, x, y, c) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  for (let k = 0; k < 6; k++) {
+    ctx.fillStyle = k % 2 ? '#fbf1d8' : [c, '#2a5db0', '#3fa34d'][k / 2];
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 16, (k / 6) * Math.PI * 2, ((k + 1) / 6) * Math.PI * 2); ctx.closePath(); ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-6, -7, 5, 3, -0.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// 屋頂擂台：暴風雨的夜空、遠近兩層大樓、霓虹看板、頂樓的女兒牆
+function drawRoofBack(ctx, T, rand) {
+  const yb = backBase();
+  const sky = ctx.createLinearGradient(0, -60, 0, yb);
+  sky.addColorStop(0, '#0b0f24'); sky.addColorStop(0.6, '#1f2650'); sky.addColorStop(1, '#3a2f5c');
+  ctx.fillStyle = sky; ctx.fillRect(-300, -300, WORLD_W + 600, yb + 300);
+  // 月亮被雲遮一半
+  const mg = ctx.createRadialGradient(1290, 34, 8, 1290, 34, 90);
+  mg.addColorStop(0, 'rgba(230,235,255,0.5)'); mg.addColorStop(1, 'rgba(230,235,255,0)');
+  ctx.fillStyle = mg; ctx.fillRect(1200, -56, 180, 180);
+  ctx.fillStyle = '#e9ecf7'; ctx.beginPath(); ctx.arc(1290, 34, 24, 0, Math.PI * 2); ctx.fill();
+  // 烏雲
+  for (let i = 0; i < 16; i++) {
+    const x = rand() * WORLD_W, y = -10 + rand() * 50, w = 90 + rand() * 140;
+    ctx.fillStyle = i % 3 ? 'rgba(40,44,72,0.92)' : 'rgba(58,62,96,0.92)';
+    ctx.beginPath(); ctx.ellipse(x, y, w, 22 + rand() * 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,170,220,0.25)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x, y, w, 22, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+  }
+  // 遠的一層大樓（小、偏藍）
+  const skyline = (y0, hMin, hMax, wMin, wMax, col, winA, far) => {
+    for (let x = -60; x < WORLD_W + 60;) {
+      const w = wMin + rand() * (wMax - wMin), h = hMin + rand() * (hMax - hMin);
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y0 - h, w, h + 200);
+      if (!far && rand() < 0.3) { ctx.fillRect(x + w * 0.4, y0 - h - 18, w * 0.2, 18); }
+      ctx.fillStyle = `rgba(255,214,120,${winA})`;
+      for (let wy = y0 - h + 8; wy < y0 + 4; wy += far ? 9 : 12) for (let wx = x + 5; wx < x + w - 5; wx += far ? 7 : 10) if (rand() < 0.32) ctx.fillRect(wx, wy, far ? 2.5 : 4, far ? 3 : 5);
+      x += w + rand() * 8;
+    }
+  };
+  skyline(yb - 34, 30, 80, 30, 60, '#1a2142', 0.45, true);
+  skyline(yb - 18, 50, 120, 50, 110, '#12172f', 0.7, false);
+  // 尖塔＋紅燈
+  ctx.strokeStyle = '#0c1024'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(420, yb - 20); ctx.lineTo(420, -2); ctx.stroke();
+  ctx.fillStyle = '#ff4a3a'; ctx.beginPath(); ctx.arc(420, -4, 5, 0, Math.PI * 2); ctx.fill();
+  // 霓虹看板
+  const neon = (x, y, w, h, t, c) => {
+    ctx.fillStyle = '#0d0b18'; ctx.strokeStyle = c; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 6); ctx.fill(); ctx.stroke();
+    ctx.shadowColor = c; ctx.shadowBlur = 14;
+    ctx.font = `900 ${Math.round(h * 0.58)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = c; ctx.fillText(t, x, y + 1);
+    ctx.shadowBlur = 0;
+  };
+  neon(C.x, yb - 112, 300, 48, '屋頂決鬥 RUMBLE', '#ff5ec4');
+  neon(230, yb - 92, 150, 34, '加班到天亮', '#7ef0ff');
+  neon(1360, yb - 86, 130, 32, '今晚不收工', '#ffcf33');
+  // 女兒牆（頂樓的邊，看得到正面）
+  ctx.fillStyle = '#555b69'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillRect(-300, yb - 22, WORLD_W + 600, 22);
+  ctx.beginPath(); ctx.moveTo(-300, yb - 22); ctx.lineTo(WORLD_W + 300, yb - 22); ctx.stroke();
+  ctx.fillStyle = '#6b7180'; ctx.fillRect(-300, yb - 22, WORLD_W + 600, 5);
+  ctx.strokeStyle = 'rgba(20,22,30,0.5)'; ctx.lineWidth = 2;
+  for (let x = 0; x < WORLD_W; x += 90) { ctx.beginPath(); ctx.moveTo(x, yb - 17); ctx.lineTo(x, yb); ctx.stroke(); }
 }
 
 // 冠軍擂台：深色場館、場邊墊、鐵護欄、兩側看台的觀眾、後面的入場舞台與大螢幕
@@ -81,10 +410,6 @@ function drawArenaHall(ctx, T, rand) {
   // 兩側看台：一排排往外升高的座位，坐滿觀眾
   stands(ctx, rand, -220, WALL.x0 - 8, 'left');
   stands(ctx, rand, WALL.x1 + 8, WORLD_W + 220, 'right');
-  // 後面：入場舞台的大螢幕＋兩邊的觀眾
-  backCrowd(ctx, rand, -220, rx0 - 150);
-  backCrowd(ctx, rand, rx1 + 150, WORLD_W + 220);
-  stageScreen(ctx, rx0 - 150, rx1 + 150);
   barricades(ctx, '#9aa0ad', '#1b1a1f', [rx0, rx1]);
   announceTable(ctx, FLOOR.x0 + 16, C.y - 120);
   bellTable(ctx, FLOOR.x1 - 70, C.y + 40);
@@ -105,16 +430,8 @@ function stands(ctx, rand, x0, x1, side) {
     ctx.beginPath(); ctx.moveTo(side === 'left' ? xa : xa + w, -200); ctx.lineTo(side === 'left' ? xa : xa + w, WORLD_H + 200); ctx.stroke();
     for (let y = -10 + (r % 2) * 17; y < WORLD_H + 40; y += 34) {
       if (rand() < 0.06) continue;
-      fan(ctx, xa + w / 2 + (rand() - 0.5) * 8, y - lift, rand, 1 - r * 0.05, r);
-    }
-  }
-}
-
-function backCrowd(ctx, rand, x0, x1) {
-  for (let row = 0; row < 3; row++) {
-    for (let x = x0 + (row % 2) * 17; x < x1; x += 34) {
-      if (rand() < 0.08) continue;
-      fan(ctx, x + (rand() - 0.5) * 6, WALL.y - 14 - row * 26, rand, 0.9 - row * 0.06, row + 2);
+      const fx0 = xa + w / 2 + (rand() - 0.5) * 8, fy = y - lift;
+      up(ctx, fx0, fy, () => fan(ctx, fx0, fy, rand, 1 - r * 0.05, r));
     }
   }
 }
@@ -175,32 +492,6 @@ function fan(ctx, x, y, rand, s, row) {
   ctx.restore();
 }
 
-// 入場舞台的大螢幕
-function stageScreen(ctx, x0, x1) {
-  const y0 = -60, y1 = WALL.y - 4;
-  ctx.fillStyle = '#0f0e18'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill(); ctx.stroke();
-  // LED 點陣
-  ctx.fillStyle = 'rgba(120,140,255,0.12)';
-  for (let y = y0 + 6; y < y1; y += 6) for (let x = x0 + 6; x < x1; x += 6) ctx.fillRect(x, y, 2, 2);
-  ctx.save();
-  ctx.font = `900 34px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 7; ctx.strokeStyle = '#e23a2c';
-  ctx.strokeText('PARTY RUMBLE', (x0 + x1) / 2, y1 - 20);
-  ctx.fillStyle = '#ffcf33';
-  ctx.fillText('PARTY RUMBLE', (x0 + x1) / 2, y1 - 20);
-  ctx.restore();
-  // 兩邊的煙火柱
-  for (const x of [x0 - 18, x1 + 18]) {
-    ctx.fillStyle = '#3a3654'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.rect(x - 10, y1 - 26, 20, 26); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ff8a3c';
-    ctx.beginPath(); ctx.moveTo(x - 8, y1 - 26); ctx.quadraticCurveTo(x, y1 - 60, x + 8, y1 - 26); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffcf33';
-    ctx.beginPath(); ctx.moveTo(x - 4, y1 - 26); ctx.quadraticCurveTo(x, y1 - 44, x + 4, y1 - 26); ctx.closePath(); ctx.fill();
-  }
-}
-
 // 鐵護欄：上緣是黑色軟墊，gap 是入場走道的缺口
 function barricades(ctx, metal, pad, gap) {
   const H = 24;
@@ -213,7 +504,7 @@ function barricades(ctx, metal, pad, gap) {
     ctx.fillStyle = pad; ctx.strokeStyle = INK; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.rect(xa, WALL.y - H - 7, xb - xa, 8); ctx.fill(); ctx.stroke();
   };
-  if (gap) { back(WALL.x0, gap[0]); back(gap[1], WALL.x1); } else back(WALL.x0, WALL.x1);
+  up(ctx, 0, WALL.y, () => { if (gap) { back(WALL.x0, gap[0]); back(gap[1], WALL.x1); } else back(WALL.x0, WALL.x1); });
   // 左右兩道是從上面看下去的長條
   for (const x of [WALL.x0, WALL.x1]) {
     ctx.fillStyle = metal; ctx.strokeStyle = INK; ctx.lineWidth = 3;
@@ -300,32 +591,14 @@ function drawPoolSide(ctx, T, rand) {
     const xs = side < 0 ? (WALL.x0 - 10) / 2 - 40 : (WALL.x1 + WORLD_W + 10) / 2 + 40;
     for (let k = 0; k < 4; k++) {
       const y = 120 + k * 210 + (side > 0 ? 90 : 0);
-      if (k % 2) palm(ctx, xs + side * 30, y, rand);
-      else { lounger(ctx, xs - 50, y + 40, rand); umbrella(ctx, xs + 40, y, SHIRTS[(k + (side > 0 ? 3 : 0)) % 6]); }
+      if (k % 2) up(ctx, xs + side * 30, y, () => palm(ctx, xs + side * 30, y, rand));
+      else { lounger(ctx, xs - 50, y + 40, rand); up(ctx, xs + 40, y, () => umbrella(ctx, xs + 40, y, SHIRTS[(k + (side > 0 ? 3 : 0)) % 6])); }
     }
   }
   for (const [x, y, c] of [[WALL.x0 + 90, 160, '#ff70a6'], [WALL.x1 - 90, 820, '#ffcf33'], [WALL.x0 + 120, 790, '#3fa34d'], [WALL.x1 - 70, 230, '#f5891f']]) swimRing(ctx, x, y, c);
-  // 後面：DJ 台和喇叭
-  const dj = [C.x - 170, C.x + 170];
-  ctx.fillStyle = '#1b1a1f'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.rect(dj[0], -40, dj[1] - dj[0], WALL.y + 10); ctx.fill(); ctx.stroke();
-  ctx.save();
-  ctx.font = `900 30px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6; ctx.strokeStyle = '#ff70a6'; ctx.strokeText('FOAM PARTY', C.x, WALL.y - 16);
-  ctx.fillStyle = '#7ef0ff'; ctx.fillText('FOAM PARTY', C.x, WALL.y - 16);
-  ctx.restore();
-  for (const x of [dj[0] - 40, dj[1] + 40]) {
-    ctx.fillStyle = '#2b2a30'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.rect(x - 26, -30, 52, WALL.y + 14); ctx.fill(); ctx.stroke();
-    for (const [yy, r] of [[WALL.y - 26, 15], [WALL.y - 4, 8]]) {
-      ctx.fillStyle = '#4b4a52'; ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, yy, r * 0.35, 0, Math.PI * 2); ctx.fill();
-    }
-  }
   // 池子邊的充氣圍欄（粉藍條紋）
   for (const x of [WALL.x0, WALL.x1]) inflatable(ctx, x, WALL.y - 6, x, WORLD_H + 60);
-  inflatable(ctx, WALL.x0, WALL.y, dj[0] - 50, WALL.y);
-  inflatable(ctx, dj[1] + 50, WALL.y, WALL.x1, WALL.y);
+  inflatable(ctx, WALL.x0, WALL.y, WALL.x1, WALL.y);
 }
 
 export function foamBlob(ctx, x, y, r, rand) {
@@ -455,12 +728,15 @@ function drawRooftop(ctx, T, rand) {
   ctx.beginPath(); ctx.arc(FLOOR.x0 + 70, FLOOR.y1 - 90, 64, 0, Math.PI * 2); ctx.stroke();
   ctx.font = `900 70px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(255,207,51,0.85)'; ctx.fillText('H', FLOOR.x0 + 70, FLOOR.y1 - 86);
-  // 後面：水塔、冷氣機、天線
-  waterTower(ctx, C.x - 470, WALL.y - 10);
-  for (const [x, y] of [[C.x - 300, WALL.y - 2], [C.x + 260, WALL.y - 2], [C.x + 400, WALL.y - 2]]) acUnit(ctx, x, y);
-  antenna(ctx, C.x + 520, WALL.y);
   // 欄杆
   railings(ctx);
+}
+
+// 頂樓後面的水塔、冷氣機、天線（比後牆的線高，要畫在裁切範圍外面）
+function roofProps(ctx) {
+  up(ctx, C.x - 470, WALL.y - 10, () => waterTower(ctx, C.x - 470, WALL.y - 10));
+  for (const [x, y] of [[C.x - 300, WALL.y - 2], [C.x + 260, WALL.y - 2], [C.x + 400, WALL.y - 2]]) up(ctx, x, y, () => acUnit(ctx, x, y));
+  up(ctx, C.x + 520, WALL.y, () => antenna(ctx, C.x + 520, WALL.y));
 }
 
 function waterTower(ctx, x, y) {
@@ -507,19 +783,21 @@ function railings(ctx) {
     }
   }
   // 後面那道欄杆：看得到正面
-  ctx.strokeStyle = INK; ctx.lineWidth = 3;
-  for (let x = WALL.x0; x <= WALL.x1; x += 28) { ctx.beginPath(); ctx.moveTo(x, WALL.y); ctx.lineTo(x, WALL.y - H); ctx.stroke(); }
-  for (const h of [H, H * 0.5]) {
-    ctx.strokeStyle = INK; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(WALL.x0, WALL.y - h); ctx.lineTo(WALL.x1, WALL.y - h); ctx.stroke();
-    ctx.strokeStyle = '#c3c6cf'; ctx.lineWidth = 2.5; ctx.stroke();
-  }
+  up(ctx, 0, WALL.y, () => {
+    ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    for (let x = WALL.x0; x <= WALL.x1; x += 28) { ctx.beginPath(); ctx.moveTo(x, WALL.y); ctx.lineTo(x, WALL.y - H); ctx.stroke(); }
+    for (const h of [H, H * 0.5]) {
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(WALL.x0, WALL.y - h); ctx.lineTo(WALL.x1, WALL.y - h); ctx.stroke();
+      ctx.strokeStyle = '#c3c6cf'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+  });
 }
 
 // 擂台本體：地上的影子、台面、中央標誌、台裙
 function drawRingBody(ctx, stage, T, rand) {
   const x0 = C.x - A, y0 = C.y - A, S = A * 2;
-  const skirtH = RING.skirt;
+  const skirtH = RING.skirt * HK;
   // 影子
   ctx.fillStyle = 'rgba(8,6,16,0.45)';
   ctx.beginPath(); ctx.rect(x0 + 18, y0 + 22, S, S + skirtH); ctx.fill();
@@ -538,6 +816,8 @@ function drawRingBody(ctx, stage, T, rand) {
     ctx.beginPath(); ctx.rect(x0, y0 + S, S, skirtH); ctx.stroke();
   } else {
     ctx.save();
+    ctx.translate(0, y0 + S); ctx.scale(1, HK); ctx.translate(0, -(y0 + S));   // 台裙上的字拉回直立
+    const skirtH = RING.skirt;
     ctx.font = `900 30px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const label = stage.theme === 'foam' ? 'FOAM ★ RUMBLE' : 'PARTY ★ RUMBLE';
     ctx.lineWidth = 6; ctx.strokeStyle = T.skirtAccent; ctx.strokeText(label, C.x, y0 + S + skirtH / 2 + 2);
@@ -643,7 +923,7 @@ function rope(ctx, a, b, h, color, side, loose, wob, time, idx) {
   const pts = [];
   for (let k = 0; k <= N; k++) {
     const s = k / N;
-    let x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s - h;
+    let x = a[0] + (b[0] - a[0]) * s, y = a[1] + (b[1] - a[1]) * s - h * HK;
     const bow = 4 * s * (1 - s);
     x += sagV[0] * bow; y += sagV[1] * bow;
     for (const w of hits) {
@@ -664,6 +944,10 @@ function rope(ctx, a, b, h, color, side, loose, wob, time, idx) {
 }
 
 function drawPost(ctx, [x, y], pad, T, stage, time, k) {
+  up(ctx, x, y, () => postShape(ctx, x, y, pad, T));
+}
+
+function postShape(ctx, x, y, pad, T) {
   const H = RING.postH, w = 15;
   ctx.fillStyle = 'rgba(8,6,16,0.35)';
   ctx.beginPath(); ctx.ellipse(x + 8, y + 4, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
@@ -685,7 +969,7 @@ export function drawPostFlags(ctx, stage, wind, time) {
   const blowing = wind && wind.phase === 'blow';
   const wa = blowing ? wind.a : 0;
   const flags = ['#e23a2c', '#ffcf33', '#2a5db0', '#3fa34d'];
-  ['nw', 'ne', 'sw', 'se'].forEach((key, k) => {
+  ['nw', 'ne', 'sw', 'se'].forEach((key, k) => up(ctx, POSTS[key][0], POSTS[key][1], () => {
     const [x, py] = POSTS[key];
     const y = py - RING.postH;
     ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineCap = 'round';
@@ -708,7 +992,7 @@ export function drawPostFlags(ctx, stage, wind, time) {
       ctx.quadraticCurveTo((x + tx) / 2 - dy * wave, (y - 26 + ty) / 2 + dx * wave, x, y - 26);
     }
     ctx.closePath(); ctx.fill(); ctx.stroke();
-  });
+  }));
 }
 
 // ── 打光（畫在最上面）────────────────────────────────
@@ -844,23 +1128,24 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
   return H;
 }
 
-// 被丟出場外：躺在場邊，頭上轉星星（泡泡池裡只露出上半身）
+// 被丟出場外：躺在場邊，頭上小鳥轉圈、腳邊插一支投降白旗（泡泡池裡套著救生圈、只露出上半身）
 function drawDowned(ctx, p, time, fx) {
   const dir = p.side === 'w' ? -1 : 1;
   const rot = dir * Math.PI * 0.5;
   ctx.save();
   if (fx.water) {
-    drawChibi(ctx, { x: p.x, y: p.y + 4, chara: p.chara, color: p.color, scale: SCALE * 0.9, rot: Math.sin(time * 3 + p.x) * 0.15, ring: null, ringW: 0.1, alpha: 0.95 });
+    const bob = Math.sin(time * 3 + p.x) * 3;
+    drawLifeRing(ctx, p.x, p.y - 14 + bob, 30, 11, { w: 9, part: 'back' });
+    drawChibi(ctx, { x: p.x, y: p.y + 4 + bob, chara: p.chara, color: p.color, scale: SCALE * 0.9, rot: Math.sin(time * 3 + p.x) * 0.15, ring: null, ringW: 0.1, alpha: 0.95 });
+    drawLifeRing(ctx, p.x, p.y - 14 + bob, 30, 11, { w: 9, part: 'front' });
     const rand = seeded(Math.round(p.x + p.y));
     foamBlob(ctx, p.x, p.y + 4, 40, rand);
     foamBlob(ctx, p.x - 26, p.y - 2, 26, rand);
     foamBlob(ctx, p.x + 28, p.y + 2, 24, rand);
   } else {
+    drawWhiteFlag(ctx, p.x - dir * 52, p.y + 6, time + p.x * 0.01, { scale: 1.1 });
     const H = drawChibi(ctx, { x: p.x - dir * 30, y: p.y + 8, chara: p.chara, color: p.color, scale: SCALE * 0.92, rot, ring: null, ringW: 0.1, alpha: 0.95 });
-    for (let k = 0; k < 3; k++) {
-      const a = time * 5 + (k / 3) * Math.PI * 2;
-      star(ctx, p.x - dir * 30 + dir * H * 0.78 + Math.cos(a) * 18, p.y - 20 + Math.sin(a) * 6, 6, '#ffcf33');
-    }
+    drawBirdsCircle(ctx, p.x - dir * 30 + dir * H * 0.78, p.y - 22, time + p.x * 0.01, { r: 22, ry: 7, n: 3, scale: 0.95 });
   }
   ctx.restore();
 }
@@ -1018,13 +1303,14 @@ export function drawStageThumb(canvas, stage, { chibis = [] } = {}) {
   canvas.height = Math.round(h * dpr);
   const ctx = canvas.getContext('2d');
   const s = Math.max(w / WORLD_W, h / WORLD_H) * 1.18;
-  const cy = C.y + 20;
+  const cy = tiltY(C.y + 20, WORLD_H) - 40;
   ctx.setTransform(s * dpr, 0, 0, s * dpr, (w / 2 - C.x * s) * dpr, (h / 2 - cy * s) * dpr);
   drawSumoBackground(ctx, stage);
+  toGround(ctx, WORLD_H);
   drawRopes(ctx, stage, 'back', { time: 0 });
   chibis.forEach((id, i) => {
     const x = C.x + (chibis.length === 1 ? 0 : (i / (chibis.length - 1) - 0.5) * 300);
-    drawChibi(ctx, { x, y: C.y + 110, chara: id, color: '#ffcf33', scale: SCALE * 2, ring: '#ffcf33', ringW: 62, faceLeft: x > C.x });
+    up(ctx, x, C.y + 110, () => drawChibi(ctx, { x, y: C.y + 110, chara: id, color: '#ffcf33', scale: SCALE * 2, ring: '#ffcf33', ringW: 62, faceLeft: x > C.x }));
   });
   drawRopes(ctx, stage, 'front', { time: 0 });
   if (stage.theme === 'roof') drawPostFlags(ctx, stage, { phase: 'blow', a: 0.3 }, 0.4);

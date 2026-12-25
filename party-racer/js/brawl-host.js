@@ -1,10 +1,19 @@
 // 彩彈大亂鬥的主機畫面：等候室（共用的 room.js）、比賽畫面、結果頒獎台。
 
-import { ARENAS, ARENA_W, ARENA_H, BRAWL, Match, arenaById, weaponById, POWERS } from './brawl.js';
+import { ARENAS, ARENA_W, ARENA_H, BRAWL, SP, Match, arenaById, weaponById, POWERS, specialOf } from './brawl.js';
+import { attachPost } from './post.js';
 import { FX, Ambient } from './fx.js';
+import { Quips } from './quips.js';
+import { KO_GAGS } from './gags.js';
+import { giveAwards, awardHTML } from './awards.js';
 import { playMove, markAttack } from './moves.js';
 import { brawlBotInput } from './brawl-ai.js';
-import { drawArena, drawArenaOverlay, drawArenaThumb, splat, drawFighter, drawFighterTag, drawBullet, drawPower } from './brawl-render.js';
+import {
+  drawArena, drawArenaOverlay, drawArenaThumb, splat, drawFighter, drawFighterTag, drawBullet, drawPower,
+  makeShadeLayer, makeObstacleSprite, crateStage, drawCrateShadow, drawPools, drawPads, drawLighting,
+  drawDowned, DOWN_TIME, drawZen, drawLob,
+  drawBossCone, drawBoss, drawChicken, drawBananas, drawMoyuStamp,
+} from './brawl-render.js';
 import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
@@ -14,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
 const TIMES = [1, 2, 3, 5];          // 比賽時間選項（分鐘）
 
-const G = { arenaId: ARENAS[0].id, minutes: 2 };
+const G = { arenaId: ARENAS[0].id, minutes: 2, gags: true };
 
 
 const room = createRoom({
@@ -23,19 +32,20 @@ const room = createRoom({
   loadSettings(saved) {
     if (ARENAS.some((a) => a.id === saved.arena)) G.arenaId = saved.arena;
     if (TIMES.includes(saved.minutes)) G.minutes = saved.minutes;
+    if (typeof saved.gags === 'boolean') G.gags = saved.gags;
   },
-  saveSettings: () => ({ arena: G.arenaId, minutes: G.minutes }),
-  lobbyInfo: () => ({ arena: G.arenaId, minutes: G.minutes }),
+  saveSettings: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags }),
+  lobbyInfo: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags }),
   slotSub: (p) => { const w = weaponById(p.weapon); return `${w.name} · ${w.type}`; },
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
   },
   onInput(p, m) {
-    p.input = { mx: m.mx, my: m.my, ax: m.ax, ay: m.ay, d: m.d };
+    p.input = { mx: m.mx, my: m.my, ax: m.ax, ay: m.ay, d: m.d, k: m.k };
     if (S.match) S.match.setInput(p.id, p.input);
   },
   onDrop(p) {
-    p.input = { mx: 0, my: 0, ax: 0, ay: 0, d: 0 };
+    p.input = { mx: 0, my: 0, ax: 0, ay: 0, d: 0, k: 0 };
     if (S.match) S.match.setInput(p.id, p.input);
   },
   onReady: setupLobbyExtras,
@@ -73,6 +83,19 @@ function setupLobbyExtras() {
     c.onclick = () => { G.minutes = m; room.saveSettings(); room.refreshLobby(); };
     tc.appendChild(c);
   }
+  // 搞笑突發事件：老闆巡視、雞亂跑、香蕉皮
+  const gc = $('gag-chips');
+  gc.innerHTML = '';
+  for (const [on, label, tip] of [[true, '開', '老闆巡視、雞亂跑、香蕉皮'], [false, '關', '只打彩彈']]) {
+    const c = document.createElement('button');
+    c.className = 'chip wide';
+    c.dataset.gags = on ? '1' : '0';
+    c.textContent = label;
+    c.title = tip;
+    c.setAttribute('role', 'radio');
+    c.onclick = () => { G.gags = on; room.saveSettings(); room.refreshLobby(); };
+    gc.appendChild(c);
+  }
   $('again-btn').onclick = startMatch;
   $('lobby-btn').onclick = () => { S.match = null; resetHud(); room.backToLobby(); };
   $('end-btn').onclick = () => { if (S.match) S.match.finish(); };
@@ -81,30 +104,44 @@ function setupLobbyExtras() {
 function refreshSettingsUI() {
   for (const b of $('track-list').children) b.classList.toggle('selected', b.dataset.id === G.arenaId);
   for (const c of $('time-chips').children) c.classList.toggle('selected', +c.dataset.min === G.minutes);
+  for (const c of $('gag-chips').children) c.classList.toggle('selected', (c.dataset.gags === '1') === G.gags);
   const a = arenaById(G.arenaId);
   $('track-info').innerHTML = `<b>${esc(a.name)}</b>　${esc(a.desc)}`;
 }
 
 // ── 比賽 ─────────────────────────────────────────────
 
-const flash = new Map();       // 被打中時閃白
+const flash = new Map();       // 被打中時閃白→打人者的顏色 { t, color }
+const hurt = new Map();        // 受擊後仰 { at, a, dmg }
+const stains = new Map();      // 身上沾到的漆
+const quips = new Quips();     // 角色吐槽泡泡
+const downs = [];              // 被擊倒、躺在地上的角色
 const fx = new FX();
 let ambient = null;
 const KO_WORDS = ['K.O.!', 'SPLAT!', 'POW!', '中彈！'];
 const feed = [];               // 擊倒訊息
 let lastTenShown = false;
+let clock = 0;                 // 畫面時間（比賽停格時也會走）
+let freeze = 0;                // 擊倒瞬間停格
+let slow = { t: 0, k: 1 };     // 慢動作
+let cam = null;                // 鏡頭拉近 { x, y, z, t, dur }
+const AMBIENT_OF = { shrine: ['petals', 0.8], rooftop: ['leaves', 0.5], harbor: ['leaves', 0.25], plaza: ['leaves', 0.2], ruins: ['sand', 0.35], jungle: ['leaves', 0.9] };
+const BG_OF = { shrine: '#d6c8aa', rooftop: '#7cc4cc', harbor: '#2b5f86', plaza: '#3a3440', ruins: '#5e5446', jungle: '#1d3a22' };
 
 function startMatch() {
   room.keepAwake();
   const entries = room.entries();
   if (!entries.length) return;
-  S.match = new Match(arenaById(G.arenaId), entries, G.minutes * 60, { botInput: brawlBotInput });
+  S.match = new Match(arenaById(G.arenaId), entries, G.minutes * 60, { botInput: brawlBotInput, gags: G.gags });
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
-  flash.clear();
+  flash.clear(); hurt.clear(); stains.clear(); downs.length = 0;
+  freeze = 0; slow = { t: 0, k: 1 }; cam = null;
   fx.clear();
-  ambient = new Ambient(S.match.arena.theme === 'shrine' ? 'petals' : 'leaves', { alpha: 0.85, density: S.match.arena.theme === 'shrine' ? 0.8 : 0.5 });
+  quips.clear();
+  const [amb, dens] = AMBIENT_OF[S.match.arena.theme] || AMBIENT_OF.rooftop;
+  ambient = new Ambient(amb, { alpha: 0.85, density: dens });
   feed.length = 0;
   $('hud-feed').innerHTML = '';
   lastTenShown = false;
@@ -114,11 +151,38 @@ function startMatch() {
   $('end-btn').classList.remove('hidden');
   show('h-race');
   resize();
+  post?.setLook(LOOK_OF[S.match.arena.theme] || 'sunny');
   room.refreshLobby();
 }
 
 let shotSfxAt = 0;
 const moveAt = new Map();          // 每個人上次放出招特效的時間
+const paintCtx = () => paint.getContext('2d');
+
+// 身上沾到漆：wu 是從畫面看的左右位置（0 左、1 右），畫的時候再依面向換算
+function addStain(id, color, a) {
+  const list = stains.get(id) || [];
+  const side = -Math.cos(a || 0);
+  list.push({ wu: 0.5 + side * 0.2 + (Math.random() - 0.5) * 0.22, v: 0.32 + Math.random() * 0.5, r: 0.07 + Math.random() * 0.06, color, seed: Math.floor(Math.random() * 1e6) });
+  while (list.length > 9) list.shift();
+  stains.set(id, list);
+}
+
+// 必殺技登場：畫面下方滑過一條角色插圖＋招式名（半透明、不擋畫面）
+function cutIn(p, sp) {
+  const box = $('h-race');
+  const el = document.createElement('div');
+  el.className = 'sp-cut';
+  el.style.setProperty('--pc', p.color);
+  el.innerHTML = `<span class="sp-art">${charaImg(p.chara, 'hold')}</span><span class="sp-txt"><small>${esc(p.name)}</small><b>${esc(sp.name)}</b></span>`;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 1500);
+}
+
+function zoomTo(x, y, z = 1.1, dur = 0.8) {
+  cam = { x, y, z, t: 0, dur };
+}
+
 function handleEvents() {
   const m = S.match;
   const byId = (id) => m.players.find((p) => p.id === id);
@@ -131,6 +195,7 @@ function handleEvents() {
       case 'go':
         bigText('開打！', 'go'); sfx.go();
         room.broadcast({ t: 'fx', k: 'go' });
+        quips.opening(m.players, 2);
         break;
       case 'shot': {
         const now = performance.now();
@@ -140,34 +205,39 @@ function handleEvents() {
         if (p && now - (moveAt.get(p.id) || -1e9) > 1300) {
           moveAt.set(p.id, now);
           markAttack('brawl' + p.id);
-          playMove(fx, p.chara, p.x + Math.cos(p.aim) * 22, p.y - 8 + Math.sin(p.aim) * 22, p.aim, { scale: 1 });
+          playMove(fx, p.chara, p.x + Math.cos(p.aim) * 26, p.y - 10 + Math.sin(p.aim) * 26, p.aim, { scale: 1.15 });
         }
         break;
       }
       case 'splat':
-        splat(paint.getContext('2d'), e.x, e.y, e.color, e.size);
+        if (e.zen) { fx.sparks(e.x, e.y, { n: 2, color: '#ffd86b', speed: 90, life: 0.25 }); break; }
+        splat(paintCtx(), e.x, e.y, e.color, e.size, Math.random, e.a);
         break;
       case 'hit': {
-        flash.set(e.id, 0.15);
         const by = byId(e.by);
-        if (e.x != null) fx.sparks(e.x, e.y - 14, { n: e.dmg > 30 ? 8 : 3, color: by ? by.color : '#ffd54f', dir: e.a, arc: 1.4, speed: 240, life: 0.3 });
-        if (e.dmg > 30) fx.float(e.x, e.y - 60, '-' + e.dmg, { size: 22, color: '#fbf1d8', life: 0.8, rise: 40 });
+        flash.set(e.id, { t: 0.18, color: by ? by.color : '#fff' });
+        hurt.set(e.id, { at: clock, a: e.a, dmg: e.dmg });
+        if (by) addStain(e.id, by.color, e.a);
+        if (e.x != null) fx.sparks(e.x, e.y - 20, { n: e.dmg > 30 ? 9 : 4, color: by ? by.color : '#ffd54f', dir: e.a, arc: 1.4, speed: 260, life: 0.3 });
+        if (e.dmg > 30) { fx.float(e.x, e.y - 76, '-' + e.dmg, { size: 24, color: '#fbf1d8', life: 0.8, rise: 40 }); fx.shake(4, 0.15); }
+        { const v = byId(e.id); if (v && v.hp > 0) quips.say(v.id, v.chara, 'hit', { chance: e.dmg > 30 ? 0.35 : 0.08 }); }
         room.sendTo(e.id, { t: 'fx', k: 'hit', dmg: e.dmg });
         break;
       }
       case 'dash': {
         const p = byId(e.id);
-        if (p) fx.dust(p.x, p.y + 14, { n: 4, color: S.match.arena.theme === 'shrine' ? '#e8dcbf' : '#eef0ea', speed: 50, size: 8 });
+        if (p) fx.dust(p.x, p.y + 16, { n: 5, color: m.arena.theme === 'shrine' ? '#e8dcbf' : '#eef0ea', speed: 60, size: 9 });
         break;
       }
       case 'respawn': {
         const p = byId(e.id);
-        if (p) { fx.ring(p.x, p.y + 14, { r0: 10, r1: 70, life: 0.5, w: 4, color: p.color, flat: 0.4 }); fx.stars(p.x, p.y - 20, { n: 5, color: '#fbf1d8', speed: 90 }); }
+        stains.delete(e.id);
+        if (p) { fx.ring(p.x, p.y + 16, { r0: 10, r1: 80, life: 0.5, w: 4, color: p.color, flat: 0.4 }); fx.stars(p.x, p.y - 24, { n: 5, color: '#fbf1d8', speed: 90 }); }
         break;
       }
       case 'bomb': {
-        const g = paint.getContext('2d');
-        for (let i = 0; i < 7; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.8; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, e.color, 1.2 + Math.random() * 1.6); }
+        const g = paintCtx();
+        for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.8; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, e.color, 1.2 + Math.random() * 1.6, Math.random, a); }
         fx.ring(e.x, e.y, { r0: 20, r1: e.r, life: 0.45, w: 7, color: e.color, flat: 0.7 });
         fx.ring(e.x, e.y, { r0: 10, r1: e.r * 0.7, life: 0.35, w: 4, flat: 0.7 });
         fx.pop(e.x, e.y, 'BOOM!', { r: 52, fill: '#ffcf33', color: '#e23a2c', life: 0.8, dy: -40 });
@@ -176,10 +246,66 @@ function handleEvents() {
         sfx.bump();
         break;
       }
+      case 'special': {
+        const p = byId(e.id);
+        if (!p) break;
+        const sp = specialOf(p.chara);
+        cutIn(p, sp);
+        quips.say(p.id, p.chara, 'special');
+        sfx.whoosh();
+        markAttack('brawl' + p.id);
+        playMove(fx, p.chara, p.x + Math.cos(e.a) * 30, p.y - 14 + Math.sin(e.a) * 30, e.a, { scale: 1.6 });
+        fx.ring(p.x, p.y + 10, { r0: 16, r1: 120, life: 0.5, w: 6, color: sp.color, flat: 0.6 });
+        fx.stars(p.x, p.y - 40, { n: 8, color: sp.color, speed: 160 });
+        if (e.kind === 'zen') fx.ring(p.x, p.y + 10, { r0: 20, r1: SP.zen.r, life: 0.6, w: 8, color: '#f3c93e', flat: 0.8 });
+        if (e.kind === 'pierce') fx.pop(p.x + Math.cos(e.a) * 40, p.y, 'HOME RUN!', { r: 46, fill: '#fbf1d8', color: p.color, life: 0.8, dy: -70 });
+        fx.shake(6, 0.2);
+        room.sendTo(p.id, { t: 'fx', k: 'special', name: sp.name, me: 1 });
+        break;
+      }
+      case 'nova':
+        fx.ring(e.x, e.y, { r0: 20, r1: 150, life: 0.35, w: 5, color: '#f4efe2', flat: 0.7 });
+        break;
+      case 'sleepBomb': {
+        const g = paintCtx();
+        for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.6; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, '#a259ff', 1 + Math.random(), Math.random, a); }
+        fx.ring(e.x, e.y, { r0: 20, r1: e.r, life: 0.5, w: 7, color: '#a259ff', flat: 0.75 });
+        fx.pop(e.x, e.y, 'Zzz…', { r: 44, fill: '#d9b8ff', color: '#3b2470', life: 0.9, dy: -50 });
+        fx.debris(e.x, e.y, { n: 16, colors: ['#fbf8f0', '#e8e0ff'], speed: 220, up: 300, size: 6 });
+        fx.shake(8, 0.3);
+        sfx.bump();
+        break;
+      }
+      case 'sleep':
+        room.sendTo(e.id, { t: 'fx', k: 'sleep' });
+        break;
+      case 'crate': {
+        fx.debris(e.x, e.y, { n: 16, colors: ['#c9965a', '#8a5a2b', '#a8743e'], speed: 240, up: 320, size: 7 });
+        fx.dust(e.x, e.y + 10, { n: 8, color: '#e8dcbf', speed: 90, size: 14 });
+        fx.pop(e.x, e.y - 20, 'CRACK!', { r: 34, fill: '#c9965a', color: '#fbf1d8', life: 0.6, dy: -40 });
+        fx.shake(6, 0.2);
+        sfx.bump();
+        break;
+      }
+      case 'crateBack':
+        fx.dust(e.x, e.y + 10, { n: 6, color: '#e8dcbf', speed: 50, size: 12 });
+        break;
+      case 'jump': {
+        fx.ring(e.x, e.y + 6, { r0: 10, r1: 60, life: 0.35, w: 5, color: '#ffcf33', flat: 0.55 });
+        fx.dust(e.x, e.y + 8, { n: 5, color: '#eef0ea', speed: 80, size: 10 });
+        sfx.spin();
+        break;
+      }
+      case 'land': {
+        fx.ring(e.x, e.y + 16, { r0: 12, r1: BRAWL.stompR + 20, life: 0.35, w: 5, color: e.color, flat: 0.45 });
+        fx.dust(e.x, e.y + 16, { n: 8, color: '#eef0ea', speed: 120, size: 12 });
+        fx.shake(5, 0.18);
+        break;
+      }
       case 'streak': {
         const p = byId(e.id);
         if (!p) break;
-        fx.float(p.x, p.y - 110, e.text, { size: 32, color: e.n >= 5 ? '#d9b8ff' : '#ffcf33', life: 1.6, rise: 50 });
+        fx.float(p.x, p.y - 130, e.text, { size: 32, color: e.n >= 5 ? '#d9b8ff' : '#ffcf33', life: 1.6, rise: 50 });
         if (e.n >= 3) banner(`${p.name} ${e.text}`, e.n >= 5 ? 'finish' : '');
         room.sendTo(p.id, { t: 'fx', k: 'streak', text: e.text });
         break;
@@ -187,16 +313,30 @@ function handleEvents() {
       case 'shutdown': {
         const p = byId(e.id), v = byId(e.victim);
         if (p && v) toast(`${p.name} 終結了 ${v.name} 的 ${e.n} 連殺！`, p.color);
-        if (p) fx.float(p.x, p.y - 140, '終結！', { size: 28, color: '#ff8a4c', life: 1.4 });
+        if (p) fx.float(p.x, p.y - 160, '終結！', { size: 28, color: '#ff8a4c', life: 1.4 });
         break;
       }
       case 'ko': {
         const v = byId(e.id), k = byId(e.by);
-        splat(paint.getContext('2d'), e.x, e.y, e.color, 3.2);
-        fx.pop(e.x, e.y, KO_WORDS[Math.floor(Math.random() * KO_WORDS.length)], { r: 40, fill: e.color, color: '#fbf1d8', life: 0.8, dy: -60 });
+        const g = paintCtx();
+        splat(g, e.x, e.y + 10, e.color, 2.6, Math.random, e.a);
+        fx.pop(e.x, e.y, KO_WORDS[Math.floor(Math.random() * KO_WORDS.length)], { r: 40, fill: e.color, color: '#fbf1d8', life: 0.8, dy: -80 });
         fx.debris(e.x, e.y, { n: 10, colors: [e.color, '#fbf1d8'], speed: 200, up: 300 });
-        fx.shake(7, 0.25);
+        fx.shake(8, 0.25);
         sfx.bump();
+        // 倒地的角色（身上的漆也帶著，再多潑兩坨）
+        const dir = Math.cos(e.a || 0) >= 0 ? 1 : -1;
+        const st = [...(stains.get(e.id) || [])];
+        for (let i = 0; i < 3; i++) st.push({ wu: 0.3 + Math.random() * 0.4, v: 0.3 + Math.random() * 0.5, r: 0.12 + Math.random() * 0.06, color: e.color, seed: Math.floor(Math.random() * 1e6) });
+        if (k) quips.say(k.id, k.chara, 'ko', { chance: k.streak >= 2 ? 1 : undefined });
+        quips.say(v.id, v.chara, 'out');
+        downs.push({ id: v.id, gag: KO_GAGS[Math.floor(Math.random() * KO_GAGS.length)], chara: v.chara, x: e.x, y: e.y, a: e.a || 0, paint: e.color, start: clock, stains: st.map((s) => ({ ...s, u: dir < 0 ? 1 - s.wu : s.wu })) });
+        stains.delete(e.id);
+        hurt.delete(e.id);
+        // 打擊感：停格一下；用必殺技、連殺或最後 10 秒的擊倒再加慢動作和鏡頭拉近
+        freeze = Math.max(freeze, 0.07);
+        const big = (k && k.streak >= 2) || ['homing', 'pierce', 'nova', 'barrage', 'sleep'].includes(e.weapon) || m.timeLeft() <= 10;
+        if (big) { slow = { t: 0.45, k: 0.3 }; zoomTo(e.x, e.y, 1.12, 0.9); freeze = 0.1; }
         addFeed(k, v);
         if (k) room.sendTo(k.id, { t: 'fx', k: 'ko', name: v.name });
         room.sendTo(v.id, { t: 'fx', k: 'down', name: k ? k.name : '' });
@@ -209,12 +349,64 @@ function handleEvents() {
         sfx.lap();
         room.sendTo(e.id, { t: 'fx', k: 'power', kind: e.kind });
         if (p && !p.bot) toast(`${p.name} 撿到 ${POWERS[e.kind].name}！`, p.color);
+        if (p) quips.say(p.id, p.chara, 'item');
+        break;
+      }
+      // ── 搞笑突發事件 ──
+      case 'boss':
+        banner('老闆來巡視了！別站著不動 👀');
+        sfx.whoosh();
+        room.broadcast({ t: 'fx', k: 'boss' });
+        break;
+      case 'bossLook':
+        fx.pop(e.x + 30, e.y - 150, '嗯？', { r: 26, fill: '#fbf1d8', color: '#1b1a1f', dy: -10, life: 0.7 });
+        break;
+      case 'caught': {
+        const p = byId(e.id);
+        fx.pop(e.x, e.y - 70, '摸魚被抓！', { r: 42, fill: '#e23a2c', color: '#fbf1d8', dy: -60, life: 0.9 });
+        sfx.bump();
+        if (p) {
+          quips.say(p.id, p.chara, 'hit', { force: true });
+          if (!p.bot) toast(`${p.name} 摸魚被老闆抓到，變慢 3 秒！`, p.color);
+          room.sendTo(p.id, { t: 'fx', k: 'moyu' });
+        }
+        break;
+      }
+      case 'chickenIn':
+        toast('🐔 一隻雞跑進場了！打中牠必殺氣 +35');
+        break;
+      case 'chicken': {
+        const by = byId(e.by);
+        fx.debris(e.x, e.y, { n: 16, colors: ['#ffffff', '#f2efe6', '#ffcf33'], speed: 240, up: 280 });
+        fx.stars(e.x, e.y - 20, { n: 6, color: '#ffcf33' });
+        fx.pop(e.x, e.y - 30, '咕咕咕！', { r: 36, fill: '#fbf1d8', color: '#e23a2c', dy: -60 });
+        sfx.pickup();
+        if (by) {
+          quips.say(by.id, by.chara, 'item', { force: true });
+          if (!by.bot) toast(`${by.name} 打中雞！必殺氣 +35`, by.color);
+          room.sendTo(by.id, { t: 'fx', k: 'chicken' });
+        }
+        break;
+      }
+      case 'banana':
+        fx.stars(e.x, e.y, { n: 4, color: '#ffdf4a', speed: 70 });
+        break;
+      case 'slip': {
+        const p = byId(e.id);
+        fx.pop(e.x, e.y - 50, '滑～！', { r: 32, fill: '#ffdf4a', color: '#1b1a1f', dy: -50 });
+        fx.stars(e.x, e.y - 30, { n: 5, color: '#ffdf4a', speed: 120 });
+        sfx.whoosh();
+        if (p) {
+          quips.say(p.id, p.chara, 'hit', { force: true });
+          room.sendTo(p.id, { t: 'fx', k: 'slip' });
+        }
         break;
       }
       case 'done':
         $('end-btn').classList.add('hidden');
         banner('時間到！', 'finish');
         sfx.finish();
+        { const w = m.standings()[0]; if (w) quips.say(w.id, w.chara, 'win', { force: true }); }
         setTimeout(showResults, 1600);
         break;
       default:
@@ -235,14 +427,14 @@ function addFeed(k, v) {
     : `<b style="color:${v.color}">${esc(v.name)}</b> 被擊倒`;
   const box = $('hud-feed');
   box.prepend(el);
-  while (box.children.length > 5) box.lastChild.remove();
-  setTimeout(() => el.remove(), 6000);
+  while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => el.remove(), 5000);
 }
 
 function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
-  const list = S.match.results();
+  const list = giveAwards('brawl', S.match.results());
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
@@ -254,15 +446,15 @@ function showResults() {
     const el = document.createElement('div');
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
-    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>` +
-      `<div class="pod-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
+    el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>${awardHTML(r.award)}` +
+      `<div class="pod-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}${r.specials ? `・必殺 ${r.specials}` : ''}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
     pod.appendChild(el);
   }
   $('results-table').innerHTML = list.slice(3).map((r) => `
     <div class="res-row" style="--pc:${r.color}">
       <div class="res-place">${r.place}</div>
       <div class="res-face">${charaImg(r.chara, 'face')}</div>
-      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(weaponById(r.weapon).name)}</div></div>
+      <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(weaponById(r.weapon).name)}</div></div>${awardHTML(r.award, 'award sm')}
       <div class="res-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}</div>
     </div>`).join('');
   $('results').classList.remove('hidden');
@@ -273,8 +465,12 @@ function showResults() {
 
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
-const bg = document.createElement('canvas');      // 場地（畫一次）
+const post = attachPost(canvas);                    // 後製光影（WebGL；不支援或太慢會自己關）
+const LOOK_OF = { harbor: 'dusk', ruins: 'dusk', jungle: 'jungle' };
+const bg = document.createElement('canvas');      // 地面（畫一次）
 const paint = document.createElement('canvas');   // 地上的彩漆（一直累積）
+let shade = null;                                 // 障礙物的影子（疊在彩漆上面）
+let sprites = new Map();                          // 障礙物小圖（木箱依破損程度各一張）
 let view = null;
 
 function resize() {
@@ -294,6 +490,8 @@ function resize() {
   b.setTransform(k, 0, 0, k, 0, 0);
   drawArena(b, S.match.arena);
   paint.getContext('2d').setTransform(k, 0, 0, k, 0, 0);
+  shade = makeShadeLayer(S.match.arena, k);
+  sprites = new Map();
 }
 window.addEventListener('resize', () => {
   if (!S.match || !view) return;
@@ -304,33 +502,118 @@ window.addEventListener('resize', () => {
   paint.getContext('2d').drawImage(keep, 0, 0, ARENA_W, ARENA_H);
 });
 
+function spriteOf(o) {
+  const stage = o.breakable ? crateStage(o) : 0;
+  const key = o.idx * 4 + stage;
+  let sp = sprites.get(key);
+  if (!sp) { sp = makeObstacleSprite(o, view.k * 1.25, stage); sprites.set(key, sp); }
+  return sp;
+}
+
 function render(dt) {
   const m = S.match;
+  clock += dt;
   fx.update(dt);
+  quips.update(dt);
   if (ambient) ambient.update(dt);
   const [sx, sy] = fx.shakeOffset();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = m.arena.theme === 'shrine' ? '#d6c8aa' : '#7cc4cc';
+  ctx.fillStyle = BG_OF[m.arena.theme] || BG_OF.rooftop;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const mm = [...view.m];
   mm[4] += sx * view.dpr; mm[5] += sy * view.dpr;
   ctx.setTransform(...mm);
+  // 鏡頭拉近（擊倒的瞬間）
+  if (cam) {
+    cam.t += dt;
+    const u = cam.t / cam.dur;
+    if (u >= 1) cam = null;
+    else {
+      const z = 1 + (cam.z - 1) * Math.sin(Math.min(1, u * 1.6) * Math.PI / 2) * (u > 0.6 ? 1 - (u - 0.6) / 0.4 : 1);
+      ctx.translate(cam.x, cam.y); ctx.scale(z, z); ctx.translate(-cam.x, -cam.y);
+    }
+  }
+  const res = view.s * view.dpr * 1.2;
   ctx.drawImage(bg, 0, 0, ARENA_W, ARENA_H);
   ctx.drawImage(paint, 0, 0, ARENA_W, ARENA_H);
+  drawPools(ctx, m.pools, clock);
+  ctx.drawImage(shade, 0, 0, ARENA_W, ARENA_H);
+  drawPads(ctx, m.pads, m.time);
+  for (const p of m.players) if (p.alive) drawZen(ctx, p, m.time);
+  for (const o of m.obstacles) if (o.breakable && !o.broken) drawCrateShadow(ctx, o);
   fx.drawGround(ctx);
   for (const pw of m.powers) drawPower(ctx, pw, m.time);
-  const alive = m.players.filter((p) => p.alive).sort((a, b) => a.y - b.y);
-  for (const p of alive) {
-    const f = flash.get(p.id) || 0;
-    drawFighter(ctx, p, m.time, { hitFlash: f });
-    if (f > 0) flash.set(p.id, Math.max(0, f - dt));
+  if (m.bananas.length) drawBananas(ctx, m.bananas, clock);
+  if (m.boss) drawBossCone(ctx, m.boss, clock);
+
+  // 障礙物、角色、倒地的角色：依前後（y）排好再畫，角色走到障礙物後面就會被擋住
+  const items = [];
+  for (const o of m.obstacles) {
+    if (o.broken) continue;
+    const sp = spriteOf(o);
+    if (sp.h > 0 && (o.r || o.w)) items.push({ y: sp.sortY, o, sp });
   }
+  const alive = m.players.filter((p) => p.alive);
+  for (const p of alive) if (!p.jump) items.push({ y: p.y, p });
+  if (m.boss) items.push({ y: m.boss.y, boss: m.boss });
+  if (m.chicken) items.push({ y: m.chicken.y, chicken: m.chicken });
+  for (let i = downs.length - 1; i >= 0; i--) {
+    const d = downs[i];
+    d.age = clock - d.start;
+    if (d.age > DOWN_TIME) { downs.splice(i, 1); continue; }
+    if (!d.landed && d.age > 0.38) {
+      d.landed = true;
+      fx.dust(d.x + Math.cos(d.a) * 46, d.y + 20, { n: 6, color: '#eef0ea', speed: 70, size: 11 });
+    }
+    items.push({ y: d.y + 4, d });
+  }
+  items.sort((a, b) => a.y - b.y);
+  const drawP = (p, ghost = false) => {
+    const f = flash.get(p.id);
+    const h = hurt.get(p.id);
+    const hk = h ? (clock - h.at) / 0.34 : 1;
+    if (h && hk >= 1) hurt.delete(p.id);
+    drawFighter(ctx, p, m.time, {
+      hitFlash: f ? f.t : 0, flashColor: f ? f.color : '#fff', hurt: h && hk < 1 ? { k: hk, a: h.a, dmg: h.dmg } : null,
+      stains: stains.get(p.id), res, ghost,
+    });
+  };
+  for (const it of items) {
+    if (it.o) {
+      // 剛被打的木箱抖一下
+      const shake = it.o.breakable && m.time - it.o.hitAt < 0.1 ? (Math.random() - 0.5) * 5 : 0;
+      ctx.drawImage(it.sp.c, it.sp.x + shake, it.sp.y, it.sp.w, it.sp.h);
+    } else if (it.p) drawP(it.p);
+    else if (it.boss) drawBoss(ctx, it.boss, clock);
+    else if (it.chicken) drawChicken(ctx, it.chicken, clock);
+    else drawDowned(ctx, it.d, { res });
+  }
+  // 被障礙物擋住的角色畫一個半透明的輪廓（不會找不到自己）
+  for (const p of alive) {
+    if (p.jump) continue;
+    const top = (p._tagY ?? p.y - 100) + 10, bottom = p.y + 18;
+    const hidden = items.some((it) => it.o && it.y > p.y && it.sp.x < p.x + 30 && it.sp.x + it.sp.w > p.x - 30 && it.sp.y < bottom && it.sp.y + it.sp.h > top);
+    if (hidden) drawP(p, true);
+  }
+  for (const [id, f] of flash) { f.t -= dt; if (f.t <= 0) flash.delete(id); }
+  // 空中：跳起來的人、子彈、飛行中的枕頭
+  for (const p of alive) if (p.jump) drawP(p);
   for (const b of m.bullets) drawBullet(ctx, b);
+  for (const l of m.lobs) drawLob(ctx, l, m.time);
   drawArenaOverlay(ctx, m.arena);
+  drawLighting(ctx, m.arena.theme);
   const order = m.standings();
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
   for (const p of alive) drawFighterTag(ctx, p, rank.get(p.id));
+  for (const p of alive) if (m.time < p.caughtUntil) drawMoyuStamp(ctx, p, (p.caughtUntil - m.time) / BRAWL.bossCatch, clock);
   fx.drawAir(ctx);
+  // 吐槽泡泡：活著的人在名牌上面，剛被打倒的在倒地的地方
+  quips.draw(ctx, (id) => {
+    const p = m.players.find((q) => q.id === id);
+    if (p && p.alive && !p.jump) return { x: p.x, y: (p._tagY ?? p.y - 96) - 6 };
+    const d = downs.find((q) => q.id === id);
+    return d ? { x: d.x, y: d.y - 50 } : null;
+  }, { size: 21, bounds: { w: ARENA_W, h: ARENA_H } });
   if (ambient) ambient.draw(ctx);
 }
 
@@ -362,6 +645,17 @@ function updateHud(now) {
     return el;
   });
   $('hud-standings').replaceChildren(...rows);
+  // 有角色走到排行榜、擊倒訊息底下時，它們變得更透明
+  for (const id of ['hud-standings', 'hud-feed']) {
+    const el = $(id);
+    const r = el.getBoundingClientRect();
+    const under = r.width > 0 && m.players.some((p) => {
+      if (!p.alive) return false;
+      const x = view.ox + p.x * view.s, y = view.oy + p.y * view.s;
+      return x > r.left - 30 && x < r.right + 30 && y > r.top - 20 && y < r.bottom + 90 * view.s;
+    });
+    el.classList.toggle('peek', under);
+  }
 }
 
 let statusAt = 0;
@@ -380,6 +674,7 @@ function sendStatus(now) {
       dead: p.alive ? 0 : Math.max(1, Math.ceil(p.respawnAt - m.time)),
       dash: Math.round((p.dashCd / BRAWL.dashCd) * 100) / 100,
       rapid: m.time < p.rapidUntil ? 1 : 0, speed: m.time < p.speedUntil ? 1 : 0, tri: m.time < p.tripleUntil ? 1 : 0, stk: p.streak,
+      sp: Math.floor(p.sp) / BRAWL.spMax, zz: m.time < p.sleepUntil ? 1 : 0, zen: m.time < p.zenUntil ? 1 : 0, bar: m.time < p.barrageUntil ? 1 : 0,
     });
   });
 }
@@ -393,7 +688,11 @@ function frame(now) {
   last = now;
   if ((S.phase === 'play' || S.phase === 'results') && S.match && view) {
     if (S.phase === 'play') {
-      acc += dt;
+      if (freeze > 0) freeze -= dt;
+      else {
+        if (slow.t > 0) slow.t -= dt;
+        acc += dt * (slow.t > 0 ? slow.k : 1);
+      }
       let n = 0;
       while (acc >= STEP && n < 6) { S.match.step(STEP); acc -= STEP; n++; }
       if (n === 6) acc = 0;
@@ -401,6 +700,7 @@ function frame(now) {
       sendStatus(now);
     }
     render(dt);
+    post?.render(now);
     updateHud(now);
   }
   requestAnimationFrame(frame);

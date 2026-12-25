@@ -4,111 +4,336 @@
 import { WORLD_W, WORLD_H, COURT, GYM, MID_X, MID_Y, DODGE, TEAMS, SPECIALS } from './dodge.js';
 import { INK, drawChibi, chibiGrip, flipFor, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
 import { charaImage, charaById } from './characters.js';
+import { toGround, tiltY, upright, TILT } from './oblique.js';
 
 export const SCALE = 0.27;
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
 const COMIC = '"Bangers", ' + FONT;
 
-// 背景（不會變，畫一次）
+// ── 2.5D 體育館 ─────────────────────────────────────
+// 地板往後倒（見 oblique.js），畫面上方是後牆：兩隊的啦啦隊看台、LED 廣告板、藍色牆墊。
+// 籃球架是站著的東西，跟人一起排前後（drawHoop）。
+
+const WALL_Y = 8;                        // 後牆在世界座標的哪條線（地板從這裡開始）
+export const HOOPS = [{ side: -1, x: GYM.l - 6, y: MID_Y }, { side: 1, x: GYM.r + 6, y: MID_Y }];
+
+// 整個背景（不會變，畫一次）：現在的座標要是畫面座標（跟世界一樣大）
+export function drawGymScene(ctx) {
+  drawGymWall(ctx);
+  ctx.save();
+  toGround(ctx, WORLD_H);
+  drawGym(ctx);
+  ctx.restore();
+}
+
+// 後牆（畫面座標）
+function drawGymWall(ctx) {
+  const rand = seeded(57);
+  const base = tiltY(WALL_Y, WORLD_H);
+  ctx.save();
+  // 看台：一排一排往上退，越上面越小、越暗
+  const rows = 7, top = -6, rail = base - 74;
+  const rowY = (i) => top + (rail - top) * Math.pow(i / rows, 0.9);
+  ctx.fillStyle = '#1f1d27';
+  ctx.fillRect(-300, -300, WORLD_W + 600, base + 300);
+  const skins = ['#f2c6a0', '#e8b48a', '#c98f62', '#f6d3b3', '#a8754e'];
+  for (let i = 0; i < rows; i++) {
+    const y0 = rowY(i), y1 = rowY(i + 1), h = y1 - y0;
+    const dark = 0.55 + 0.45 * (i / rows);
+    // 階梯：座位面＋立面
+    ctx.fillStyle = shade('#3a3846', dark);
+    ctx.fillRect(-300, y0, WORLD_W + 600, h);
+    ctx.fillStyle = shade('#2a2833', dark);
+    ctx.fillRect(-300, y1 - h * 0.28, WORLD_W + 600, h * 0.28);
+    // 觀眾：左半紅隊、右半藍隊的球迷，偶爾舉牌、舉手
+    const sz = 5 + h * 0.36, step = sz * 2.05;
+    for (let x = -10 + (i % 2) * step * 0.5; x < WORLD_W + 10; x += step * (0.85 + rand() * 0.4)) {
+      if (rand() < 0.08) continue;
+      const red = x < MID_X + (rand() - 0.5) * 160;
+      const shirt = rand() < 0.7 ? (red ? '#e23a2c' : '#2a5db0') : ['#ffcf33', '#fbf1d8', '#3fa34d', '#f5891f'][Math.floor(rand() * 4)];
+      const hy = y1 - h * 0.28 - sz * 1.35 + rand() * 2;
+      ctx.globalAlpha = dark;
+      // 身體
+      ctx.fillStyle = shirt;
+      ctx.beginPath(); ctx.roundRect(x - sz * 0.95, hy + sz * 0.7, sz * 1.9, sz * 1.5, sz * 0.5); ctx.fill();
+      // 舉手
+      if (rand() < 0.22) {
+        ctx.strokeStyle = shirt; ctx.lineWidth = sz * 0.5; ctx.lineCap = 'round';
+        const side = rand() < 0.5 ? -1 : 1;
+        ctx.beginPath(); ctx.moveTo(x + side * sz * 0.7, hy + sz); ctx.lineTo(x + side * sz * 1.2, hy - sz * 0.9); ctx.stroke();
+      }
+      // 頭
+      ctx.fillStyle = skins[Math.floor(rand() * skins.length)];
+      ctx.beginPath(); ctx.arc(x, hy, sz * 0.72, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = ['#2b2018', '#4a3426', '#1b1a1f', '#7a4a20'][Math.floor(rand() * 4)];
+      ctx.beginPath(); ctx.arc(x, hy - sz * 0.18, sz * 0.72, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+      // 加油牌
+      if (i > 1 && rand() < 0.07) {
+        const words = red ? ['紅隊加油', 'GO!', '必勝'] : ['藍隊加油', 'GO!', '衝啊'];
+        const w = words[Math.floor(rand() * words.length)];
+        const bw = sz * (w.length > 2 ? 5.2 : 3.4), bh = sz * 1.8;
+        ctx.globalAlpha = Math.min(1, dark + 0.1);
+        ctx.save(); ctx.translate(x, hy - sz * 1.2); ctx.rotate((rand() - 0.5) * 0.25);
+        ctx.fillStyle = '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+        ctx.fillRect(-bw / 2, -bh / 2, bw, bh); ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+        ctx.fillStyle = red ? '#e23a2c' : '#2a5db0';
+        ctx.font = `900 ${Math.round(bh * 0.62)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(w, 0, 1);
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 兩隊的大旗子掛在看台前
+  for (const [x, c, t] of [[MID_X - 470, '#e23a2c', '紅'], [MID_X + 470, '#2a5db0', '藍']]) {
+    ctx.save();
+    ctx.translate(x, rail - 92);
+    ctx.scale(0.9, 0.9);
+    ctx.fillStyle = 'rgba(27,26,31,0.35)';
+    ctx.beginPath(); ctx.moveTo(-52, 4); ctx.lineTo(58, 4); ctx.lineTo(58, 62); ctx.lineTo(4, 82); ctx.lineTo(-52, 62); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = c; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-56, 0); ctx.lineTo(56, 0); ctx.lineTo(56, 58); ctx.lineTo(0, 78); ctx.lineTo(-56, 58); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fbf1d8';
+    ctx.font = `900 40px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(t, 0, 32);
+    ctx.restore();
+  }
+  // 欄杆
+  ctx.fillStyle = '#9aa3b2';
+  ctx.fillRect(-300, rail - 6, WORLD_W + 600, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(-300, rail - 6, WORLD_W + 600, 1.5);
+  for (let x = 20; x < WORLD_W; x += 80) { ctx.fillStyle = '#7d8695'; ctx.fillRect(x, rail - 6, 3, 10); }
+  // LED 廣告板
+  const ad0 = rail, ad1 = rail + 30;
+  ctx.fillStyle = '#15141b';
+  ctx.fillRect(-300, ad0, WORLD_W + 600, ad1 - ad0);
+  const ads = [['PARTY ★ DODGE', '#ffcf33'], ['熱血體育館', '#fbf1d8'], ['加班也要贏', '#ff8a3d'], ['今晚不下班', '#7fd4ff']];
+  ctx.font = `900 19px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0, x = 120; x < WORLD_W; i++, x += 300) {
+    const [t, c] = ads[i % ads.length];
+    ctx.fillStyle = c; ctx.globalAlpha = 0.92;
+    ctx.fillText(t, x, (ad0 + ad1) / 2 + 1);
+    ctx.globalAlpha = 0.18;
+    ctx.fillRect(x - 140, ad0 + 3, 280, ad1 - ad0 - 6);
+  }
+  ctx.globalAlpha = 1;
+  // LED 點點的紋路
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let y = ad0 + 2; y < ad1; y += 3) ctx.fillRect(-300, y, WORLD_W + 600, 1);
+  // 藍色牆墊（一塊一塊，上緣亮、下緣暗）
+  const pad0 = ad1;
+  const g = ctx.createLinearGradient(0, pad0, 0, base);
+  g.addColorStop(0, '#3b72c8'); g.addColorStop(0.5, '#2a5db0'); g.addColorStop(1, '#1d468a');
+  ctx.fillStyle = g;
+  ctx.fillRect(-300, pad0, WORLD_W + 600, base - pad0);
+  ctx.strokeStyle = 'rgba(15,25,50,0.55)'; ctx.lineWidth = 2;
+  for (let x = 40; x < WORLD_W; x += 120) { ctx.beginPath(); ctx.moveTo(x, pad0 + 3); ctx.lineTo(x, base); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fillRect(-300, pad0, WORLD_W + 600, 3);
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-300, pad0); ctx.lineTo(WORLD_W + 300, pad0); ctx.moveTo(-300, base); ctx.lineTo(WORLD_W + 300, base); ctx.stroke();
+  // 牆上的掛鐘
+  ctx.save();
+  ctx.translate(MID_X, pad0 + (base - pad0) * 0.5);
+  ctx.fillStyle = '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -10); ctx.moveTo(0, 0); ctx.lineTo(7, 3); ctx.stroke();
+  ctx.restore();
+  // 天花板的燈照在看台上
+  for (const x of [260, 800, 1340]) {
+    const lg = ctx.createRadialGradient(x, rail - 30, 10, x, rail - 30, 260);
+    lg.addColorStop(0, 'rgba(255,240,200,0.28)'); lg.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(x - 260, -10, 520, rail + 10);
+  }
+  ctx.restore();
+}
+
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * k), g = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k);
+  return `rgb(${r},${g},${b})`;
+}
+
+// 地板（世界座標）
 export function drawGym(ctx) {
   const rand = seeded(41);
   ctx.save();
-  // 看台：深色＋彩色網點人頭
-  ctx.fillStyle = '#2b2a30';
-  ctx.fillRect(-300, -300, WORLD_W + 600, WORLD_H + 600);
+  // 兩邊的看台（從上往下看的階梯，越外面越高）
+  ctx.fillStyle = '#24222c';
+  ctx.fillRect(-300, WALL_Y, WORLD_W + 600, WORLD_H + 300);
   const crowd = ['#e23a2c', '#2a5db0', '#ffcf33', '#fbf1d8', '#3fa34d', '#f5891f'];
-  for (let y = -280; y < WORLD_H + 280; y += 15) {
-    for (let x = -280 + ((y / 15) % 2) * 7; x < WORLD_W + 280; x += 15) {
-      if (x > GYM.l - 30 && x < GYM.r + 30 && y > GYM.t - 30 && y < GYM.b + 30) continue;
+  for (let y = WALL_Y + 10; y < WORLD_H + 280; y += 17) {
+    for (let x = -280 + ((y / 17) % 2) * 8; x < WORLD_W + 280; x += 16) {
+      if (x > GYM.l - 34 && x < GYM.r + 34) continue;
       const c = crowd[Math.floor(rand() * crowd.length)];
       ctx.fillStyle = c; ctx.globalAlpha = 0.45 + rand() * 0.4;
-      ctx.beginPath(); ctx.arc(x + rand() * 3, y + rand() * 3, 4 + rand() * 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + rand() * 3, y + rand() * 3, 5 + rand() * 2.5, 6 + rand() * 2, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
   ctx.globalAlpha = 1;
-  // 牆邊的藍色軟墊
-  ctx.fillStyle = '#2a5db0'; ctx.strokeStyle = INK; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.roundRect(GYM.l - 26, GYM.t - 26, GYM.r - GYM.l + 52, GYM.b - GYM.t + 52, 18); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(27,26,31,0.45)'; ctx.lineWidth = 2;
-  for (let x = GYM.l; x < GYM.r; x += 120) {
-    ctx.beginPath(); ctx.moveTo(x, GYM.t - 26); ctx.lineTo(x, GYM.t); ctx.moveTo(x, GYM.b); ctx.lineTo(x, GYM.b + 26); ctx.stroke();
-  }
-  for (let y = GYM.t; y < GYM.b; y += 120) {
-    ctx.beginPath(); ctx.moveTo(GYM.l - 26, y); ctx.lineTo(GYM.l, y); ctx.moveTo(GYM.r, y); ctx.lineTo(GYM.r + 26, y); ctx.stroke();
-  }
-  // 木頭地板：一條條木紋
+  // 地板（後牆到前面）：木頭
   ctx.save();
-  ctx.beginPath(); ctx.rect(GYM.l, GYM.t, GYM.r - GYM.l, GYM.b - GYM.t); ctx.clip();
-  const woods = ['#e9b877', '#e2ad69', '#eec084', '#dca462'];
-  for (let y = GYM.t, i = 0; y < GYM.b; y += 26, i++) {
-    let x = GYM.l - rand() * 200;
-    while (x < GYM.r) {
+  ctx.beginPath(); ctx.rect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y); ctx.clip();
+  const woods = ['#e9b877', '#e2ad69', '#eec084', '#dca462', '#e6b26f'];
+  for (let y = WALL_Y, i = 0; y < GYM.b + 26; y += 26, i++) {
+    let x = GYM.l - 26 - rand() * 200;
+    while (x < GYM.r + 26) {
       const w = 160 + rand() * 200;
       ctx.fillStyle = woods[Math.floor(rand() * woods.length)];
       ctx.fillRect(x, y, w, 26);
       ctx.strokeStyle = 'rgba(120,70,20,0.35)'; ctx.lineWidth = 1.2;
       ctx.strokeRect(x, y, w, 26);
-      // 木紋
       ctx.strokeStyle = 'rgba(120,70,20,0.18)';
       ctx.beginPath(); ctx.moveTo(x + 10, y + 8 + rand() * 10); ctx.quadraticCurveTo(x + w / 2, y + rand() * 26, x + w - 10, y + 8 + rand() * 10); ctx.stroke();
+      if (rand() < 0.15) { ctx.fillStyle = 'rgba(120,70,20,0.2)'; ctx.beginPath(); ctx.ellipse(x + rand() * w, y + 13, 4, 2.5, 0, 0, Math.PI * 2); ctx.fill(); }
       x += w;
     }
   }
-  // 外場（場線外）：顏色深一點＋斜線
+  // 外場（場線外）：顏色深一點
   ctx.fillStyle = 'rgba(120,70,20,0.16)';
   ctx.beginPath();
-  ctx.rect(GYM.l, GYM.t, GYM.r - GYM.l, GYM.b - GYM.t);
+  ctx.rect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y);
   ctx.rect(COURT.r, COURT.t, -(COURT.r - COURT.l), COURT.b - COURT.t);
   ctx.fill('evenodd');
   // 內場：紅藍兩半淡淡的顏色
-  ctx.fillStyle = 'rgba(226,58,44,0.16)';
+  ctx.fillStyle = 'rgba(226,58,44,0.18)';
   ctx.fillRect(COURT.l, COURT.t, MID_X - COURT.l, COURT.b - COURT.t);
-  ctx.fillStyle = 'rgba(42,93,176,0.16)';
+  ctx.fillStyle = 'rgba(42,93,176,0.18)';
   ctx.fillRect(MID_X, COURT.t, COURT.r - MID_X, COURT.b - COURT.t);
   // 外場地上的字
-  ctx.font = `900 30px ${FONT}`;
+  ctx.font = `900 34px ${FONT}`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const [x, t, c] of [[(GYM.l + COURT.l) / 2, '藍隊外場', '#2a5db0'], [(GYM.r + COURT.r) / 2, '紅隊外場', '#e23a2c']]) {
-    ctx.save(); ctx.translate(x, MID_Y); ctx.rotate(x < MID_X ? -Math.PI / 2 : Math.PI / 2);
-    ctx.globalAlpha = 0.5; ctx.fillStyle = c; ctx.fillText(t, 0, 0);
+    ctx.save(); ctx.translate(x, MID_Y + 150); ctx.rotate(x < MID_X ? -Math.PI / 2 : Math.PI / 2);
+    ctx.globalAlpha = 0.45; ctx.fillStyle = c; ctx.fillText(t, 0, 0);
     ctx.restore();
   }
+  // 中圈裡的大字
+  ctx.save();
+  ctx.translate(MID_X, MID_Y);
+  ctx.globalAlpha = 0.16; ctx.fillStyle = '#7a3a10';
+  ctx.font = `900 64px ${COMIC}`;
+  ctx.fillText('DODGE', 0, 4);
   ctx.restore();
-  // 場線
+  // 場線（白漆，有點磨損）
   ctx.strokeStyle = '#fbf1d8'; ctx.lineWidth = 8;
   ctx.strokeRect(COURT.l, COURT.t, COURT.r - COURT.l, COURT.b - COURT.t);
   ctx.strokeStyle = INK; ctx.lineWidth = 2;
   ctx.strokeRect(COURT.l - 4, COURT.t - 4, COURT.r - COURT.l + 8, COURT.b - COURT.t + 8);
   ctx.strokeRect(COURT.l + 4, COURT.t + 4, COURT.r - COURT.l - 8, COURT.b - COURT.t - 8);
-  // 中線（粗、黃色）＋中圈
   ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 10;
   ctx.beginPath(); ctx.moveTo(MID_X, COURT.t); ctx.lineTo(MID_X, COURT.b); ctx.stroke();
   ctx.strokeStyle = INK; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(MID_X - 5, COURT.t); ctx.lineTo(MID_X - 5, COURT.b); ctx.moveTo(MID_X + 5, COURT.t); ctx.lineTo(MID_X + 5, COURT.b); ctx.stroke();
   ctx.strokeStyle = '#fbf1d8'; ctx.lineWidth = 6;
   ctx.beginPath(); ctx.arc(MID_X, MID_Y, 90, 0, Math.PI * 2); ctx.stroke();
-  // 兩邊牆上的籃球架（俯視：籃板＋橘色籃框＋網子）
+  ctx.strokeStyle = 'rgba(233,184,119,0.7)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 26; i++) {
+    const t = rand();
+    const side = Math.floor(rand() * 4);
+    const x = side < 2 ? COURT.l + t * (COURT.r - COURT.l) : side === 2 ? COURT.l : COURT.r;
+    const y = side === 0 ? COURT.t : side === 1 ? COURT.b : COURT.t + t * (COURT.b - COURT.t);
+    ctx.beginPath(); ctx.moveTo(x - 3, y - 2); ctx.lineTo(x + 4, y + 2); ctx.stroke();
+  }
+  // 天花板的燈：地上一圈一圈亮的地方＋亮光漆拉長的倒影
+  ctx.globalCompositeOperation = 'lighter';
+  for (const lx of [260, 800, 1340]) {
+    for (const ly of [260, 640]) {
+      const g = ctx.createRadialGradient(lx, ly, 10, lx, ly, 300);
+      g.addColorStop(0, 'rgba(255,236,190,0.16)'); g.addColorStop(1, 'rgba(255,236,190,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(lx - 300, ly - 300, 600, 600);
+    }
+    const rg = ctx.createLinearGradient(0, WALL_Y, 0, WALL_Y + 520);
+    rg.addColorStop(0, 'rgba(255,250,230,0.17)'); rg.addColorStop(1, 'rgba(255,250,230,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.ellipse(lx, WALL_Y + 160, 46, 300, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // 牆腳的陰影（後牆＋兩邊）
+  const ao = ctx.createLinearGradient(0, WALL_Y, 0, WALL_Y + 110);
+  ao.addColorStop(0, 'rgba(40,20,10,0.42)'); ao.addColorStop(1, 'rgba(40,20,10,0)');
+  ctx.fillStyle = ao;
+  ctx.fillRect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, 110);
   for (const side of [-1, 1]) {
-    const x = side < 0 ? GYM.l - 4 : GYM.r + 4;
-    ctx.fillStyle = '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-    ctx.fillRect(x - (side < 0 ? 0 : 14), MID_Y - 70, 14, 140); ctx.strokeRect(x - (side < 0 ? 0 : 14), MID_Y - 70, 14, 140);
-    const rx = x - side * -40;
-    ctx.strokeStyle = INK; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.arc(rx, MID_Y, 26, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#f5891f'; ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.save(); ctx.beginPath(); ctx.arc(rx, MID_Y, 23, 0, Math.PI * 2); ctx.clip();
-    hatchArea(ctx, rx - 30, MID_Y - 30, 60, 60, { color: 'rgba(251,241,216,0.8)', gap: 8, width: 1.4 });
-    ctx.restore();
+    const x0 = side < 0 ? GYM.l - 26 : GYM.r + 26;
+    const sg = ctx.createLinearGradient(x0, 0, x0 - side * 90, 0);
+    sg.addColorStop(0, 'rgba(40,20,10,0.32)'); sg.addColorStop(1, 'rgba(40,20,10,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(Math.min(x0, x0 - side * 90), WALL_Y, 90, GYM.b + 26 - WALL_Y);
   }
-  // 地板反光
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-  for (let i = 0; i < 7; i++) {
-    const x = GYM.l + 100 + rand() * (GYM.r - GYM.l - 200), y = GYM.t + 60 + rand() * (GYM.b - GYM.t - 120);
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 46, y - 14); ctx.stroke();
+  // 籃球架在地上的影子（往右下）
+  for (const h of HOOPS) {
+    ctx.fillStyle = 'rgba(40,20,10,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(h.x - h.side * 26 + 18, h.y + 16, 44, 15, 0.15, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.strokeStyle = INK; ctx.lineWidth = 5;
+  ctx.restore();
+  // 兩邊、前面的牆墊（矮矮一圈，上面亮）
+  for (const [x, y, w, hh] of [[GYM.l - 26, WALL_Y, 26, GYM.b + 26 - WALL_Y], [GYM.r, WALL_Y, 26, GYM.b + 26 - WALL_Y], [GYM.l - 26, GYM.b, GYM.r - GYM.l + 52, 26]]) {
+    ctx.fillStyle = '#2a5db0';
+    ctx.fillRect(x, y, w, hh);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    if (w < hh) ctx.fillRect(x + (x < MID_X ? w - 5 : 0), y, 5, hh); else ctx.fillRect(x, y, w, 5);
+  }
+  ctx.strokeStyle = 'rgba(15,25,50,0.5)'; ctx.lineWidth = 2;
+  for (let x = GYM.l; x < GYM.r; x += 120) { ctx.beginPath(); ctx.moveTo(x, GYM.b); ctx.lineTo(x, GYM.b + 26); ctx.stroke(); }
+  for (let y = GYM.t + 60; y < GYM.b; y += 120) {
+    ctx.beginPath(); ctx.moveTo(GYM.l - 26, y); ctx.lineTo(GYM.l, y); ctx.moveTo(GYM.r, y); ctx.lineTo(GYM.r + 26, y); ctx.stroke();
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.strokeRect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y);
+  ctx.lineWidth = 2.5;
   ctx.strokeRect(GYM.l, GYM.t, GYM.r - GYM.l, GYM.b - GYM.t);
+  ctx.restore();
+}
+
+// 籃球架（站著的：要在地板座標裡用 upright 包起來畫，腳底在 (h.x, h.y)）
+export function drawHoop(ctx, h) {
+  const { side } = h;
+  const x = h.x, y = h.y;
+  const pole = 150, board = { h: 92, w: 14, y: pole + 34 };
+  const rx = x - side * 46;
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 底座（墊子包起來）
+  ctx.fillStyle = '#2a5db0'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(x - 18, y - 22, 36, 28, 6); ctx.fill(); ctx.stroke();
+  // 柱子
+  ctx.fillStyle = '#d9dde4';
+  ctx.beginPath(); ctx.roundRect(x - 5, y - pole, 10, pole - 18, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillRect(x - 3, y - pole + 4, 2.5, pole - 26);
+  // 手臂伸到籃板
+  ctx.strokeStyle = INK; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(x, y - pole + 8); ctx.lineTo(x - side * 18, y - board.y + 30); ctx.stroke();
+  ctx.strokeStyle = '#d9dde4'; ctx.lineWidth = 4;
+  ctx.stroke();
+  // 籃板（側面看是一塊厚板子，往前後各伸出一點）
+  const bx = x - side * 18;
+  ctx.fillStyle = 'rgba(230,244,255,0.92)'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(bx - board.w / 2 - 6, y - board.y - board.h / 2 - 34, board.w + 12, board.h + 46, 4); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#e23a2c'; ctx.lineWidth = 2.5;
+  ctx.strokeRect(bx - board.w / 2 - 1, y - board.y - 18, board.w + 2, 26);
+  // 籃框（水平的圈，看起來是扁的橢圓）＋網子
+  const ry = y - board.y + 12;
+  ctx.strokeStyle = INK; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.ellipse(rx, ry, 24, 9, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#f5891f'; ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(251,241,216,0.9)'; ctx.lineWidth = 1.4;
+  for (let i = 0; i <= 6; i++) {
+    const u = -1 + (i / 6) * 2;
+    ctx.beginPath(); ctx.moveTo(rx + u * 22, ry + 4); ctx.lineTo(rx + u * 13, ry + 34); ctx.stroke();
+  }
+  for (const d of [14, 26]) {
+    const w = 22 - (d / 34) * 9;
+    ctx.beginPath(); ctx.ellipse(rx, ry + d, w, 4, 0, 0, Math.PI); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -349,7 +574,8 @@ export function drawCutIn(ctx, c, t) {
   const kout = t > 0.72 ? Math.min(1, (t - 0.72) / 0.23) : 0;
   const off = (1 - kin) * 1900 * from - kout * 1900 * from;
   ctx.save();
-  ctx.fillStyle = `rgba(20,18,26,${0.42 * (1 - kout) * kin})`;
+  ctx.globalAlpha = 0.72;                              // 必殺字卡半透明，看得到後面的球場
+  ctx.fillStyle = `rgba(20,18,26,${0.2 * (1 - kout) * kin})`;
   ctx.fillRect(-200, -200, WORLD_W + 400, WORLD_H + 400);
   ctx.translate(off, 0);
   const y0 = 300, y1 = 580, sk = 90;
@@ -412,14 +638,16 @@ export function drawDodgeThumb(canvas, { chibis = [] } = {}) {
   canvas.height = Math.round(h * dpr);
   const ctx = canvas.getContext('2d');
   const s = Math.max(w / WORLD_W, h / WORLD_H) * 1.05;
-  ctx.setTransform(s * dpr, 0, 0, s * dpr, (w / 2 - MID_X * s) * dpr, (h / 2 - MID_Y * s) * dpr);
-  drawGym(ctx);
+  ctx.setTransform(s * dpr, 0, 0, s * dpr, (w / 2 - MID_X * s) * dpr, (h / 2 - WORLD_H / 2 * s) * dpr);
+  drawGymScene(ctx);
+  toGround(ctx, WORLD_H);
   chibis.forEach((c, i) => {
     const team = i % 2 ? 'blue' : 'red';
     const x = team === 'red' ? MID_X - 260 - (i >> 1) * 150 : MID_X + 260 + (i >> 1) * 150;
-    drawChibi(ctx, { x, y: MID_Y + 150 - (i >> 1) * 40, chara: c, color: TEAMS[team].color, ring: TEAMS[team].color, scale: SCALE * 2.4, ringW: 62, faceLeft: team === 'blue' });
+    const y = MID_Y + 150 - (i >> 1) * 40;
+    upright(ctx, x, y, TILT, () => drawChibi(ctx, { x, y, chara: c, color: TEAMS[team].color, ring: TEAMS[team].color, scale: SCALE * 2.4, ringW: 62, faceLeft: team === 'blue' }));
   });
-  drawDodgeball(ctx, { x: MID_X - 40, y: MID_Y - 40, vx: 900, vy: 120, z: 0.8, holder: null, live: true, power: true, spin: 1 }, 0.3);
-  drawDodgeball(ctx, { x: MID_X + 160, y: MID_Y + 220, vx: 0, vy: 0, z: 0, holder: null, live: false, spin: 0 });
+  upright(ctx, MID_X - 40, MID_Y - 40, TILT, () => drawDodgeball(ctx, { x: MID_X - 40, y: MID_Y - 40, vx: 900, vy: 120, z: 0.8, holder: null, live: true, power: true, spin: 1 }, 0.3));
+  upright(ctx, MID_X + 160, MID_Y + 220, TILT, () => drawDodgeball(ctx, { x: MID_X + 160, y: MID_Y + 220, vx: 0, vy: 0, z: 0, holder: null, live: false, spin: 0 }));
   return true;
 }

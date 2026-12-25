@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { SumoMatch, STAGES, SUMO, SUMO_ITEMS, CENTER, RING, FLOOR, stageById } from '../js/sumo.js';
 import { SoccerMatch, SOC, FIELD, GOAL, MID, PITCHES, assignTeams, pitchById } from '../js/soccer.js';
 import { DiceGame, bidHigher, countFace, minQtyFor, diceBot, dieHTML, DICE } from '../js/dice.js';
-import { CARDS, PUNISH_KINDS } from '../js/dice-cards.js';
 import { SpyGame, WORD_PAIRS, SPY, spyCount, BLANK_LINES, BLANK_MIN } from '../js/spy.js';
 
 function rng(seed) {
@@ -395,47 +394,18 @@ test('吹牛骰：電腦一定給合法的動作', () => {
   }
 });
 
-test('吹牛骰：真心話大冒險——輸的人選一種抽卡，別人不能代選；整疊抽完才會重複', () => {
-  assert.ok(CARDS.truth.length >= 20 && CARDS.dare.length >= 20);
-  for (const k of Object.keys(CARDS)) assert.equal(new Set(CARDS[k]).size, CARDS[k].length, `${k} 有重複的卡`);
-  const g = new DiceGame(people(3), 5, { rand: rng(31), punish: true });
-  steps(g, DICE.rollTime + 0.1, 0.1);
-  const a = g.current;
-  g.act(a.id, { a: 'bid', q: 15, f: 6 });   // 一定不成立
-  const b = g.current;
-  g.act(b.id, { a: 'call' });
-  assert.equal(g.reveal.loser, a.id);
-  assert.ok(g.act(a.id, { a: 'pick', k: 'truth' }), '開骰動畫還沒結束不能選');
-  steps(g, DICE.revealTime + 0.1, 0.1);
-  assert.equal(g.state, 'punish');
-  assert.ok(g.drainEvents().some((e) => e.type === 'punish' && e.id === a.id));
-  assert.ok(g.act(b.id, { a: 'pick', k: 'dare' }), '不是輸的人不能選');
-  assert.ok(g.act(a.id, { a: 'pick', k: 'nope' }));
-  assert.equal(g.act(a.id, { a: 'pick', k: 'dare' }), null);
-  assert.equal(g.card.kind, 'dare');
-  assert.ok(CARDS.dare.includes(g.card.text));
-  assert.ok(g.act(a.id, { a: 'pick', k: 'truth' }), '只能選一次');
-  assert.ok(g.drainEvents().some((e) => e.type === 'card' && e.id === a.id && e.kind === 'dare'));
-  steps(g, DICE.cardTime + 0.1, 0.1);
-  assert.equal(g.round, 2, '看完卡進下一局');
-  // 同一疊連抽 N 張不會重複
-  const seen = new Set();
-  for (let i = 0; i < CARDS.truth.length; i++) { g.drawCard(g.players[0], 'truth'); seen.add(g.card.idx); }
-  assert.equal(seen.size, CARDS.truth.length);
-});
-
-test('吹牛骰：真心話大冒險——真人時間到自動抽、電腦自己選，罰杯照算', () => {
-  const g = new DiceGame([...people(1), ...people(3, true).map((p, i) => ({ ...p, id: 'b' + i }))], 4, { rand: rng(37), turnTime: 5, punish: true });
-  let cards = 0, autos = 0;
+test('吹牛骰：開骰停一下就直接下一局，不再有懲罰卡', () => {
+  const g = new DiceGame([...people(1), ...people(3, true).map((p, i) => ({ ...p, id: 'b' + i }))], 4, { rand: rng(37), turnTime: 5 });
+  const states = new Set();
   for (let t = 0; t < 1500 && g.state !== 'done'; t += 0.1) {
     g.step(0.1);
-    for (const e of g.drainEvents()) if (e.type === 'card') { cards++; if (e.auto) autos++; assert.ok(PUNISH_KINDS[e.kind]); }
+    states.add(g.state);
+    for (const e of g.drainEvents()) assert.ok(e.type !== 'punish' && e.type !== 'card', '不會跳出懲罰卡');
   }
   assert.equal(g.state, 'done');
-  assert.equal(cards, 4, '每局都有人抽卡');
-  assert.equal(g.players.reduce((s, p) => s + p.pen, 0), 4);
-  assert.equal(g.players.reduce((s, p) => s + p.cards, 0), 4);
-  assert.ok(autos <= 4);
+  assert.deepEqual([...states].sort(), ['bid', 'done', 'reveal', 'roll']);
+  assert.equal(g.players.reduce((s, p) => s + p.pen, 0), 4, '每局罰一杯照算');
+  assert.equal(g.act('a0', { a: 'pick', k: 'truth' }) !== null, true, '舊的選卡指令不會被接受');
 });
 
 // ── 找臥底 ───────────────────────────────────────────
@@ -603,4 +573,101 @@ test('分隊：選了隊的照選的，其餘平均分；大家都選同一隊�
   // 比賽照傳進去的分隊
   const m = new SoccerMatch(es.map((e) => ({ ...e, name: e.id, color: '#fff', chara: 'cat' })), 1, { teams: t1, rand: () => 0.5 });
   assert.deepEqual(m.players.filter((p) => p.team === 'blue').map((p) => p.id).slice(0, 2), ['a', 'b']);
+});
+
+// ── 角色吐槽泡泡 ─────────────────────────────────────
+
+import { QUIPS, QUIP_EVENTS, Quips, quipFor } from '../js/quips.js';
+import { CHARACTERS as QUIP_CHARAS } from '../js/characters.js';
+
+test('吐槽泡泡：六個角色每種事件都有台詞，而且夠短放得進泡泡', () => {
+  for (const c of QUIP_CHARAS) {
+    const set = QUIPS[c.id];
+    assert.ok(set, `${c.id} 沒有台詞`);
+    for (const ev of QUIP_EVENTS) {
+      assert.ok(Array.isArray(set[ev]) && set[ev].length >= 1, `${c.id} 缺少 ${ev}`);
+      for (const line of set[ev]) assert.ok(line.length > 0 && line.length <= 12, `${c.id}/${ev}「${line}」太長`);
+    }
+  }
+});
+
+test('吐槽泡泡：同一個角色同一種事件不會連續講同一句', () => {
+  let prev = null;
+  let seq = 0;
+  const rand = () => [0.01, 0.02, 0.6, 0.61, 0.3][seq++ % 5];
+  for (let i = 0; i < 20; i++) {
+    const q = quipFor('cat', 'ko', rand);
+    assert.notEqual(q, prev);
+    prev = q;
+  }
+});
+
+test('吐槽泡泡：同一個人要冷卻、畫面最多幾個泡泡，進球這種 force 不受限制', () => {
+  const q = new Quips({ cd: 3, max: 2, life: 2, rand: () => 0 });
+  assert.ok(q.say('a', 'cat', 'ko'));
+  assert.equal(q.say('a', 'cat', 'ko'), null, '剛講完要冷卻');
+  assert.ok(q.say('b', 'dog', 'hit'));
+  assert.equal(q.say('c', 'rabbit', 'out'), null, '畫面上已經兩個泡泡');
+  assert.ok(q.say('c', 'rabbit', 'goal', { force: true }), 'force 不受限制');
+  q.update(3.5);
+  assert.equal(q.list.length, 0, '泡泡會消失');
+  assert.ok(q.say('a', 'cat', 'ko'), '冷卻過了可以再講');
+});
+
+test('吐槽泡泡：機率沒中就不講；開場挑幾個人講開場白', () => {
+  const q = new Quips({ rand: () => 0.99 });
+  assert.equal(q.say('a', 'cat', 'hit'), null);
+  const q2 = new Quips({ rand: () => 0.4 });
+  q2.opening([{ id: 'a', chara: 'cat' }, { id: 'b', chara: 'dog' }, { id: 'c', chara: 'alpaca' }], 2);
+  assert.equal(q2.list.length, 2);
+  for (const b of q2.list) assert.ok(QUIPS[{ a: 'cat', b: 'dog', c: 'alpaca' }[b.id]].start.includes(b.text));
+});
+
+// ── 頒獎台搞笑稱號 ─────────────────────────────────────
+
+import { giveAwards, CHARA_AWARDS, AWARD_GAMES } from '../js/awards.js';
+
+test('搞笑稱號：每個人都有一個稱號，同一個數據稱號只給一個人', () => {
+  const rows = [
+    { id: 'a', chara: 'cat', ko: 8, deaths: 1, best: 4, specials: 3, place: 1 },
+    { id: 'b', chara: 'dog', ko: 2, deaths: 7, best: 1, specials: 0, place: 2 },
+    { id: 'c', chara: 'rabbit', ko: 0, deaths: 2, best: 0, specials: 0, place: 3 },
+    { id: 'd', chara: 'raccoon', ko: 1, deaths: 2, best: 1, specials: 0, place: 4 },
+  ];
+  giveAwards('brawl', rows);
+  const t = Object.fromEntries(rows.map((r) => [r.id, r.award.title]));
+  assert.equal(t.a, '加班狂');
+  assert.equal(t.b, '最佳沙包獎');
+  assert.equal(t.c, '和平主義者');
+  assert.equal(t.d, CHARA_AWARDS.raccoon.title, '沒拿到數據稱號的人拿角色安慰獎');
+  assert.equal(new Set(rows.map((r) => r.award.title)).size, rows.length);
+});
+
+test('搞笑稱號：賽車、摔角、足球、躲避球、泛舟都有自己的稱號', () => {
+  assert.deepEqual(AWARD_GAMES.sort(), ['brawl', 'dodge', 'race', 'raft', 'soccer', 'sumo']);
+  const race = giveAwards('race', [
+    { id: 'a', chara: 'cat', place: 1, finished: true, best: 20, bumps: 1, walls: 0, spins: 0, itemHits: 0 },
+    { id: 'b', chara: 'dog', place: 2, finished: true, best: 21, bumps: 9, walls: 1, spins: 0, itemHits: 0 },
+    { id: 'c', chara: 'alpaca', place: 3, finished: false, best: 25, bumps: 0, walls: 2, spins: 4, itemHits: 0 },
+  ]);
+  assert.deepEqual(race.map((r) => r.award.title), ['準時下班獎', '碰碰車之王', '天旋地轉獎']);
+  const sumo = giveAwards('sumo', [
+    { id: 'a', chara: 'cat', pts: 3, ko: 4, falls: 0, selfs: 0, place: 1 },
+    { id: 'b', chara: 'dog', pts: 0, ko: 0, falls: 4, selfs: 3, place: 2 },
+  ]);
+  assert.deepEqual(sumo.map((r) => r.award.title), ['人肉推土機', '自爆王']);
+  const soc = giveAwards('soccer', [
+    { id: 'a', chara: 'cat', goals: 3, own: 0, tackles: 0, place: 1 },
+    { id: 'b', chara: 'dog', goals: 0, own: 1, tackles: 0, place: 2 },
+    { id: 'c', chara: 'capybara', goals: 0, own: 0, tackles: 0, place: 2 },
+  ]);
+  assert.deepEqual(soc.map((r) => r.award.title), ['業績達標獎', '烏龍王', '散步獎']);
+});
+
+test('搞笑稱號：摔角會記自己翻出場外的次數', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(9), items: false });
+  const p = m.players[0];
+  m.ejectOut(p, 'left', 300);
+  assert.equal(p.selfs, 1);
+  assert.equal(m.results().find((r) => r.id === p.id).selfs, 1);
 });

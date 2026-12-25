@@ -402,7 +402,8 @@ export function drawCarPreview(canvas, shape, color, { angle = -Math.PI / 2, sca
 // 賽道場景（地面、護欄、裝飾）在 scenery.js
 
 // 起終點拱門（畫在車子上面，車子會從底下穿過）：生鏽的鋼架＋START 布條＋格子旗
-export function drawGantry(ctx, track) {
+export function drawGantry(ctx, track, { lift = 0, k = 1 } = {}) {
+  if (lift) return drawGantryRaised(ctx, track, lift, k);
   const p0 = track.pts[0];
   const ang = Math.atan2(track.ty[0], track.tx[0]);
   const span = track.half + track.runoff + 4;
@@ -413,11 +414,13 @@ export function drawGantry(ctx, track) {
   ctx.lineJoin = 'round';
 
   // 地上的影子（斜線）
-  ctx.save();
-  ctx.translate(12, 14);
-  ctx.fillStyle = 'rgba(29,28,34,0.25)';
-  ctx.fillRect(-12, -span, 24, span * 2);
-  ctx.restore();
+  if (!k || k === 1) {
+    ctx.save();
+    ctx.translate(12, 14);
+    ctx.fillStyle = 'rgba(29,28,34,0.25)';
+    ctx.fillRect(-12, -span, 24, span * 2);
+    ctx.restore();
+  }
 
   // 兩根鋼梁＋之字形支架
   ctx.strokeStyle = INK;
@@ -475,4 +478,52 @@ export function drawGantry(ctx, track) {
   ctx.fillText('START', tx, 0.5);
   ctx.restore();
   ctx.restore();
+}
+
+// 2.5D 的起點拱門：兩根柱子立在路兩邊，橫樑（START 布條）架在半空中
+// lift：橫樑離地多高（地板座標），k：地板壓扁的比例
+function drawGantryRaised(ctx, track, lift, k) {
+  const p0 = track.pts[0];
+  const span = track.half + track.runoff + 4;
+  const cx = p0.x + track.tx[0] * 16, cy = p0.y + track.ty[0] * 16;
+  const ends = [-1, 1].map((sg) => [cx - track.ty[0] * span * sg, cy + track.tx[0] * span * sg]);
+  // 地上的影子：橫樑往右下投影
+  ctx.save();
+  ctx.fillStyle = 'rgba(29,28,34,0.22)';
+  ctx.beginPath();
+  const sx = lift * 0.45, sy = lift * 0.2;
+  ctx.moveTo(ends[0][0] + sx - 8, ends[0][1] + sy); ctx.lineTo(ends[1][0] + sx - 8, ends[1][1] + sy);
+  ctx.lineTo(ends[1][0] + sx + 8, ends[1][1] + sy + 10); ctx.lineTo(ends[0][0] + sx + 8, ends[0][1] + sy + 10);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // 柱子（從地上往上長；寬度不跟著壓扁）
+  const pillar = (x, y) => {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(1, 1 / k);
+    const H = lift * k;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(4, 2, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+    ctx.fillStyle = '#6f5e50';
+    ctx.fillRect(-6, -H, 12, H); ctx.strokeRect(-6, -H, 12, H);
+    ctx.fillStyle = '#b4a08a'; ctx.fillRect(-4, -H + 2, 3, H - 4);
+    ctx.strokeStyle = 'rgba(29,28,34,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let y = -H; y < -6; y += 10) { ctx.moveTo(-6, y); ctx.lineTo(6, y + 10); ctx.moveTo(6, y); ctx.lineTo(-6, y + 10); }
+    ctx.stroke();
+    ctx.fillStyle = '#8a7766'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.fillRect(-10, -6, 20, 6); ctx.strokeRect(-10, -6, 20, 6);
+    // 頂上的紅燈
+    ctx.fillStyle = '#e8452c';
+    ctx.beginPath(); ctx.arc(0, -H - 4, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  };
+  // 先畫後面（北邊）的柱子
+  const [a, b] = ends[0][1] < ends[1][1] ? ends : [ends[1], ends[0]];
+  pillar(a[0], a[1]);
+  ctx.save();
+  ctx.translate(0, -lift);
+  drawGantry(ctx, track, { k });
+  ctx.restore();
+  pillar(b[0], b[1]);
 }
