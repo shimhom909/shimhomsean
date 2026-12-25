@@ -7,7 +7,7 @@
 - **🎨 彩彈大亂鬥**：俯視雙搖桿射擊混戰，限時內擊倒最多人獲勝；三向彈、彩漆炸彈、連殺與終結
 - **🤼 摔角擂台**：職業摔角風格的方形擂台，撞上圍繩會彈回來、撞得夠快就翻出場外；冠軍、泡泡、屋頂三種擂台，蛋白粉／能量飲料／鐵椅／香蕉皮
 - **⚽ 三對三足球**：紅藍兩隊對踢，衝刺可以鏟人，衝刺接射門是火焰射門；草地、沙灘、冰上三種球場
-- **🎲 吹牛骰**：骰子只有自己的手機看得到，喊得比上家大或抓他吹牛，輸的罰一杯；可加**真心話大冒險**懲罰卡
+- **🎲 吹牛骰**：骰子只有自己的手機看得到，喊得比上家大或抓他吹牛，輸的罰一杯
 - **🕵️ 找臥底**：一人拿到不一樣的詞，輪流描述、投票抓出臥底；可加一個沒有詞的**白板**，題庫 70 組
 - **🔴 躲避球**：紅藍兩隊互丟，按住蓄力丟出火球、抓準時機接球救隊友；被打中去外場，打中人就能回來；必殺氣集滿放**角色必殺球**
 - **🤠 快槍手對決**：夕陽下的西部小鎮，看到「開槍！」才能按，比誰手最快；小心假口令。大亂鬥或一對一淘汰賽
@@ -378,15 +378,6 @@
 
 <br clear="right">
 
-### 真心話大冒險
-
-等候室的「懲罰」選**真心話大冒險**：每局開骰後，輸的人在手機上選「真心話」或「大冒險」，主畫面的卡片翻開照做（9 秒沒選就隨機抽）。
-兩疊各 24 張，同一場抽完一輪才會重複；內容都是聚會現場就能做、不會受傷的小懲罰。
-
-| 主畫面：翻卡 | 手機：選一種 |
-|---|---|
-| ![懲罰卡](docs/dice-card.png) | <img src="docs/phone-dice-punish.png" width="400" alt="選真心話或大冒險"> |
-
 ## 🕵️ 找臥底
 
 | 輪流描述 | 開票 |
@@ -679,7 +670,7 @@ npm run test:e2e     # 瀏覽器實際操作主機＋手機，把十一個遊戲
   場地 `ARENAS`（障礙物以中心點對稱擺放，寫一半就好）
 - **摔角**：`js/sumo.js` — 數值 `SUMO`（衝撞力道、翻出場外要多快 `eject0`／`eject1`、繩子多久開始變鬆、彈繩衝撞的速度、道具多久冒一個）、擂台大小 `RING`、擂台 `STAGES`（摩擦力、泡泡擂台自己的 `eject`、屋頂的 `wind`）、道具 `SUMO_ITEMS`
 - **足球**：`js/soccer.js` — 數值 `SOC`（球速、射門力道、鏟球暈眩時間、火焰射門）、球場種類 `PITCHES`（球的阻力、抓地力、跑速）、場地大小 `FIELD`、球門 `GOAL`
-- **吹牛骰**：`js/dice.js` — `DICE`（每人幾顆、開骰停多久、選懲罰的時間）、局數 `ROUND_OPTIONS`、思考時間 `TURN_OPTIONS`；懲罰卡在 `js/dice-cards.js`
+- **吹牛骰**：`js/dice.js` — `DICE`（每人幾顆、開骰停多久）、局數 `ROUND_OPTIONS`、思考時間 `TURN_OPTIONS`
 - **找臥底**：`js/spy.js` — 題庫 `WORD_PAIRS`（兩個詞＋給電腦用的線索）、時間 `SPY`、電腦白板的台詞 `BLANK_LINES`
 - **躲避球**：`js/dodge.js` — 數值 `DODGE`（跑速、丟球速度、蓄力時間、接球時機的寬度、每局時間、必殺氣漲多快 `spFill`／`spHit`／`spCatch`／`spHurt`、各必殺球的速度與效果）、必殺技 `SPECIALS`、賽制 `ROUND_OPTIONS`、球數 `BALL_OPTIONS`
 - **電腦強度**：等候室的「低／中／高」在 `js/botlevel.js`，每個遊戲用 `byLv`／`lvRange` 取［低, 中, 高］三組數值。要改某個遊戲的電腦：賽車 `js/race.js`（`skill` 是目標速度倍率，`js/ai.js` 的 `makeBrain` 用它）、大亂鬥 `js/brawl-ai.js`（瞄準誤差 `err`、反應 `react`）、摔角／足球／躲避球／泛舟各自的 `sumoBot`／`soccerBot`／`dodgeBot`／`raftBot` 裡的 `skill`、快槍手 `DRAW.botReact`、德州撲克 `pokerBot` 的 `noise`（勝率誤判）
@@ -701,7 +692,7 @@ npm run test:e2e     # 瀏覽器實際操作主機＋手機，把十一個遊戲
 | `js/post.js` | 光影後製（WebGL）：色彩分級、泛光、陽光、雲影、暗角；不支援或太慢會自動退回 2D |
 | `sumo.html`、`js/sumo-host.js` | 摔角擂台主機畫面（`js/sumo.js` 規則與電腦、`js/sumo-render.js` 繪圖）；檔名沿用舊的 sumo |
 | `soccer.html`、`js/soccer-host.js` | 三對三足球主機畫面（`js/soccer.js` 規則與電腦、`js/soccer-render.js` 繪圖） |
-| `dice.html`、`js/dice-host.js` | 吹牛骰主機畫面（`js/dice.js` 規則與電腦、`js/dice-cards.js` 真心話大冒險卡） |
+| `dice.html`、`js/dice-host.js` | 吹牛骰主機畫面（`js/dice.js` 規則與電腦） |
 | `spy.html`、`js/spy-host.js` | 找臥底主機畫面（`js/spy.js` 規則、題庫與電腦） |
 | `dodge.html`、`js/dodge-host.js` | 躲避球主機畫面（`js/dodge.js` 規則與電腦、`js/dodge-render.js` 體育館與球員繪圖） |
 | `draw.html`、`js/draw-host.js` | 快槍手對決主機畫面（`js/draw.js` 規則、淘汰賽籤表與電腦、`js/draw-render.js` 西部小鎮與槍手繪圖） |

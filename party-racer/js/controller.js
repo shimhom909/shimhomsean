@@ -12,7 +12,6 @@ import { stageById } from './sumo.js';
 import { TEAMS, pitchById } from './soccer.js';
 import { specialOf } from './dodge.js';
 import { ITEMS, ITEM_KINDS } from './items.js';
-import { PUNISH_KINDS } from './dice-cards.js';
 import { cardHTML, guideHTML } from './poker-guide.js';
 import { bjGuideHTML } from './blackjack-guide.js';
 import { BJ, OUTCOME } from './blackjack.js';
@@ -1421,20 +1420,6 @@ function onDiceStatus(m) {
     turn.className = 'd-turn';
   }
   ctr.classList.toggle('off', !m.my);
-  // 真心話大冒險：輸的人選；抽到的卡大家的手機都看得到
-  const picking = !!m.pu && !m.cd && m.rv && m.rv.me;
-  $('d-punish').classList.toggle('hidden', !picking);
-  ctr.classList.toggle('hidden', !!m.pu);
-  const dc = $('d-card');
-  dc.classList.toggle('hidden', !m.cd);
-  if (m.cd) {
-    const kd = PUNISH_KINDS[m.cd.k];
-    dc.style.setProperty('--kc', kd.color);
-    dc.querySelector('small').textContent = `${kd.icon} ${m.rv && m.rv.me ? '你' : m.rv ? m.rv.lo : ''}的${kd.name}`;
-    dc.querySelector('p').textContent = m.cd.t;
-  } else if (m.pu && m.rv && !m.rv.me) {
-    turn.innerHTML = `<b>${escapeHtml(m.rv.lo)}</b> 正在選真心話還是大冒險…`;
-  }
   // 輪到我的時候，預設選手上最多的點數、剛好合法的數量
   const key = m.my ? `${m.rd}-${m.bid ? m.bid.q + 'x' + m.bid.f : '-'}` : '';
   if (key && key !== dz.key) {
@@ -1479,13 +1464,6 @@ $('d-faces').addEventListener('click', (e) => {
   renderDiceControls();
 });
 $('d-minus').onclick = () => { dz.q--; renderDiceControls(); };
-$('d-punish').addEventListener('click', (e) => {
-  const b = e.target.closest('.dp-btn');
-  if (!b) return;
-  vibrate(30);
-  send({ t: 'in', a: 'pick', k: b.dataset.k });
-  $('d-punish').classList.add('hidden');
-});
 $('d-plus').onclick = () => { dz.q++; renderDiceControls(); };
 $('d-say').onclick = () => { if (!$('d-say').disabled) { send({ t: 'in', a: 'bid', q: dz.q, f: dz.f }); vibrate(20); } };
 $('d-call').onclick = () => { if (!$('d-call').disabled) { send({ t: 'in', a: 'call' }); vibrate([30, 30, 30]); } };
@@ -1886,7 +1864,6 @@ function onPartyFx(m, msgId) {
     case 'turn': vibrate([60, 60, 60]); flashMsg('輪到你！', msgId); return true;
     case 'roll': vibrate(80); dz.key = ''; return true;
     case 'call': vibrate(60); flashMsg(`${m.name}：抓！`, msgId); return true;
-    case 'card': vibrate([30, 30, 30]); return true;
     case 'reveal':
       if (game === 'dice') { vibrate(m.lose ? [200, 80, 200] : 40); flashMsg(m.lose ? '罰一杯！🍺' : '安全！', msgId); }
       else { vibrate(m.me ? [200, 80, 200] : 50); }
@@ -1934,7 +1911,7 @@ function waitInfo() {
   if (!lobby) return '';
   if (game === 'sumo' && lobby.stage) return `下一場　<b>${escapeHtml(stageById(lobby.stage).name)}</b>・${lobby.rounds} 回合${lobby.items ? '・有道具' : ''}`;
   if (game === 'soccer' && lobby.minutes) return `下一場　<b>${escapeHtml(pitchById(lobby.pitch).name)}</b>・${lobby.minutes} 分鐘`;
-  if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局${lobby.punish ? '・真心話大冒險' : ''}`;
+  if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局`;
   if (game === 'dodge' && lobby.rounds) return `下一場　<b>躲避球</b>・搶 ${Math.floor(lobby.rounds / 2) + 1} 勝・${lobby.balls} 顆球`;
   if (game === 'draw' && lobby.mode) return `下一場　<b>${lobby.mode === 'duel' ? '淘汰賽' : '大亂鬥'}</b>${lobby.mode === 'all' ? `・${lobby.rounds} 回合` : ''}${lobby.fakes ? '・有假口令' : ''}`;
   if (game === 'poker' && lobby.hands) return `下一場　<b>德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;

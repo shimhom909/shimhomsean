@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { SumoMatch, STAGES, SUMO, SUMO_ITEMS, CENTER, RING, FLOOR, stageById } from '../js/sumo.js';
 import { SoccerMatch, SOC, FIELD, GOAL, MID, PITCHES, assignTeams, pitchById } from '../js/soccer.js';
 import { DiceGame, bidHigher, countFace, minQtyFor, diceBot, dieHTML, DICE } from '../js/dice.js';
-import { CARDS, PUNISH_KINDS } from '../js/dice-cards.js';
 import { SpyGame, WORD_PAIRS, SPY, spyCount, BLANK_LINES, BLANK_MIN } from '../js/spy.js';
 
 function rng(seed) {
@@ -395,47 +394,18 @@ test('吹牛骰：電腦一定給合法的動作', () => {
   }
 });
 
-test('吹牛骰：真心話大冒險——輸的人選一種抽卡，別人不能代選；整疊抽完才會重複', () => {
-  assert.ok(CARDS.truth.length >= 20 && CARDS.dare.length >= 20);
-  for (const k of Object.keys(CARDS)) assert.equal(new Set(CARDS[k]).size, CARDS[k].length, `${k} 有重複的卡`);
-  const g = new DiceGame(people(3), 5, { rand: rng(31), punish: true });
-  steps(g, DICE.rollTime + 0.1, 0.1);
-  const a = g.current;
-  g.act(a.id, { a: 'bid', q: 15, f: 6 });   // 一定不成立
-  const b = g.current;
-  g.act(b.id, { a: 'call' });
-  assert.equal(g.reveal.loser, a.id);
-  assert.ok(g.act(a.id, { a: 'pick', k: 'truth' }), '開骰動畫還沒結束不能選');
-  steps(g, DICE.revealTime + 0.1, 0.1);
-  assert.equal(g.state, 'punish');
-  assert.ok(g.drainEvents().some((e) => e.type === 'punish' && e.id === a.id));
-  assert.ok(g.act(b.id, { a: 'pick', k: 'dare' }), '不是輸的人不能選');
-  assert.ok(g.act(a.id, { a: 'pick', k: 'nope' }));
-  assert.equal(g.act(a.id, { a: 'pick', k: 'dare' }), null);
-  assert.equal(g.card.kind, 'dare');
-  assert.ok(CARDS.dare.includes(g.card.text));
-  assert.ok(g.act(a.id, { a: 'pick', k: 'truth' }), '只能選一次');
-  assert.ok(g.drainEvents().some((e) => e.type === 'card' && e.id === a.id && e.kind === 'dare'));
-  steps(g, DICE.cardTime + 0.1, 0.1);
-  assert.equal(g.round, 2, '看完卡進下一局');
-  // 同一疊連抽 N 張不會重複
-  const seen = new Set();
-  for (let i = 0; i < CARDS.truth.length; i++) { g.drawCard(g.players[0], 'truth'); seen.add(g.card.idx); }
-  assert.equal(seen.size, CARDS.truth.length);
-});
-
-test('吹牛骰：真心話大冒險——真人時間到自動抽、電腦自己選，罰杯照算', () => {
-  const g = new DiceGame([...people(1), ...people(3, true).map((p, i) => ({ ...p, id: 'b' + i }))], 4, { rand: rng(37), turnTime: 5, punish: true });
-  let cards = 0, autos = 0;
+test('吹牛骰：開骰停一下就直接下一局，不再有懲罰卡', () => {
+  const g = new DiceGame([...people(1), ...people(3, true).map((p, i) => ({ ...p, id: 'b' + i }))], 4, { rand: rng(37), turnTime: 5 });
+  const states = new Set();
   for (let t = 0; t < 1500 && g.state !== 'done'; t += 0.1) {
     g.step(0.1);
-    for (const e of g.drainEvents()) if (e.type === 'card') { cards++; if (e.auto) autos++; assert.ok(PUNISH_KINDS[e.kind]); }
+    states.add(g.state);
+    for (const e of g.drainEvents()) assert.ok(e.type !== 'punish' && e.type !== 'card', '不會跳出懲罰卡');
   }
   assert.equal(g.state, 'done');
-  assert.equal(cards, 4, '每局都有人抽卡');
-  assert.equal(g.players.reduce((s, p) => s + p.pen, 0), 4);
-  assert.equal(g.players.reduce((s, p) => s + p.cards, 0), 4);
-  assert.ok(autos <= 4);
+  assert.deepEqual([...states].sort(), ['bid', 'done', 'reveal', 'roll']);
+  assert.equal(g.players.reduce((s, p) => s + p.pen, 0), 4, '每局罰一杯照算');
+  assert.equal(g.act('a0', { a: 'pick', k: 'truth' }) !== null, true, '舊的選卡指令不會被接受');
 });
 
 // ── 找臥底 ───────────────────────────────────────────

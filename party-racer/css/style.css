@@ -1412,30 +1412,6 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 @keyframes cup-lift { 0% { transform: none; } 30% { transform: translateY(4px) rotate(-6deg); } 100% { transform: translateY(-90px) rotate(18deg); opacity: 0; } }
 .seat-cup .die { transition: transform .15s, opacity .3s, background .15s; }
 
-/* 真心話大冒險：兩張蓋著的卡，選了就翻面 */
-.dice-reveal.punish > :not(.rv-pick) { display: none; }
-.rv-pick { display: none; }
-.dice-reveal.punish .rv-pick { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
-.pk-title { display: flex; align-items: center; gap: 10px; background: var(--yellow); border: 3px solid var(--ink); border-left: 12px solid var(--pc); padding: 6px 16px; box-shadow: 4px 4px 0 var(--ink); }
-.pk-title img { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fbf3df; }
-.pk-time { font-style: normal; font-family: var(--comic); color: var(--red); font-size: 1.3em; min-width: 1.2em; }
-.pk-cards { display: flex; gap: clamp(14px, 3cqw, 40px); justify-content: center; perspective: 900px; }
-.pk-card { height: clamp(150px, 30cqh, 320px); aspect-ratio: 4 / 5; transition: opacity .4s, transform .4s; }
-.pk-card:nth-child(1) { transform: rotate(-4deg); animation: pk-wobble 1.6s ease-in-out infinite; }
-.pk-card:nth-child(2) { transform: rotate(4deg); animation: pk-wobble 1.6s .8s ease-in-out infinite; }
-@keyframes pk-wobble { 50% { translate: 0 -8px; } }
-.pk-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1); }
-.pk-back, .pk-front { position: absolute; inset: 0; backface-visibility: hidden; border: 4px solid var(--ink); border-radius: 14px; box-shadow: 6px 7px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; }
-.pk-back { background: radial-gradient(circle, rgba(27, 26, 31, .22) 28%, transparent 32%) 0 0 / 10px 10px, var(--kc); color: #fff; }
-.pk-back em { font-style: normal; font-size: 2.4em; filter: drop-shadow(2px 2px 0 var(--ink)); }
-.pk-back b { font-family: var(--comic); font-weight: 400; font-size: 1.5em; letter-spacing: 2px; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 4px 0 var(--ink); }
-.pk-front { background: var(--paper); transform: rotateY(180deg); border-top: 14px solid var(--kc); }
-.pk-front small { font-size: .7em; color: var(--ink-soft); }
-.pk-front p { margin: 0; font-size: clamp(15px, 2.6cqh, 26px); line-height: 1.35; }
-.dice-reveal.carded .pk-card { animation: none; }
-.dice-reveal.carded .pk-card:not(.chosen) { opacity: .25; transform: scale(.85) rotate(-4deg); }
-.dice-reveal.carded .pk-card.chosen { transform: scale(1.06); z-index: 1; }
-.pk-card.chosen .pk-inner { transform: rotateY(180deg); }
 
 .seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
 .seat {
@@ -1603,19 +1579,7 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .d-turn .die { font-size: 18px; }
 .d-controls { display: flex; flex-direction: column; gap: 10px; transition: opacity .2s; }
 .d-controls.off { opacity: .45; pointer-events: none; }
-.d-punish { display: flex; flex-direction: column; gap: 10px; animation: pop-in .3s; }
-.dp-title { text-align: center; font-weight: 900; font-size: 18px; color: #fff; background: var(--red); border: 3px solid var(--ink); padding: 4px; transform: rotate(-1deg); box-shadow: 3px 3px 0 var(--ink); }
-.dp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.dp-btn { min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; border: 4px solid var(--ink); border-radius: 14px; box-shadow: 5px 6px 0 var(--ink); cursor: pointer; font: inherit;
   background: radial-gradient(circle, rgba(27, 26, 31, .2) 28%, transparent 32%) 0 0 / 9px 9px, var(--kc); }
-.dp-btn.truth { --kc: #4fc3f7; transform: rotate(-2deg); }
-.dp-btn.dare { --kc: #ff6b4a; transform: rotate(2deg); }
-.dp-btn:active { transform: translate(3px, 4px); box-shadow: 1px 1px 0 var(--ink); }
-.dp-btn em { font-style: normal; font-size: 34px; }
-.dp-btn b { font-family: var(--comic); font-weight: 400; font-size: 24px; letter-spacing: 1px; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 3px 0 var(--ink); }
-.d-card { background: var(--paper); border: 4px solid var(--ink); border-top: 12px solid var(--kc, var(--yellow)); border-radius: 12px; box-shadow: 5px 6px 0 var(--ink); padding: 10px 14px; text-align: center; animation: pop-in .35s cubic-bezier(.3, 1.6, .5, 1); }
-.d-card small { font-size: 13px; color: var(--ink-soft); font-weight: 900; }
-.d-card p { margin: 4px 0 0; font-size: 19px; font-weight: 900; line-height: 1.35; }
 .d-qty { display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 900; font-size: 18px; }
 .d-qty .arrow-btn { width: 52px; height: 46px; font-size: 26px; }
 .d-qty b { font-family: var(--comic); font-weight: 400; font-size: 42px; min-width: 1.4em; text-align: center; line-height: 1; }
@@ -1664,9 +1628,6 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   .dpad > .d-top { grid-column: 1; }
   #c-dice .d-cup, #c-dice .d-bid, #c-dice .d-turn { grid-column: 1; align-self: start; }
   #c-dice .d-controls { grid-column: 2; grid-row: 1 / span 4; justify-content: center; }
-  #c-dice .d-punish, #c-dice .d-card { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
-  .dp-btn { min-height: min(120px, 32cqh); }
-  .dp-btn em { font-size: 26px; }
   #c-dice .pad-msg { grid-column: 1; }
   #c-spy .word-card { grid-column: 1; grid-row: 2 / span 3; min-height: 0; }
   #c-spy .s-phase, #c-spy #s-done, #c-spy .s-vote, #c-spy .pad-msg { grid-column: 2; }
