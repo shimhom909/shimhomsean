@@ -21,6 +21,12 @@ export const DRAW = {
 };
 export const FAKES = ['開花！', '開門！', '開心！', '開飯！', '開會！', '開車！', '開燈！', '開學！', '開獎！', '開箱！'];
 export const CUE = '開槍！';
+// 場景：第一個（預設）是辦公室——打卡機前等「下班！」，假口令是「下雨！」「下午茶！」這種
+export const SCENES = {
+  office: { name: '打卡機前（下班！）', cue: '下班！', fakes: ['下雨！', '下樓！', '下午茶！', '下次！', '下載！', '下單！', '下週！', '下棋！', '下車！', '下午開會！'], foul: '早退！' },
+  west: { name: '西部小鎮（開槍！）', cue: CUE, fakes: FAKES, foul: '犯規！' },
+};
+export const SCENE_IDS = Object.keys(SCENES);
 export const ROUND_OPTIONS = [5, 8, 12];
 export const POINTS = [3, 2, 1];
 export const FOUL_PENALTY = 1;
@@ -33,8 +39,11 @@ const shuffle = (arr, rand) => {
 
 export class DrawGame {
   // entries: [{ id, name, color, chara, bot }]
-  constructor(entries, { mode = 'all', rounds = 8, fakes = true, rand = Math.random } = {}) {
+  constructor(entries, { mode = 'all', rounds = 8, fakes = true, rand = Math.random, scene = 'west' } = {}) {
     this.rand = rand;
+    this.scene = SCENES[scene] ? scene : 'west';
+    this.cueText = SCENES[this.scene].cue;
+    this.fakeList = SCENES[this.scene].fakes;
     this.mode = mode === 'duel' ? 'duel' : 'all';
     this.rounds = rounds;
     this.fakesOn = !!fakes;
@@ -84,7 +93,7 @@ export class DrawGame {
     this.fake = null;
     if (this.fakesOn && this.rand() < DRAW.fakeChance && this.readyLen > 1.6) {
       const at = 0.7 + this.rand() * (this.readyLen - 1.5);
-      this.fake = { at, text: FAKES[Math.floor(this.rand() * FAKES.length)], shown: false };
+      this.fake = { at, text: this.fakeList[Math.floor(this.rand() * this.fakeList.length)], shown: false };
     }
     const d = this.duel;
     this.events.push({ type: 'round', n: this.round, duel: d ? { a: d.a, b: d.b, sa: d.sa, sb: d.sb } : null });
@@ -114,7 +123,7 @@ export class DrawGame {
         this.state = 'fire';
         this.fireAt = this.time;
         this.timer = DRAW.window;
-        this.cue = { text: CUE, fake: false };
+        this.cue = { text: this.cueText, fake: false };
         this.events.push({ type: 'fire' });
         this.planBots(true);
       } else if (this.everyoneFouled()) this.endRound();

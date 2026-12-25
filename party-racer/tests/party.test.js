@@ -282,9 +282,11 @@ test('足球：三種球場的球滾的距離不一樣（沙灘最短、冰面�
     for (let i = 0; i < 60; i++) m.step(1 / 60);
     return m.ball.x - 300;
   };
-  const [g, b, i] = ['grass', 'beach', 'ice'].map(roll);
+  const [g, b, i, r] = ['grass', 'beach', 'ice', 'roof'].map(roll);
   assert.ok(b < g && g < i, `沙灘 ${b.toFixed(0)} < 草地 ${g.toFixed(0)} < 冰面 ${i.toFixed(0)}`);
-  assert.equal(PITCHES.length, 3);
+  assert.equal(PITCHES.length, 4);
+  assert.equal(PITCHES[0].id, 'roof', '辦公室場地（頂樓天台）排第一個、是預設');
+  assert.equal(Math.round(r), Math.round(g), '頂樓的人工草皮跟草地一樣好踢');
 });
 
 test('足球：衝刺接射門是火焰射門，球比較快，打到對手會讓他暈', () => {

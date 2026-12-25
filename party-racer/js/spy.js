@@ -91,6 +91,36 @@ export const WORD_PAIRS = [
 // 白板拿不到詞：電腦白板只能講一些不會錯的空話（所以很可疑）
 export const BLANK_LINES = ['生活中很常見', '我最近才碰過', '很多人都喜歡', '跟朋友有關', '有分很多種', '看個人喜好'];
 export const ROLE_NAME = { civ: '平民', spy: '臥底', blank: '白板' };
+
+// 辦公室題庫（摸魚股份有限公司 10F 大會議室）：臥底改叫「抓耙子」（跟老闆打小報告的人），白板是什麼都不知道的「新人」
+export const OFFICE_PAIRS = [
+  ['週報', '月報', '要交給主管', ['每個禮拜五要交', '寫這週做了什麼'], ['一個月一次', '數字很多']],
+  ['加班', '值班', '下班後還在公司', ['事情做不完', '有加班費嗎'], ['大家輪流', '要待命']],
+  ['尾牙', '春酒', '公司請吃飯', ['年底辦', '有摸彩'], ['過完年辦', '開工以後']],
+  ['老闆', '主管', '要聽他的', ['公司最大', '開會講最久'], ['帶一個部門', '要打考績']],
+  ['咖啡', '茶', '提神用', ['要磨豆子', '美式或拿鐵'], ['有茶包', '烏龍綠茶']],
+  ['開會', '簡報', '大家擠在會議室', ['一直講不完', '要做會議紀錄'], ['要做投影片', '要上台講']],
+  ['影印機', '印表機', '常常卡紙', ['可以印很多份', '放在走廊'], ['接在電腦上', '墨水很貴']],
+  ['年終獎金', '加薪', '跟錢有關', ['一年一次', '看公司賺多少'], ['每個月都多', '要跟主管談']],
+  ['請假', '曠職', '沒來上班', ['要先跟主管說', '有特休'], ['沒說就不見', '會被記一筆']],
+  ['打卡', '簽到', '證明有來', ['刷卡機', '上下班都要'], ['寫名字', '開會用']],
+  ['便當', '外送', '午餐吃的', ['自己帶或樓下買', '用微波爐熱'], ['手機點', '等外送員']],
+  ['電梯', '樓梯', '上下樓用', ['早上要排隊', '按按鈕'], ['走到喘', '比較健康']],
+  ['Email', 'LINE 群組', '傳訊息給同事', ['要寫主旨', '比較正式'], ['一堆貼圖', '已讀不回']],
+  ['面試', '試用期', '剛進公司', ['穿正式一點', '要自我介紹'], ['大概三個月', '還不算正式']],
+  ['離職', '退休', '不再來上班', ['寫辭呈', '換工作'], ['年紀到了', '領退休金']],
+  ['茶水間', '休息室', '偷懶的好地方', ['泡咖啡', '有微波爐'], ['有沙發', '可以躺一下']],
+  ['團購', '下午茶', '同事一起訂', ['揪很多人才便宜', '一箱一箱寄來'], ['三點多吃', '輪流請客']],
+  ['考績', 'KPI', '被打分數', ['年底才知道', '主管打的'], ['有數字目標', '要達成']],
+];
+const OFFICE_BLANK = ['公司裡很常見', '我今天才碰到', '老闆很在意', '跟同事有關', '每天都會遇到', '看部門而定'];
+
+// 題庫：第一個（預設）是辦公室
+export const DECKS = {
+  office: { name: '辦公室（抓耙子）', pairs: OFFICE_PAIRS, roles: { civ: '同事', spy: '抓耙子', blank: '新人' }, blankLines: OFFICE_BLANK },
+  life: { name: '生活（臥底）', pairs: WORD_PAIRS, roles: ROLE_NAME, blankLines: BLANK_LINES },
+};
+export const DECK_IDS = Object.keys(DECKS);
 export const BLANK_MIN = 6;        // 至少 6 個人才能加白板（壞人 2 個 vs 平民 4 個起跳）
 
 export function spyCount(n) { return n >= 7 ? 2 : 1; }
@@ -102,11 +132,17 @@ const range = (rand, [a, b]) => a + rand() * (b - a);
 
 export class SpyGame {
   // entries: [{ id, name, color, chara, bot }]
-  constructor(entries, { rand = Math.random, talkTime = 20, pairIndex = null, blank = false } = {}) {
+  // deck：題庫（'life' 生活、'office' 辦公室）；roles 是這個題庫裡三種身分的叫法
+  constructor(entries, { rand = Math.random, talkTime = 20, pairIndex = null, blank = false, deck = 'life' } = {}) {
     this.rand = rand;
     this.talkTime = talkTime;
-    const idx = pairIndex != null ? pairIndex : Math.floor(rand() * WORD_PAIRS.length);
-    const [a, b, shared, ca, cb] = WORD_PAIRS[idx % WORD_PAIRS.length];
+    this.deck = DECKS[deck] ? deck : 'life';
+    const D = DECKS[this.deck];
+    this.roles = D.roles;
+    this.blankLines = D.blankLines;
+    const pairs = D.pairs;
+    const idx = pairIndex != null ? pairIndex : Math.floor(rand() * pairs.length);
+    const [a, b, shared, ca, cb] = pairs[idx % pairs.length];
     const swap = rand() < 0.5;
     this.civWord = swap ? b : a;
     this.spyWord = swap ? a : b;
@@ -263,7 +299,7 @@ export class SpyGame {
   botSay(p) {
     const used = new Set(this.log.map((l) => l.text));
     if (p.role === 'blank') {
-      const text = BLANK_LINES.find((c) => !used.has(c)) || pick(this.rand, BLANK_LINES);
+      const text = this.blankLines.find((c) => !used.has(c)) || pick(this.rand, this.blankLines);
       p.said.push(text);
       this.log.push({ id: p.id, text, round: this.round });
       this.events.push({ type: 'say', id: p.id, text });
@@ -296,7 +332,7 @@ export class SpyGame {
   results() {
     return this.players.map((p) => ({
       id: p.id, name: p.name, color: p.color, chara: p.chara, bot: p.bot, role: p.role, word: p.word, alive: p.alive,
-      place: (p.role === 'civ') === (this.winner === 'civ') ? 1 : 2, win: this.winner, civWord: this.civWord, spyWord: this.spyWord,
+      place: (p.role === 'civ') === (this.winner === 'civ') ? 1 : 2, win: this.winner, civWord: this.civWord, spyWord: this.spyWord, rn: this.roles,
     })).sort((a, b) => a.place - b.place || (a.role === 'civ' ? 1 : -1));
   }
 

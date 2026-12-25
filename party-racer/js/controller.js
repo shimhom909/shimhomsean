@@ -1510,18 +1510,19 @@ function onSpyStatus(m) {
   done.classList.toggle('hidden', !(m.ph === 'talk' && m.spMe));
   vote.classList.toggle('hidden', !(m.ph === 'vote' && m.cands));
   ph.className = 's-phase';
-  if (m.ph === 'deal') ph.innerHTML = '<b>按住上面的卡片看你的詞</b>，記住它！<br><small>你可能是臥底，但你自己不知道</small>';
+  const rn = m.rn || { spy: '臥底', blank: '白板', civ: '平民' };
+  if (m.ph === 'deal') ph.innerHTML = `<b>按住上面的卡片看你的詞</b>，記住它！<br><small>你可能是${escapeHtml(rn.spy)}，但你自己不知道</small>`;
   else if (m.ph === 'talk') {
     if (m.spMe) { ph.innerHTML = `<b>輪到你描述！</b>用一句話形容你的詞，不能直接說出來<br><small>${m.tl} 秒</small>`; ph.className = 's-phase mine'; }
     else ph.innerHTML = `<b>${escapeHtml(m.sp)}</b> 正在描述…<small>${m.tl} 秒</small>`;
   } else if (m.ph === 'vote') {
     if (!m.up) ph.innerHTML = '你已出局，看大家投票吧';
     else if (m.voted) ph.innerHTML = `已投票 ✓<small>等其他人…${m.tl} 秒</small>`;
-    else { ph.innerHTML = `<b>投出你覺得的臥底！</b><small>${m.tl} 秒</small>`; ph.className = 's-phase mine'; }
+    else { ph.innerHTML = `<b>投出你覺得的${escapeHtml(rn.spy)}！</b><small>${m.tl} 秒</small>`; ph.className = 's-phase mine'; }
   } else if (m.ph === 'reveal' && !m.rv) {
     ph.innerHTML = '🗳️ 開票中…<small>看主畫面</small>';
   } else if (m.ph === 'reveal' && m.rv) {
-    const who = `${{ spy: '臥底', blank: '白板', civ: '平民' }[m.rv.role] || (m.rv.spy ? '臥底' : '平民')}${m.rv.spy ? '！' : '…'}`;
+    const who = `${escapeHtml(rn[m.rv.role] || (m.rv.spy ? rn.spy : rn.civ))}${m.rv.spy ? '！' : '…'}`;
     ph.innerHTML = m.rv.tie ? '平手，這輪沒人出局' : m.rv.me ? `<b>你出局了</b>　你是${who}` : `<b>${escapeHtml(m.rv.name)}</b> 出局　是${who}`;
   } else if (m.ph === 'done') ph.innerHTML = '結果出爐！看主畫面';
   if (m.ph === 'vote' && m.cands) {
@@ -1590,6 +1591,14 @@ function onDrawStatus(m) {
   info.textContent = text;
   info.className = 'w-info' + (m.sh === -1 ? ' foul' : m.sh > 0 ? ' hit' : m.in && (m.ph === 'ready' || m.ph === 'fire') ? ' tense' : '');
   const b = $('btn-shoot');
+  if (m.cue && b.dataset.cue !== m.cue) {
+    // 辦公室場景：大按鈕變成刷卡（嗶！看到「下班！」才按）
+    b.dataset.cue = m.cue;
+    const office = m.cue !== '開槍！';
+    b.querySelector('b').textContent = office ? '嗶！打卡' : 'BANG!';
+    b.querySelector('small').textContent = `看到「${m.cue}」才按`;
+    b.classList.toggle('punch', office);
+  }
   b.classList.toggle('off', !m.in || m.ph === 'done');
   b.classList.toggle('foul', m.sh === -1);
   if (m.sh === 0 && m.ph !== 'ready' && m.ph !== 'fire') b.classList.remove('shot');
@@ -1832,7 +1841,7 @@ function onPartyFx(m, msgId) {
     case 'duel': vibrate(30); dw.shot = false; return true;
     case 'ready': dw.shot = false; $('btn-shoot').classList.remove('shot', 'foul'); return true;
     case 'fire': return true;            // 手機不提示開槍，一律看主畫面
-    case 'foul': vibrate([200, 80, 200]); $('btn-shoot').classList.add('foul'); flashMsg(m.fake ? '被假口令騙了！犯規' : '太早了！犯規', msgId); return true;
+    case 'foul': vibrate([200, 80, 200]); $('btn-shoot').classList.add('foul'); flashMsg(m.fake ? `被假口令騙了！${m.office ? '早退' : '犯規'}` : m.office ? '太早打卡！早退' : '太早了！犯規', msgId); return true;
     case 'shot': vibrate(m.n === 1 ? [40, 30, 80] : 40); flashMsg(`${(m.ms / 1000).toFixed(3)} 秒${m.n === 1 ? '　最快！' : ''}`, msgId); return true;
     case 'dres':
       if (m.me) vibrate([60, 40, 120]);
@@ -1886,7 +1895,10 @@ function partyResultSub(r) {
   if (game === 'poker') return r.out ? `籌碼輸光・贏了 ${r.handsWon} 手` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.handsWon} 手`;
   if (game === 'raft') return r.finished ? `抵達終點！★ ${r.stars}・跳了 ${r.jumps} 次` : `漂了 ${r.dist} m・撞上${RAFT_HIT[r.kind] || '障礙物'}・★ ${r.stars}`;
   if (game === 'blackjack') return r.out ? `籌碼輸光・贏了 ${r.wins} 局` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.wins} 局・黑傑克 ${r.bjs} 次`;
-  if (game === 'spy') return `你是<b>${{ spy: '臥底', blank: '白板', civ: '平民' }[r.role]}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>平民的詞「${escapeHtml(r.civWord)}」・臥底的詞「${escapeHtml(r.spyWord)}」</small>`;
+  if (game === 'spy') {
+    const rn = r.rn || { spy: '臥底', blank: '白板', civ: '平民' };
+    return `你是<b>${escapeHtml(rn[r.role])}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>${escapeHtml(rn.civ)}的詞「${escapeHtml(r.civWord)}」・${escapeHtml(rn.spy)}的詞「${escapeHtml(r.spyWord)}」</small>`;
+  }
   return '';
 }
 
@@ -1894,7 +1906,7 @@ function partyTail(r) {
   if (game === 'sumo') return `★ ${r.pts}`;
   if (game === 'soccer') return `${TEAMS[r.team].name}・⚽ ${r.goals}`;
   if (game === 'dice') return `🍺 ${r.pen}`;
-  if (game === 'spy') return { spy: '臥底', blank: '白板', civ: '平民' }[r.role] || '平民';
+  if (game === 'spy') return (r.rn || { spy: '臥底', blank: '白板', civ: '平民' })[r.role] || '平民';
   if (game === 'dodge') return `${TEAMS[r.team].name}・🎯 ${r.hits}`;
   if (game === 'draw') return r.mode === 'all' ? `${r.pts} 分` : fmtShot(r.best);
   if (game === 'poker') return r.out ? '出局' : r.chips.toLocaleString('en-US');
@@ -1917,7 +1929,7 @@ function waitInfo() {
   if (game === 'poker' && lobby.hands) return `下一場　<b>德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
   if (game === 'raft' && lobby.levelName) return `下一場　<b>激流泛舟</b>・${escapeHtml(lobby.levelName)}`;
   if (game === 'blackjack' && lobby.rounds) return `下一場　<b>21 點</b>・${lobby.rounds} 局・思考 ${lobby.turn} 秒`;
-  if (game === 'spy' && lobby.talk) return `下一場　<b>找臥底</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? '・有白板' : ''}`;
+  if (game === 'spy' && lobby.talk) return `下一場　<b>${lobby.deck === 'office' ? '誰是抓耙子' : '找臥底'}</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? (lobby.deck === 'office' ? '・有新人' : '・有白板') : ''}`;
   return '';
 }
 

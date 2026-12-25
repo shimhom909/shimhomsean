@@ -666,8 +666,8 @@ function floorJungle(ctx) {
 
 function fence(ctx, theme) {
   const t = 16;
-  const base = { shrine: '#e8452c', harbor: '#f3c93e', plaza: '#3b3a42', ruins: '#8f8270', jungle: '#6b4a2b' }[theme] || '#4fb0bb';
-  const line = { shrine: 'rgba(29,28,34,0.55)', harbor: 'rgba(29,28,34,0.85)', plaza: 'rgba(255,112,166,0.9)', ruins: 'rgba(29,28,34,0.5)', jungle: 'rgba(95,158,72,0.95)' }[theme] || 'rgba(29,70,80,0.55)';
+  const base = { office: '#d9d4c7', shrine: '#e8452c', harbor: '#f3c93e', plaza: '#3b3a42', ruins: '#8f8270', jungle: '#6b4a2b' }[theme] || '#4fb0bb';
+  const line = { office: 'rgba(29,28,34,0.3)', shrine: 'rgba(29,28,34,0.55)', harbor: 'rgba(29,28,34,0.85)', plaza: 'rgba(255,112,166,0.9)', ruins: 'rgba(29,28,34,0.5)', jungle: 'rgba(95,158,72,0.95)' }[theme] || 'rgba(29,70,80,0.55)';
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, ARENA_W, t); ctx.fillRect(0, ARENA_H - t, ARENA_W, t);
   ctx.fillRect(0, 0, t, ARENA_H); ctx.fillRect(ARENA_W - t, 0, t, ARENA_H);
@@ -704,6 +704,179 @@ function drawDesk(ctx, o) {
     ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 20, y + 6 * (rand() - 0.5), x + 30 + rand() * 30, y + 4);
   }
   ctx.stroke();
+}
+
+// ── 開放辦公區（俯視）──────────────────────────────
+
+// 隔間辦公桌：布面隔板圍一圈，中間一道，兩邊各有螢幕、鍵盤、馬克杯、文件、便利貼
+function drawCubicle(ctx, o) {
+  const rand = seeded(Math.round(o.x * 5 + o.y * 3));
+  const vert = o.h > o.w;
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillStyle = '#7f8ea6'; rrect(ctx, o.x, o.y, o.w, o.h, 6); ctx.fill(); ctx.stroke();
+  const b = 7;
+  const cells = vert ? [[o.x + b, o.y + b, o.w - b * 2, o.h / 2 - b * 1.5], [o.x + b, o.y + o.h / 2 + b / 2, o.w - b * 2, o.h / 2 - b * 1.5]]
+    : [[o.x + b, o.y + b, o.w / 2 - b * 1.5, o.h - b * 2], [o.x + o.w / 2 + b / 2, o.y + b, o.w / 2 - b * 1.5, o.h - b * 2]];
+  cells.forEach(([x, y, w, h], i) => {
+    ctx.fillStyle = '#efe2c4'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
+    // 螢幕（靠隔板那一側）＋鍵盤
+    const far = i === 0;
+    if (vert) {
+      const my = far ? y + 6 : y + h - 18;
+      ctx.fillStyle = '#2b303c'; rrect(ctx, x + w * 0.2, my, w * 0.6, 12, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#7fd4ff'; ctx.fillRect(x + w * 0.24, my + 3, w * 0.52, 5);
+      ctx.fillStyle = '#d9dde4'; rrect(ctx, x + w * 0.28, far ? my + 22 : my - 20, w * 0.44, 10, 2); ctx.fill(); ctx.stroke();
+    } else {
+      const mx = far ? x + 6 : x + w - 18;
+      ctx.fillStyle = '#2b303c'; rrect(ctx, mx, y + h * 0.2, 12, h * 0.6, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#7fd4ff'; ctx.fillRect(mx + 3, y + h * 0.24, 5, h * 0.52);
+      ctx.fillStyle = '#d9dde4'; rrect(ctx, far ? mx + 22 : mx - 20, y + h * 0.28, 10, h * 0.44, 2); ctx.fill(); ctx.stroke();
+    }
+    // 文件、馬克杯、便利貼
+    const px = x + 10 + rand() * (w - 40), py = y + 10 + rand() * (h - 40);
+    ctx.save(); ctx.translate(px + 12, py + 15); ctx.rotate((rand() - 0.5) * 0.6);
+    ctx.fillStyle = '#fbf8ef'; ctx.fillRect(-12, -15, 24, 30); ctx.lineWidth = 1.5; ctx.strokeRect(-12, -15, 24, 30);
+    ctx.fillStyle = 'rgba(29,28,34,0.35)'; for (let l = 0; l < 4; l++) ctx.fillRect(-8, -10 + l * 6, 16, 1.5);
+    ctx.restore();
+    const cx = x + w * (0.3 + rand() * 0.4), cy = y + h * (0.3 + rand() * 0.4);
+    ctx.fillStyle = ['#e23a2c', '#fbf1d8', '#2fb3d9', '#ffcf33'][Math.floor(rand() * 4)]; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6b3a1a'; ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2); ctx.fill();
+  });
+  // 隔板上貼的便利貼
+  for (let k = 0; k < 3; k++) {
+    ctx.fillStyle = ['#ffe07a', '#ff9fbe', '#a6e3ff'][k];
+    const sx = vert ? o.x + 1 : o.x + 20 + k * (o.w - 50) / 2, sy = vert ? o.y + 20 + k * (o.h - 50) / 2 : o.y + 1;
+    ctx.fillRect(sx, sy, 9, 6);
+  }
+  // 中間的隔板（亮一點，有立體感）
+  ctx.fillStyle = '#9aa8be'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  if (vert) { ctx.fillRect(o.x + 3, o.y + o.h / 2 - 4, o.w - 6, 8); ctx.strokeRect(o.x + 3, o.y + o.h / 2 - 4, o.w - 6, 8); }
+  else { ctx.fillRect(o.x + o.w / 2 - 4, o.y + 3, 8, o.h - 6); ctx.strokeRect(o.x + o.w / 2 - 4, o.y + 3, 8, o.h - 6); }
+}
+
+// 影印機：灰色機身、深色面板、綠燈、紙匣伸出一張紙、貼著「卡紙」
+function drawPrinter(ctx, o) {
+  block(ctx, o, '#dfe2e7');
+  ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillStyle = '#2b303c'; rrect(ctx, o.x + 8, o.y + 8, o.w * 0.45, o.h * 0.35, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#7dff8a'; ctx.beginPath(); ctx.arc(o.x + o.w * 0.65, o.y + 16, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e23a2c'; ctx.beginPath(); ctx.arc(o.x + o.w * 0.78, o.y + 16, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fbf8ef'; ctx.fillRect(o.x + 12, o.y + o.h * 0.55, o.w - 24, o.h * 0.35); ctx.strokeRect(o.x + 12, o.y + o.h * 0.55, o.w - 24, o.h * 0.35);
+  ctx.save(); ctx.translate(o.x + o.w - 16, o.y + o.h * 0.4); ctx.rotate(0.2);
+  ctx.fillStyle = '#ffe07a'; ctx.fillRect(-12, -9, 24, 18); ctx.lineWidth = 1.5; ctx.strokeRect(-12, -9, 24, 18);
+  ctx.fillStyle = '#e23a2c'; ctx.font = '900 9px system-ui, "PingFang TC", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('卡紙', 0, 0);
+  ctx.restore();
+}
+
+// 飲水機（俯視）：白色機身＋藍色水桶
+function drawCooler(ctx, o) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillStyle = '#f3f6f8'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(80,170,230,0.85)'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.72, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#2a7fc0'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.55, Math.PI * 1.1, Math.PI * 1.5); ctx.stroke();
+}
+
+// 鐵灰色檔案櫃：上面堆著卷宗
+function drawCabinet(ctx, o) {
+  block(ctx, o, '#a9b2c0');
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+  for (let k = 0; k < 3; k++) {
+    ctx.fillStyle = ['#e9a23b', '#2fb3d9', '#e23a2c'][k];
+    ctx.fillRect(o.x + 8 + k * 3, o.y + 12 + k * 26, o.w - 18, 20); ctx.strokeRect(o.x + 8 + k * 3, o.y + 12 + k * 26, o.w - 18, 20);
+  }
+}
+
+// 影印紙箱（打得破）
+function drawPaperBox(ctx, o) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillStyle = '#d9b07a'; ctx.fillRect(o.x, o.y, o.w, o.h); ctx.strokeRect(o.x, o.y, o.w, o.h);
+  ctx.fillStyle = '#e9d3a2'; ctx.fillRect(o.x + o.w / 2 - 6, o.y, 12, o.h);
+  ctx.strokeStyle = 'rgba(90,50,10,0.45)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(o.x, o.y + o.h / 2); ctx.lineTo(o.x + o.w, o.y + o.h / 2); ctx.stroke();
+  ctx.fillStyle = INK; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('A4', o.x + o.w * 0.25, o.y + o.h * 0.27);
+}
+
+// 會議桌：深色木頭、筆電、文件、投影機
+function drawMeetingTable(ctx, o) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillStyle = '#8a5a33'; rrect(ctx, o.x, o.y, o.w, o.h, 30); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; rrect(ctx, o.x + 10, o.y + 8, o.w * 0.5, o.h * 0.4, 20); ctx.fill();
+  const laptop = (x, y) => {
+    ctx.fillStyle = '#c9ced8'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    rrect(ctx, x - 14, y - 9, 28, 18, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2b303c'; ctx.fillRect(x - 11, y - 7, 22, 6);
+  };
+  laptop(o.x + 34, o.y + 26); laptop(o.x + o.w - 34, o.y + o.h - 26); laptop(o.x + o.w - 40, o.y + 26);
+  ctx.fillStyle = '#fbf8ef'; ctx.lineWidth = 1.5;
+  ctx.save(); ctx.translate(o.x + 44, o.y + o.h - 28); ctx.rotate(-0.2); ctx.fillRect(-12, -15, 24, 30); ctx.strokeRect(-12, -15, 24, 30); ctx.restore();
+  ctx.fillStyle = '#2b303c'; rrect(ctx, o.x + o.w / 2 - 12, o.y + o.h / 2 - 8, 24, 16, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffe58a'; ctx.beginPath(); ctx.arc(o.x + o.w / 2 + 6, o.y + o.h / 2, 4, 0, Math.PI * 2); ctx.fill();
+}
+
+// 矮隔板（子彈打得過）：灰藍色布面＋鋁框
+function drawPartition(ctx, o, Z) {
+  const horiz = o.w >= o.h;
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  if (horiz) {
+    const y = o.y + o.h / 2;
+    ctx.fillStyle = '#8f9cb3'; rrect(ctx, o.x, y - Z, o.w, Z, 3); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(29,28,34,0.22)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); for (let x = o.x + 5; x < o.x + o.w; x += 5) { ctx.moveTo(x, y - Z + 3); ctx.lineTo(x, y - 2); } ctx.stroke();
+    ctx.fillStyle = '#c9ced8'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    rrect(ctx, o.x - 2, y - Z - 5, o.w + 4, 7, 3); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(o.x + 3, y); ctx.lineTo(o.x + o.w - 3, y); ctx.stroke();
+  } else {
+    const x = o.x + o.w / 2;
+    ctx.fillStyle = '#8f9cb3'; ctx.fillRect(x - 4, o.y - Z, 8, o.h + Z); ctx.strokeRect(x - 4, o.y - Z, 8, o.h + Z);
+  }
+}
+
+function floorOffice(ctx) {
+  const rand = seeded(17);
+  const T = 60;
+  // 地毯方塊：兩種灰藍交錯，每塊紋路方向不同
+  for (let y = 0; y < ARENA_H; y += T) {
+    for (let x = 0; x < ARENA_W; x += T) {
+      const k = ((x + y) / T) % 2;
+      const v = Math.round((rand() - 0.5) * 8);
+      ctx.fillStyle = k ? `rgb(${108 + v},${120 + v},${140 + v})` : `rgb(${120 + v},${132 + v},${152 + v})`;
+      ctx.fillRect(x, y, T, T);
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let d = 6; d < T; d += 6) { if (k) { ctx.moveTo(x + d, y); ctx.lineTo(x + d, y + T); } else { ctx.moveTo(x, y + d); ctx.lineTo(x + T, y + d); } }
+      ctx.stroke();
+    }
+  }
+  for (let k = 0; k < 1400; k++) { ctx.fillStyle = k % 3 ? 'rgba(30,34,52,0.18)' : 'rgba(255,255,255,0.12)'; ctx.fillRect(rand() * ARENA_W, rand() * ARENA_H, 2, 2); }
+  // 中間是淺色木地板的茶水吧／會議區
+  const cx = ARENA_W / 2, cy = ARENA_H / 2;
+  ctx.fillStyle = '#d8b98a'; rrect(ctx, cx - 230, cy - 150, 460, 300, 24); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,80,40,0.35)'; ctx.lineWidth = 1.5;
+  for (let y = cy - 150 + 20; y < cy + 150; y += 20) { ctx.beginPath(); ctx.moveTo(cx - 226, y); ctx.lineTo(cx + 226, y); ctx.stroke(); }
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; rrect(ctx, cx - 230, cy - 150, 460, 300, 24); ctx.stroke();
+  // 椅子滾輪的痕跡、地上的電線蓋板
+  ctx.strokeStyle = 'rgba(30,34,52,0.25)'; ctx.lineWidth = 2;
+  for (let k = 0; k < 14; k++) { const x = rand() * ARENA_W, y = rand() * ARENA_H; ctx.beginPath(); ctx.arc(x, y, 16 + rand() * 10, rand() * 6, rand() * 6 + 1.5); ctx.stroke(); }
+  ctx.fillStyle = '#596276';
+  for (const [x, y, w] of [[60, 270, 200], [1340, 620, 200]]) { ctx.fillRect(x, y, w, 8); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, 8); }
+  // 地上的公司標誌
+  ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = '#5e3a1f';
+  ctx.font = '900 40px system-ui, "PingFang TC", "Noto Sans TC", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('摸魚股份有限公司', cx, cy + 118);
+  ctx.restore();
+  // 窗戶灑進來的陽光
+  ctx.globalCompositeOperation = 'lighter';
+  for (const x of [200, 640, 1080, 1520]) {
+    ctx.fillStyle = 'rgba(255,240,200,0.07)';
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 140, 0); ctx.lineTo(x + 40, ARENA_H); ctx.lineTo(x - 100, ARENA_H); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 function drawSofa(ctx, o) {
@@ -846,6 +1019,12 @@ function drawCrate(ctx, o) {
 
 function drawTop(ctx, o) {
   switch (o.kind) {
+    case 'cubicle': drawCubicle(ctx, o); break;
+    case 'printer': drawPrinter(ctx, o); break;
+    case 'cooler': drawCooler(ctx, o); break;
+    case 'cabinet': drawCabinet(ctx, o); break;
+    case 'paperbox': drawPaperBox(ctx, o); break;
+    case 'meeting': drawMeetingTable(ctx, o); break;
     case 'stairs': if (o.flip) drawSofa(ctx, o); else drawDesk(ctx, o); break;
     case 'crate': drawCrate(ctx, o); break;
     case 'offer': drawOffer(ctx, o); break;
@@ -1004,6 +1183,7 @@ function block(ctx, o, top) {
 }
 
 const HEIGHT = {
+  cubicle: 30, printer: 40, cooler: 54, cabinet: 56, partition: 26, paperbox: 34, meeting: 24,
   stairs: 28, tank: 46, bench: 24, wall: 58, vent: 18, plant: 30, box: 36, crate: 36, offer: 30,
   shrine: 46, sakura: 54, lantern: 36, torii: 62, container: 64, bollard: 22, pond: 0,
   curve: 40, board: 76, fence: 48, kiosk: 58,
@@ -1018,6 +1198,12 @@ export const CONTAINER_COLORS = [['#c8372a', '#8f2219'], ['#2a5db0', '#1b3f7c'],
 
 function sideColor(o) {
   switch (o.kind) {
+    case 'cubicle': return '#7f8ea6';
+    case 'printer': return '#c3c7ce';
+    case 'cooler': return '#e9eef2';
+    case 'cabinet': return '#8c96a6';
+    case 'paperbox': return '#b88a52';
+    case 'meeting': return '#5e3a1f';
     case 'stairs': return o.flip ? '#6e5a2f' : '#bfa77a';
     case 'tank': return '#2c5272';
     case 'bench': return '#d9cfbb';
@@ -1092,6 +1278,27 @@ function frontDetail(ctx, o, Z) {
   const fy = o.r ? o.y - Z : o.y + o.h - Z;      // 正面上緣
   ctx.strokeStyle = INK; ctx.lineWidth = 2;
   switch (o.kind) {
+    case 'cubicle':
+      // 隔板布面的直紋
+      ctx.strokeStyle = 'rgba(29,28,34,0.25)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); for (let x = o.x + 5; x < o.x + o.w; x += 5) { ctx.moveTo(x, fy); ctx.lineTo(x, o.y + o.h); } ctx.stroke();
+      break;
+    case 'cabinet':
+      for (let k = 0; k < 2; k++) {
+        const yy = fy + 4 + k * ((Z - 4) / 2);
+        ctx.fillStyle = '#a3acba'; rrect(ctx, o.x + 6, yy, o.w - 12, (Z - 4) / 2 - 4, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#5a6270'; ctx.fillRect(o.x + o.w / 2 - 8, yy + 6, 16, 4);
+      }
+      break;
+    case 'printer':
+      ctx.fillStyle = '#9aa0aa'; rrect(ctx, o.x + 8, fy + 8, o.w - 16, Z - 16, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fbf8ef'; ctx.fillRect(o.x + 14, fy + 12, o.w - 28, 5);
+      break;
+    case 'paperbox':
+      ctx.fillStyle = '#e9d3a2'; ctx.fillRect(o.x + o.w / 2 - 6, fy, 12, Z);
+      ctx.fillStyle = INK; ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('A4', o.x + 12, fy + Z / 2);
+      break;
     case 'stairs': {
       if (o.flip) break;
       const dx = o.x + o.w - 60;
@@ -1251,6 +1458,7 @@ export function drawObstacle(ctx, o, stage = 0) {
   const Z = heightOf(o);
   if (o.kind === 'curve') { drawCurvePiece(ctx, o, Z); return; }
   if (o.kind === 'fence') { drawFence(ctx, o, Z); return; }
+  if (o.kind === 'partition') { drawPartition(ctx, o, Z); return; }
   const custom = { ruinwall: drawRuinWall, rubble: drawRubble, urn: drawUrn, rock: drawRock, bush: drawBush, bamboo: drawBamboo }[o.kind];
   if (custom) { custom(ctx, o, Z); return; }
   if (o.kind === 'jtree') { drawJungleBase(ctx, o, Z); drawJungleCanopy(ctx, { ...o, y: o.y - Z }); return; }
@@ -1491,7 +1699,8 @@ export const crateStage = (o) => (o.hp > BRAWL.crateHp * 0.66 ? 0 : o.hp > BRAWL
 
 // 地面：地板、圍欄、平的障礙物（水池）。立體的障礙物另外畫
 export function drawArena(ctx, arena) {
-  if (arena.theme === 'shrine') floorShrine(ctx);
+  if (arena.theme === 'office') floorOffice(ctx);
+  else if (arena.theme === 'shrine') floorShrine(ctx);
   else if (arena.theme === 'harbor') floorHarbor(ctx);
   else if (arena.theme === 'plaza') floorPlaza(ctx);
   else if (arena.theme === 'ruins') floorRuins(ctx);
@@ -1530,7 +1739,7 @@ export function drawArenaThumb(canvas, arena) {
 // 整個畫面的光：中間亮、四角暗（暗角）
 export function drawLighting(ctx, theme) {
   const g = ctx.createRadialGradient(ARENA_W / 2, ARENA_H * 0.45, ARENA_H * 0.25, ARENA_W / 2, ARENA_H / 2, ARENA_W * 0.62);
-  const edge = { harbor: '18,28,48', shrine: '60,24,40', plaza: '40,20,60', ruins: '50,34,20', jungle: '8,36,18' }[theme] || '20,40,60';
+  const edge = { office: '30,34,52', harbor: '18,28,48', shrine: '60,24,40', plaza: '40,20,60', ruins: '50,34,20', jungle: '8,36,18' }[theme] || '20,40,60';
   g.addColorStop(0, 'rgba(255,244,214,0.07)');
   g.addColorStop(0.55, 'rgba(255,244,214,0)');
   g.addColorStop(1, `rgba(${edge},0.34)`);

@@ -8,10 +8,12 @@ import { charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
+import { TABLE_VENUES, venueBackdrop } from './office-rooms.js';
+import { savedOk } from './office.js';
 import { chipRow, markChips, showPodium, runLoop } from './host-kit.js';
 
 const $ = (id) => document.getElementById(id);
-const G = { rounds: 12, turnTime: 25 };
+const G = { venue: 'pantry', rounds: 12, turnTime: 25 };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 const room = createRoom({
@@ -20,11 +22,12 @@ const room = createRoom({
   minPlayers: 1,
   defaultBots: 3,
   loadSettings(saved) {
+    if (savedOk(saved) && TABLE_VENUES.blackjack.some((v) => v.id === saved.venue)) G.venue = saved.venue;
     if (ROUND_OPTIONS.includes(saved.rounds)) G.rounds = saved.rounds;
     if (TURN_OPTIONS.includes(saved.turn)) G.turnTime = saved.turn;
   },
-  saveSettings: () => ({ rounds: G.rounds, turn: G.turnTime }),
-  lobbyInfo: () => ({ rounds: G.rounds, turn: G.turnTime }),
+  saveSettings: () => ({ venue: G.venue, rounds: G.rounds, turn: G.turnTime }),
+  lobbyInfo: () => ({ venue: G.venue, rounds: G.rounds, turn: G.turnTime }),
   slotSub: () => '',
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
@@ -35,7 +38,9 @@ const room = createRoom({
     if (err) room.sendTo(p.id, { t: 'fx', k: 'err', msg: err });
     dirty = true;
   },
+  venue: () => G.venue,
   onReady() {
+    chipRow('venue-chips', TABLE_VENUES.blackjack.map((v) => v.id), (id) => TABLE_VENUES.blackjack.find((v) => v.id === id).name, (v) => { G.venue = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('round-chips', ROUND_OPTIONS, (v) => `${v} 局`, (v) => { G.rounds = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('turn-chips', TURN_OPTIONS, (v) => `${v} 秒`, (v) => { G.turnTime = v; room.saveSettings(); room.refreshLobby(); });
     $('pk-guide-body').innerHTML = bjGuideHTML();
@@ -50,12 +55,14 @@ const room = createRoom({
   afterRefresh() {
     markChips('round-chips', G.rounds);
     markChips('turn-chips', G.turnTime);
+    markChips('venue-chips', G.venue);
     $('track-info').innerHTML = `每人 ${fmt(BJ.stack)} 籌碼，大家一起跟<b>莊家</b>比：牌越接近 <b>21 點</b>越好，超過就爆牌。`
       + `<br>手機上下注、<b>要牌／停牌／加倍</b>，大家同時決定不用排隊。打完 ${G.rounds} 局籌碼最多的人贏。一個人也能玩。`;
   },
   start: startGame,
 });
 const S = room.S;
+const backdrop = venueBackdrop($('bj-stage'), { table: 'none', clock: [16, 0] });
 S.game = null;
 let dirty = true;
 
@@ -74,6 +81,7 @@ function startGame() {
   buildSeats();
   dirty = true;
   show('h-race');
+  backdrop.set(G.venue);
   room.refreshLobby();
 }
 

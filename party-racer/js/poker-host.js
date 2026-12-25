@@ -7,10 +7,12 @@ import { charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
+import { TABLE_VENUES, venueBackdrop } from './office-rooms.js';
+import { savedOk } from './office.js';
 import { chipRow, markChips, showPodium, runLoop } from './host-kit.js';
 
 const $ = (id) => document.getElementById(id);
-const G = { hands: 20, turnTime: 30, hints: 1 };
+const G = { venue: 'pantry', hands: 20, turnTime: 30, hints: 1 };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 const room = createRoom({
@@ -19,12 +21,13 @@ const room = createRoom({
   minPlayers: 2,
   defaultBots: 3,
   loadSettings(saved) {
+    if (savedOk(saved) && TABLE_VENUES.poker.some((v) => v.id === saved.venue)) G.venue = saved.venue;
     if (HAND_OPTIONS.includes(saved.hands)) G.hands = saved.hands;
     if (TURN_OPTIONS.includes(saved.turn)) G.turnTime = saved.turn;
     if (saved.hints === 0 || saved.hints === 1) G.hints = saved.hints;
   },
-  saveSettings: () => ({ hands: G.hands, turn: G.turnTime, hints: G.hints }),
-  lobbyInfo: () => ({ hands: G.hands, turn: G.turnTime, hints: G.hints }),
+  saveSettings: () => ({ venue: G.venue, hands: G.hands, turn: G.turnTime, hints: G.hints }),
+  lobbyInfo: () => ({ venue: G.venue, hands: G.hands, turn: G.turnTime, hints: G.hints }),
   slotSub: () => '',
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
@@ -35,7 +38,9 @@ const room = createRoom({
     if (err) room.sendTo(p.id, { t: 'fx', k: 'err', msg: err });
     else dirty = true;
   },
+  venue: () => G.venue,
   onReady() {
+    chipRow('venue-chips', TABLE_VENUES.poker.map((v) => v.id), (id) => TABLE_VENUES.poker.find((v) => v.id === id).name, (v) => { G.venue = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('hand-chips', HAND_OPTIONS, (v) => `${v} 手`, (v) => { G.hands = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('turn-chips', TURN_OPTIONS, (v) => `${v} 秒`, (v) => { G.turnTime = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('hint-chips', [1, 0], (v) => (v ? '開（顯示牌型、勝率）' : '關'), (v) => { G.hints = v; room.saveSettings(); room.refreshLobby(); });
@@ -52,6 +57,7 @@ const room = createRoom({
   afterRefresh() {
     markChips('hand-chips', G.hands);
     markChips('turn-chips', G.turnTime);
+    markChips('venue-chips', G.venue);
     markChips('hint-chips', G.hints);
     $('track-info').innerHTML = `每人 ${fmt(POKER.stack)} 籌碼，兩張底牌只在自己手機上。用<b>自己 2 張＋桌上 5 張</b>組最大的牌型，或下注逼大家棄牌。`
       + `<br>盲注從 ${POKER.blinds[0][0]}/${POKER.blinds[0][1]} 開始，每 ${POKER.levelEvery} 手升一級；打完 ${G.hands} 手籌碼最多的人贏。第一次玩先看<b>玩法說明</b>。`;
@@ -59,6 +65,7 @@ const room = createRoom({
   start: startGame,
 });
 const S = room.S;
+const backdrop = venueBackdrop($('pk-stage'), { table: 'none', clock: [20, 0] });
 S.game = null;
 let dirty = true;
 
@@ -78,6 +85,7 @@ function startGame() {
   buildSeats();
   dirty = true;
   show('h-race');
+  backdrop.set(G.venue);
   room.refreshLobby();
 }
 

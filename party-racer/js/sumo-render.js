@@ -1,6 +1,6 @@
 // 摔角擂台的繪圖（美漫線稿風、斜俯視）：方形擂台、三條圍繩、四根角柱、台裙；
 // 高度一律往畫面上方畫，所以後面的繩子畫在角色後面、前面的繩子畫在角色前面，看起來是立體的。
-// 三個場地：冠軍擂台（觀眾席＋入場舞台＋聚光燈）、泡泡擂台（泡泡池派對）、屋頂擂台（暴風雨的大樓頂樓）。
+// 四個場地：尾牙宴會廳（辦公室場地，預設：紅毯、圓桌、摸彩舞台）、冠軍擂台（觀眾席＋入場舞台＋聚光燈）、泡泡擂台（泡泡池派對）、屋頂擂台（暴風雨的大樓頂樓）。
 // 角色用 Q 版圖；翻出場外會飛一個弧線，落地後躺在場邊。
 
 import { WORLD_W, WORLD_H, CENTER, SUMO, RING, FLOOR } from './sumo.js';
@@ -23,6 +23,12 @@ const up = (ctx, x, y, fn) => upright(ctx, x, y, TILT, fn);
 const BACK_Y = WALL.y - 40;   // 地板到這條線為止，再後面是後牆（畫面座標畫）
 
 export const THEMES = {
+  banquet: {
+    floor: '#8e1f24', floorLine: 'rgba(60,8,12,0.45)', mat: '#f4ecd8', matShade: 'rgba(120,80,40,0.16)', apron: '#d8c9a6',
+    skirt: '#b3202a', skirtText: '#ffd76a', skirtAccent: '#5a0c10', logo: '#b3202a', logo2: '#ffcf33',
+    ropes: ['#ffcf33', '#fbf1d8', '#e23a2c'], post: '#d9b44a', pads: { nw: '#e23a2c', ne: '#ffcf33', sw: '#ffcf33', se: '#e23a2c' },
+    night: true,
+  },
   arena: {
     floor: '#2b2840', floorLine: 'rgba(10,8,20,0.55)', mat: '#ece8df', matShade: 'rgba(80,70,60,0.16)', apron: '#cfc9bb',
     skirt: '#1b1a1f', skirtText: '#fbf1d8', skirtAccent: '#e23a2c', logo: '#2a5db0', logo2: '#e23a2c',
@@ -49,12 +55,13 @@ const themeOf = (stage) => THEMES[stage.theme] || THEMES.arena;
 // 現在的座標要是畫面座標（跟世界一樣大）：先畫後牆，再換成地板座標畫場地和擂台
 export function drawSumoBackground(ctx, stage) {
   const T = themeOf(stage);
-  const rand = seeded({ arena: 41, foam: 77, roof: 13 }[stage.theme] || 41);
-  const back = seeded({ arena: 5, foam: 9, roof: 3 }[stage.theme] || 5);
+  const rand = seeded({ arena: 41, foam: 77, roof: 13, banquet: 29 }[stage.theme] || 41);
+  const back = seeded({ arena: 5, foam: 9, roof: 3, banquet: 7 }[stage.theme] || 5);
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (stage.theme === 'foam') drawPoolBack(ctx, T, back);
   else if (stage.theme === 'roof') drawRoofBack(ctx, T, back);
+  else if (stage.theme === 'banquet') drawBanquetBack(ctx, T, back);
   else drawArenaBack(ctx, T, back);
   ctx.save();
   toGround(ctx, WORLD_H);
@@ -62,6 +69,7 @@ export function drawSumoBackground(ctx, stage) {
   ctx.beginPath(); ctx.rect(-400, BACK_Y, WORLD_W + 800, WORLD_H + 600); ctx.clip();
   if (stage.theme === 'foam') drawPoolSide(ctx, T, rand);
   else if (stage.theme === 'roof') drawRooftop(ctx, T, rand);
+  else if (stage.theme === 'banquet') drawBanquetHall(ctx, T, rand);
   else drawArenaHall(ctx, T, rand);
   // 後牆腳的陰影
   const ao = ctx.createLinearGradient(0, BACK_Y, 0, BACK_Y + 90);
@@ -197,6 +205,154 @@ function drawArenaBack(ctx, T, rand) {
     t.split('').forEach((ch, i) => ctx.fillText(ch, 0, 16 + i * 18));
     ctx.restore();
   }
+}
+
+// 尾牙宴會廳的後牆：紅色布幕舞台、「摸魚股份有限公司 年終尾牙」紅布條、摸彩箱、獎品看板、燈籠、春聯
+function drawBanquetBack(ctx, T, rand) {
+  const yb = backBase();
+  // 牆：深紅＋金色雲紋
+  const wall = ctx.createLinearGradient(0, -40, 0, yb);
+  wall.addColorStop(0, '#4a0c12'); wall.addColorStop(1, '#6e141b');
+  ctx.fillStyle = wall; ctx.fillRect(-300, -300, WORLD_W + 600, yb + 300);
+  ctx.strokeStyle = 'rgba(255,207,51,0.18)'; ctx.lineWidth = 2;
+  for (let y = 10; y < yb; y += 46) for (let x = (y / 46 % 2) * 40; x < WORLD_W; x += 80) {
+    ctx.beginPath(); ctx.arc(x, y, 10, Math.PI, Math.PI * 2); ctx.arc(x + 14, y, 6, Math.PI, Math.PI * 2); ctx.stroke();
+  }
+  // 中央舞台：布幕＋布條
+  const sx0 = C.x - 300, sx1 = C.x + 300, top = 4;
+  ctx.fillStyle = '#2b0a0d'; ctx.fillRect(sx0, top, sx1 - sx0, yb - top);
+  const cur = (x0, x1, dir) => {
+    for (let x = x0, k = 0; x < x1; x += 22, k++) {
+      ctx.fillStyle = k % 2 ? '#a8141f' : '#c41e2a';
+      ctx.fillRect(x, top, 22, yb - top);
+    }
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeRect(x0, top, x1 - x0, yb - top);
+    ctx.fillStyle = '#ffcf33';
+    ctx.beginPath(); ctx.ellipse(dir < 0 ? x1 - 10 : x0 + 10, yb * 0.6, 8, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  };
+  cur(sx0, sx0 + 120, -1); cur(sx1 - 120, sx1, 1);
+  // 上方的垂幔（一段段弧形）
+  ctx.fillStyle = '#d42a35'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  for (let x = sx0; x < sx1; x += 100) {
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.quadraticCurveTo(x + 50, top + 46, x + 100, top); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffcf33';
+  for (let x = sx0; x <= sx1; x += 100) { ctx.beginPath(); ctx.arc(x, top + 4, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  // 紅布條
+  const by = 54;
+  ctx.fillStyle = '#e02a34'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.rect(sx0 + 130, by, sx1 - sx0 - 260, 62); ctx.fill(); ctx.stroke();
+  ctx.font = `900 30px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 6; ctx.strokeStyle = '#5a0c10'; ctx.strokeText('摸魚股份有限公司', C.x, by + 22);
+  ctx.fillStyle = '#ffd76a'; ctx.fillText('摸魚股份有限公司', C.x, by + 22);
+  ctx.font = `900 18px ${FONT}`; ctx.fillStyle = '#fbf1d8';
+  ctx.fillText('★ 年終尾牙・摔角大賽 ★', C.x, by + 48);
+  // 舞台台面＋摸彩箱
+  const p0 = yb - 34;
+  ctx.fillStyle = '#5a1a1e'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.rect(sx0 + 100, p0, sx1 - sx0 - 200, yb - p0); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#7a2a2e'; ctx.fillRect(sx0 + 100, p0, sx1 - sx0 - 200, 6);
+  ctx.fillStyle = '#e02a34'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.rect(C.x + 120, p0 - 46, 60, 46); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(C.x + 150, p0 - 46, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd76a'; ctx.font = `900 13px ${FONT}`; ctx.fillText('摸彩箱', C.x + 150, p0 - 22);
+  // 講台＋麥克風
+  ctx.fillStyle = '#8a5a2b'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(C.x - 190, p0); ctx.lineTo(C.x - 196, p0 - 50); ctx.lineTo(C.x - 134, p0 - 50); ctx.lineTo(C.x - 140, p0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(C.x - 165, p0 - 50); ctx.lineTo(C.x - 158, p0 - 70); ctx.stroke();
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(C.x - 157, p0 - 73, 5, 0, Math.PI * 2); ctx.fill();
+  // 左：獎品看板；右：春聯
+  const board = (x, w, title, lines) => {
+    ctx.fillStyle = '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.rect(x, 26, w, yb - 60); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e02a34'; ctx.fillRect(x, 26, w, 30); ctx.strokeRect(x, 26, w, 30);
+    ctx.fillStyle = '#ffd76a'; ctx.font = `900 18px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(title, x + w / 2, 42);
+    ctx.textAlign = 'left'; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = INK;
+    lines.forEach((t, i) => ctx.fillText(t, x + 12, 74 + i * 24));
+  };
+  board(110, 250, '摸彩獎品', ['頭獎：年假三天', '二獎：免加班券', '三獎：老闆簽名照', '安慰獎：衛生紙一串']);
+  for (const [x, t] of [[1240, '業績長紅'], [1300, '年年有魚']]) {
+    ctx.fillStyle = '#d42a35'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.rect(x - 22, 20, 44, yb - 50); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd76a'; ctx.font = `900 22px ${FONT}`; ctx.textAlign = 'center';
+    t.split('').forEach((ch, i) => ctx.fillText(ch, x, 44 + i * 30));
+  }
+  // 大圓桌那邊的同事（遠處，只看得到頭）
+  for (const [x0, x1] of [[-300, 90], [380, sx0 - 10], [sx1 + 10, 1200], [1340, WORLD_W + 300]]) {
+    for (let x = x0 + 14; x < x1; x += 30 + rand() * 10) fan(ctx, x, yb - 8, rand, 0.7, 2);
+  }
+  // 燈籠
+  for (let x = 60; x < WORLD_W; x += 190) {
+    if (x > sx0 - 20 && x < sx1 + 20) continue;
+    ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, -10); ctx.lineTo(x, 8); ctx.stroke();
+    ctx.fillStyle = '#e02a34'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, 24, 18, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffcf33'; ctx.fillRect(x - 10, 6, 20, 4); ctx.fillRect(x - 10, 38, 20, 4);
+    ctx.strokeStyle = '#ffcf33'; ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x, 54); ctx.stroke();
+    const g = ctx.createRadialGradient(x, 24, 4, x, 24, 50);
+    g.addColorStop(0, 'rgba(255,170,90,0.35)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - 50, -26, 100, 100);
+  }
+}
+
+// 尾牙宴會廳的地板：紅地毯、兩邊一桌桌圓桌（紅桌巾、轉盤、菜、啤酒），同事圍著坐
+function drawBanquetHall(ctx, T, rand) {
+  ctx.fillStyle = '#3a0c10';
+  ctx.fillRect(-200, -200, WORLD_W + 400, WORLD_H + 400);
+  // 地毯花紋
+  ctx.fillStyle = T.floor;
+  ctx.fillRect(WALL.x0, WALL.y, WALL.x1 - WALL.x0, WORLD_H + 200);
+  ctx.strokeStyle = 'rgba(255,207,51,0.18)'; ctx.lineWidth = 2;
+  for (let y = WALL.y + 30; y < WORLD_H + 200; y += 60) for (let x = WALL.x0 + 30 + ((y / 60) % 2) * 30; x < WALL.x1; x += 60) {
+    ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.lineTo(x + 10, y); ctx.lineTo(x, y + 10); ctx.lineTo(x - 10, y); ctx.closePath(); ctx.stroke();
+  }
+  // 走道（舞台到擂台）：金邊紅毯
+  const rx0 = C.x - 62, rx1 = C.x + 62;
+  ctx.fillStyle = '#c41e2a'; ctx.fillRect(rx0, -40, rx1 - rx0, C.y - A + 40);
+  ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 4; ctx.strokeRect(rx0 + 4, -40, rx1 - rx0 - 8, C.y - A + 40);
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeRect(rx0, -40, rx1 - rx0, C.y - A + 40);
+  // 兩邊的圓桌
+  for (const [x0, x1] of [[-200, WALL.x0 - 12], [WALL.x1 + 12, WORLD_W + 200]]) {
+    for (let y = 60, row = 0; y < WORLD_H + 80; y += 230, row++) {
+      for (let x = x0 + 110 + (row % 2) * 40; x < x1 - 60; x += 230) banquetTable(ctx, x, y, rand);
+    }
+  }
+  barricades(ctx, '#d9b44a', '#8e1f24', [rx0, rx1]);
+  announceTable(ctx, FLOOR.x0 + 16, C.y - 120);
+  bellTable(ctx, FLOOR.x1 - 70, C.y + 40);
+  ringSteps(ctx, C.x - A - 2, C.y + A - 70, -1);
+  ringSteps(ctx, C.x + A + 2, C.y - A + 10, 1);
+}
+
+// 一張圓桌（地板座標）：後半圈的人 → 桌子 → 前半圈的人
+function banquetTable(ctx, x, y, rand) {
+  const R = 70, n = 8;
+  const seats = [];
+  for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + 0.2; seats.push([x + Math.cos(a) * (R + 22), y + Math.sin(a) * (R + 22)]); }
+  const sit = (sx, sy) => up(ctx, sx, sy, () => fan(ctx, sx, sy, rand, 0.95, 1));
+  seats.filter(([, sy]) => sy < y).forEach(([sx, sy]) => sit(sx, sy));
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.arc(x + 8, y + 12, R + 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d42a35'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, R + 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fbf1d8';
+  ctx.beginPath(); ctx.arc(x, y, R - 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(180,140,90,0.5)';
+  ctx.beginPath(); ctx.arc(x, y, R * 0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // 菜：魚（年年有魚）、雞、湯
+  ctx.fillStyle = '#e8a04a';
+  ctx.beginPath(); ctx.ellipse(x - 8, y - 4, 20, 9, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 10, y - 2); ctx.lineTo(x + 20, y - 10); ctx.lineTo(x + 20, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.5, px = x + Math.cos(a) * (R - 18), py = y + Math.sin(a) * (R - 18);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+    if (k % 2 === 0) { ctx.fillStyle = '#ffcf33'; ctx.beginPath(); ctx.arc(px + 10, py - 6, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  }
+  // 啤酒瓶
+  for (const [dx, dy] of [[-30, 24], [26, 22]]) { ctx.fillStyle = '#3f8f4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + dx, y + dy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.lineWidth = 3;
+  seats.filter(([, sy]) => sy >= y).forEach(([sx, sy]) => sit(sx, sy));
 }
 
 // 桁架：鐵管＋之字形斜撐
@@ -819,7 +975,7 @@ function drawRingBody(ctx, stage, T, rand) {
     ctx.translate(0, y0 + S); ctx.scale(1, HK); ctx.translate(0, -(y0 + S));   // 台裙上的字拉回直立
     const skirtH = RING.skirt;
     ctx.font = `900 30px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const label = stage.theme === 'foam' ? 'FOAM ★ RUMBLE' : 'PARTY ★ RUMBLE';
+    const label = stage.theme === 'foam' ? 'FOAM ★ RUMBLE' : stage.theme === 'banquet' ? '尾牙 ★ 摔角大賽' : 'PARTY ★ RUMBLE';
     ctx.lineWidth = 6; ctx.strokeStyle = T.skirtAccent; ctx.strokeText(label, C.x, y0 + S + skirtH / 2 + 2);
     ctx.fillStyle = T.skirtText; ctx.fillText(label, C.x, y0 + S + skirtH / 2 + 2);
     ctx.fillStyle = T.skirtAccent;
@@ -865,7 +1021,8 @@ function drawRingBody(ctx, stage, T, rand) {
   star(ctx, C.x, C.y - 6, 46, stage.theme === 'roof' ? '#ffcf33' : '#ffcf33');
   ctx.font = `900 24px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.strokeText('RUMBLE', C.x, C.y + 52); ctx.fillText('RUMBLE', C.x, C.y + 52);
+  const word = stage.theme === 'banquet' ? '年年有魚' : 'RUMBLE';
+  ctx.strokeText(word, C.x, C.y + 52); ctx.fillText(word, C.x, C.y + 52);
   ctx.restore();
   // 台面邊緣比較暗（立體感）
   const g = ctx.createLinearGradient(0, y0, 0, y0 + S);
@@ -1001,9 +1158,11 @@ export function drawPostFlags(ctx, stage, wind, time) {
 export function drawLights(ctx, stage, time) {
   ctx.save();
   let flash = 0;
-  if (stage.theme === 'arena') {
+  if (stage.theme === 'arena' || stage.theme === 'banquet') {
     ctx.globalCompositeOperation = 'lighter';
-    const beams = [[260, -140, '255,236,190'], [800, -190, '255,120,220'], [1340, -140, '120,220,255']];
+    const beams = stage.theme === 'banquet'
+      ? [[260, -140, '255,220,150'], [800, -190, '255,190,120'], [1340, -140, '255,220,150']]
+      : [[260, -140, '255,236,190'], [800, -190, '255,120,220'], [1340, -140, '120,220,255']];
     beams.forEach(([ox, oy, rgb], i) => {
       const tx = C.x + Math.sin(time * 0.45 + i * 2.1) * 480, ty = C.y + Math.cos(time * 0.33 + i * 1.3) * 250;
       beam(ctx, ox, oy, tx, ty, 120, rgb, 0.13);

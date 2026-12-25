@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENAS, WEAPONS, BRAWL, POWERS, STREAKS, ARENA_W, ARENA_H, Match, pointBlocked, lineOfSight, weaponById, SPECIALS, SP, specialOf } from '../js/brawl.js';
+// 規則測試用學園頂樓的配置（辦公室場地排第一個之後，ARENAS[0] 不再是頂樓）
+const ROOF = ARENAS.find((a) => a.id === 'rooftop');
 import { brawlBotInput } from '../js/brawl-ai.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaCard } from '../js/characters.js';
@@ -32,6 +34,10 @@ function faceOff(m) {
   return [a, b];
 }
 
+test('辦公室場地（開放辦公區）排第一個、是預設', () => {
+  assert.equal(ARENAS[0].id, 'office');
+});
+
 test('武器至少 3 種，數值合理', () => {
   assert.ok(WEAPONS.length >= 3);
   for (const w of WEAPONS) for (const k of ['rate', 'dmg', 'speed', 'pellets', 'range']) assert.ok(w[k] > 0, `${w.id}.${k}`);
@@ -54,7 +60,7 @@ for (const arena of ARENAS) {
 }
 
 test('倒數期間不能動也不能開槍', () => {
-  const m = new Match(ARENAS[0], two(), 60);
+  const m = new Match(ROOF, two(), 60);
   m.setInput('a', { mx: 1, ax: 1 });
   const x0 = m.players[0].x;
   run(m, 2.5);
@@ -64,7 +70,7 @@ test('倒數期間不能動也不能開槍', () => {
 });
 
 test('射中會扣血，打倒會加分、3 秒後在別處復活並有無敵時間', () => {
-  const m = new Match(ARENAS[0], two(), 60, { rand: rng(1) });
+  const m = new Match(ROOF, two(), 60, { rand: rng(1) });
   const [a, b] = faceOff(m);
   let kos = 0;
   run(m, 3, () => {
@@ -84,7 +90,7 @@ test('射中會扣血，打倒會加分、3 秒後在別處復活並有無敵時
 });
 
 test('衝刺期間子彈打不到', () => {
-  const m = new Match(ARENAS[0], two(), 60, { rand: rng(2) });
+  const m = new Match(ROOF, two(), 60, { rand: rng(2) });
   const [a, b] = faceOff(m);
   b.dashT = 10;      // 假裝一直在衝刺
   const hp0 = b.hp;
@@ -95,7 +101,7 @@ test('衝刺期間子彈打不到', () => {
 });
 
 test('衝刺：按一下衝一次，有冷卻時間', () => {
-  const m = new Match(ARENAS[0], two(), 60);
+  const m = new Match(ROOF, two(), 60);
   const [a] = faceOff(m);
   let dashes = 0;
   run(m, 1, () => { m.setInput('a', { mx: 1, d: 1 }); for (const e of m.drainEvents()) if (e.type === 'dash') dashes++; });
@@ -104,7 +110,7 @@ test('衝刺：按一下衝一次，有冷卻時間', () => {
 });
 
 test('護盾先吸收傷害', () => {
-  const m = new Match(ARENAS[0], two(), 60);
+  const m = new Match(ROOF, two(), 60);
   const [, b] = faceOff(m);
   b.shield = 50;
   m.bullets.push({ x: 570, y: 450, vx: 800, vy: 0, owner: 'a', color: '#f00', dmg: 30, r: 5, left: 500 });
@@ -114,7 +120,7 @@ test('護盾先吸收傷害', () => {
 });
 
 test('障礙物會擋子彈和視線', () => {
-  const arena = ARENAS[0];
+  const arena = ROOF;
   const box = arena.obstacles.find((o) => o.w >= 60 && o.h >= 60 && !o.breakable && !o.see);
   const y = box.y + box.h / 2;
   assert.ok(!lineOfSight(arena, box.x - 60, y, box.x + box.w + 60, y));
@@ -127,7 +133,7 @@ test('障礙物會擋子彈和視線', () => {
 });
 
 test('三向彈：一次多射兩發；被擊倒就失去效果', () => {
-  const m = new Match(ARENAS[0], two(), 60, { rand: rng(11) });
+  const m = new Match(ROOF, two(), 60, { rand: rng(11) });
   const [a, b] = faceOff(m);
   b.x = 1400; b.y = 820;
   m.setInput('a', { ax: 1, ay: 0 });
@@ -144,7 +150,7 @@ test('三向彈：一次多射兩發；被擊倒就失去效果', () => {
 });
 
 test('彩漆炸彈：撿到就在身邊炸開，越近越痛、不會炸到自己', () => {
-  const m = new Match(ARENAS[0], [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }], 60, { rand: rng(12) });
+  const m = new Match(ROOF, [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }], 60, { rand: rng(12) });
   const [a, b] = faceOff(m);
   const c = m.players[2];
   c.protectUntil = 0;
@@ -160,7 +166,7 @@ test('彩漆炸彈：撿到就在身邊炸開，越近越痛、不會炸到自�
 });
 
 test('連殺：連續擊倒會播報，被擊倒就歸零；終結 3 連殺以上會另外播報', () => {
-  const m = new Match(ARENAS[0], [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }, { id: 'd', name: 'D', color: '#ff0', weapon: 'blaster' }], 60, { rand: rng(13) });
+  const m = new Match(ROOF, [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }, { id: 'd', name: 'D', color: '#ff0', weapon: 'blaster' }], 60, { rand: rng(13) });
   run(m, BRAWL.countdown + 0.05);
   const [a, b, c, d] = m.players;
   for (const q of m.players) q.protectUntil = 0;

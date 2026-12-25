@@ -1,4 +1,4 @@
-// 躲避球的繪圖（美漫線稿風）：木頭地板的體育館、紅藍兩半的內場、外場、牆邊的軟墊與籃球架、看台，
+// 躲避球的繪圖（美漫線稿風）：頂樓天台（預設，辦公室場地）或木頭地板的體育館、紅藍兩半的內場、外場、牆邊的軟墊與籃球架、看台，
 // 紅色橡膠躲避球（飛行中有影子、蓄滿力會冒火）、Q 版球員（拿球、蓄力、接球架式、被打中轉圈）。
 
 import { WORLD_W, WORLD_H, COURT, GYM, MID_X, MID_Y, DODGE, TEAMS, SPECIALS } from './dodge.js';
@@ -17,12 +17,185 @@ const COMIC = '"Bangers", ' + FONT;
 const WALL_Y = 8;                        // 後牆在世界座標的哪條線（地板從這裡開始）
 export const HOOPS = [{ side: -1, x: GYM.l - 6, y: MID_Y }, { side: 1, x: GYM.r + 6, y: MID_Y }];
 
+// 場地：第一個（預設）是辦公室的頂樓天台，再來是原本的體育館
+export const VENUES = [
+  { id: 'rooftop', name: '頂樓天台', look: 'sunny' },
+  { id: 'gym', name: '熱血體育館', look: 'gym' },
+];
+
 // 整個背景（不會變，畫一次）：現在的座標要是畫面座標（跟世界一樣大）
-export function drawGymScene(ctx) {
-  drawGymWall(ctx);
+export function drawGymScene(ctx, venue = 'gym') {
+  const roof = venue === 'rooftop';
+  if (roof) drawRoofWall(ctx); else drawGymWall(ctx);
   ctx.save();
   toGround(ctx, WORLD_H);
-  drawGym(ctx);
+  if (roof) drawRoofCourt(ctx); else drawGym(ctx);
+  ctx.restore();
+}
+
+// ── 頂樓天台（摸魚股份有限公司 RF）────────────────────
+// 後面是藍天、城市天際線、公司招牌鐵架、水塔；地上是綠色壓克力球場，四周水泥地＋鐵絲網
+
+function drawRoofWall(ctx) {
+  const rand = seeded(63);
+  const base = tiltY(WALL_Y, WORLD_H);
+  ctx.save();
+  const sky = ctx.createLinearGradient(0, -300, 0, base);
+  sky.addColorStop(0, '#5fb6e8'); sky.addColorStop(0.7, '#a9dcf3'); sky.addColorStop(1, '#e4f4f8');
+  ctx.fillStyle = sky; ctx.fillRect(-300, -300, WORLD_W + 600, base + 300);
+  // 雲
+  ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.strokeStyle = 'rgba(27,26,31,0.35)'; ctx.lineWidth = 2;
+  for (const [cx, cy, k] of [[220, 20, 1], [760, 6, 0.8], [1300, 30, 1.1]]) {
+    ctx.beginPath();
+    for (const [dx, dy, r] of [[-40, 6, 22], [-12, -6, 30], [22, 0, 26], [48, 8, 18]]) ctx.arc(cx + dx * k, cy + dy * k, r * k, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 遠近兩層大樓
+  const layer = (col, win, h0, h1, y0) => {
+    for (let x = -300; x < WORLD_W + 300;) {
+      const w = 60 + rand() * 90, h = h0 + rand() * (h1 - h0);
+      ctx.fillStyle = col; ctx.fillRect(x, y0 - h, w, h + 4);
+      ctx.fillStyle = win;
+      for (let wy = y0 - h + 8; wy < y0 - 6; wy += 13) for (let wx = x + 6; wx < x + w - 8; wx += 12) if (rand() < 0.55) ctx.fillRect(wx, wy, 6, 7);
+      if (rand() < 0.3) { ctx.fillStyle = col; ctx.fillRect(x + w / 2 - 2, y0 - h - 22, 4, 22); }
+      x += w + 2 + rand() * 6;
+    }
+  };
+  layer('#9bb6cc', 'rgba(255,255,255,0.35)', 60, 150, base - 40);
+  layer('#6f8aa6', 'rgba(220,240,255,0.5)', 30, 100, base - 30);
+  // 水塔（左）
+  ctx.save(); ctx.translate(250, base - 30);
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.fillStyle = '#8a8f99';
+  for (const lx of [-34, 34]) { ctx.fillRect(lx - 3, -60, 6, 60); ctx.strokeRect(lx - 3, -60, 6, 60); }
+  ctx.fillStyle = '#4f8fc0';
+  ctx.beginPath(); ctx.roundRect(-52, -150, 104, 92, 10); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(-42, -144, 10, 80);
+  ctx.fillStyle = INK; ctx.font = `900 18px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fbf1d8'; ctx.fillText('飲用水', 0, -104);
+  ctx.restore();
+  // 公司招牌鐵架（右）
+  ctx.save(); ctx.translate(1180, base - 30);
+  ctx.strokeStyle = '#5a5f68'; ctx.lineWidth = 4;
+  for (let x = -200; x <= 200; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, -70); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-200, -35); ctx.lineTo(200, -35); ctx.stroke();
+  for (let x = -200; x < 200; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 50, -70); ctx.stroke(); }
+  ctx.fillStyle = '#e23a2c'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.fillRect(-220, -130, 440, 64); ctx.strokeRect(-220, -130, 440, 64);
+  ctx.fillStyle = '#fbf1d8'; ctx.font = `900 40px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('摸魚股份有限公司', 0, -97);
+  ctx.restore();
+  // 女兒牆（矮牆）＋鐵絲網
+  const wall0 = base - 30;
+  ctx.fillStyle = '#b8b4ac'; ctx.fillRect(-300, wall0, WORLD_W + 600, base - wall0);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-300, wall0, WORLD_W + 600, 4);
+  ctx.strokeStyle = 'rgba(60,60,60,0.3)'; ctx.lineWidth = 2;
+  for (let x = 0; x < WORLD_W; x += 90) { ctx.beginPath(); ctx.moveTo(x, wall0 + 4); ctx.lineTo(x, base); ctx.stroke(); }
+  const net0 = wall0 - 120;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(-300, net0, WORLD_W + 600, wall0 - net0); ctx.clip();
+  ctx.strokeStyle = 'rgba(90,95,104,0.55)'; ctx.lineWidth = 1.4;
+  for (let k = -400; k < WORLD_W + 400; k += 14) {
+    ctx.beginPath(); ctx.moveTo(k, net0); ctx.lineTo(k + 120, wall0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(k + 120, net0); ctx.lineTo(k, wall0); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#7d838d';
+  for (let x = 30; x < WORLD_W; x += 190) { ctx.fillRect(x - 3, net0 - 4, 6, wall0 - net0 + 4); }
+  ctx.fillRect(-300, net0 - 4, WORLD_W + 600, 4);
+  // 鐵絲網上掛的告示（被貼了一張「下午茶」）
+  ctx.save(); ctx.translate(560, net0 + 60); ctx.rotate(-0.03);
+  ctx.fillStyle = '#fbf8ef'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.fillRect(-120, -28, 240, 56); ctx.strokeRect(-120, -28, 240, 56);
+  ctx.fillStyle = '#e23a2c'; ctx.font = `900 22px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('頂樓禁止打球', 0, -6);
+  ctx.fillStyle = INK; ctx.font = `700 13px ${FONT}`; ctx.fillText('— 總務處', 60, 16);
+  ctx.fillStyle = '#ffe07a'; ctx.rotate(0.2); ctx.fillRect(60, -46, 70, 40); ctx.strokeRect(60, -46, 70, 40);
+  ctx.fillStyle = INK; ctx.font = `900 14px ${FONT}`; ctx.fillText('下午茶', 95, -26);
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-300, wall0); ctx.lineTo(WORLD_W + 300, wall0); ctx.moveTo(-300, base); ctx.lineTo(WORLD_W + 300, base); ctx.stroke();
+  ctx.restore();
+}
+
+function drawRoofCourt(ctx) {
+  const rand = seeded(44);
+  ctx.save();
+  // 外圍水泥地磚
+  ctx.fillStyle = '#a19d96';
+  ctx.fillRect(-300, WALL_Y, WORLD_W + 600, WORLD_H + 300);
+  ctx.strokeStyle = 'rgba(60,60,60,0.22)'; ctx.lineWidth = 2;
+  for (let x = -300; x < WORLD_W + 300; x += 70) { ctx.beginPath(); ctx.moveTo(x, WALL_Y); ctx.lineTo(x, WORLD_H + 300); ctx.stroke(); }
+  for (let y = WALL_Y; y < WORLD_H + 300; y += 70) { ctx.beginPath(); ctx.moveTo(-300, y); ctx.lineTo(WORLD_W + 300, y); ctx.stroke(); }
+  // 冷氣室外機、便當、拖鞋（兩邊）
+  const ac = (x, y) => {
+    ctx.fillStyle = '#d5d8dc'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(x - 40, y - 30, 80, 60, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3a3f47'; ctx.beginPath(); ctx.arc(x - 8, y, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  };
+  ac(20, 150); ac(20, 720); ac(WORLD_W - 20, 150); ac(WORLD_W - 20, 720);
+  // 綠色壓克力球場
+  ctx.save();
+  ctx.beginPath(); ctx.rect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y); ctx.clip();
+  ctx.fillStyle = '#3f8f6b'; ctx.fillRect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let i = 0; i < 1400; i++) ctx.fillRect(GYM.l + rand() * (GYM.r - GYM.l), WALL_Y + rand() * (GYM.b - WALL_Y), 2, 2);
+  // 內場：紅藍兩半
+  ctx.fillStyle = '#3c6fae'; ctx.fillRect(MID_X, COURT.t, COURT.r - MID_X, COURT.b - COURT.t);
+  ctx.fillStyle = '#b9574c'; ctx.fillRect(COURT.l, COURT.t, MID_X - COURT.l, COURT.b - COURT.t);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  for (let i = 0; i < 700; i++) ctx.fillRect(COURT.l + rand() * (COURT.r - COURT.l), COURT.t + rand() * (COURT.b - COURT.t), 2, 2);
+  // 外場地上的字
+  ctx.font = `900 34px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [x, t, c] of [[(GYM.l + COURT.l) / 2, '藍隊外場', '#9cc3ff'], [(GYM.r + COURT.r) / 2, '紅隊外場', '#ffb0a6']]) {
+    ctx.save(); ctx.translate(x, MID_Y + 150); ctx.rotate(x < MID_X ? -Math.PI / 2 : Math.PI / 2);
+    ctx.globalAlpha = 0.55; ctx.fillStyle = c; ctx.fillText(t, 0, 0);
+    ctx.restore();
+  }
+  ctx.save(); ctx.translate(MID_X, MID_Y);
+  ctx.globalAlpha = 0.18; ctx.fillStyle = '#fbf1d8'; ctx.font = `900 60px ${FONT}`;
+  ctx.fillText('摸魚', 0, 4);
+  ctx.restore();
+  // 場線
+  ctx.strokeStyle = '#fbf1d8'; ctx.lineWidth = 8;
+  ctx.strokeRect(COURT.l, COURT.t, COURT.r - COURT.l, COURT.b - COURT.t);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.strokeRect(COURT.l - 4, COURT.t - 4, COURT.r - COURT.l + 8, COURT.b - COURT.t + 8);
+  ctx.strokeRect(COURT.l + 4, COURT.t + 4, COURT.r - COURT.l - 8, COURT.b - COURT.t - 8);
+  ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.moveTo(MID_X, COURT.t); ctx.lineTo(MID_X, COURT.b); ctx.stroke();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(MID_X - 5, COURT.t); ctx.lineTo(MID_X - 5, COURT.b); ctx.moveTo(MID_X + 5, COURT.t); ctx.lineTo(MID_X + 5, COURT.b); ctx.stroke();
+  ctx.strokeStyle = '#fbf1d8'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(MID_X, MID_Y, 90, 0, Math.PI * 2); ctx.stroke();
+  // 陽光：水塔、招牌的大片影子斜斜落在場上
+  ctx.fillStyle = 'rgba(20,40,60,0.16)';
+  ctx.beginPath(); ctx.moveTo(GYM.l - 26, WALL_Y); ctx.lineTo(GYM.l + 300, WALL_Y); ctx.lineTo(GYM.l + 120, WALL_Y + 200); ctx.lineTo(GYM.l - 26, WALL_Y + 230); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(GYM.r - 500, WALL_Y); ctx.lineTo(GYM.r - 60, WALL_Y); ctx.lineTo(GYM.r - 180, WALL_Y + 90); ctx.lineTo(GYM.r - 620, WALL_Y + 90); ctx.closePath(); ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  const sun = ctx.createRadialGradient(MID_X + 200, MID_Y + 120, 20, MID_X + 200, MID_Y + 120, 700);
+  sun.addColorStop(0, 'rgba(255,240,200,0.14)'); sun.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = sun; ctx.fillRect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y);
+  ctx.globalCompositeOperation = 'source-over';
+  for (const h of HOOPS) {
+    ctx.fillStyle = 'rgba(20,40,60,0.22)';
+    ctx.beginPath(); ctx.ellipse(h.x - h.side * 26 + 18, h.y + 16, 44, 15, 0.15, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // 球場邊：矮矮的水泥邊＋鐵絲網
+  for (const [x, y, w, hh] of [[GYM.l - 26, WALL_Y, 26, GYM.b + 26 - WALL_Y], [GYM.r, WALL_Y, 26, GYM.b + 26 - WALL_Y], [GYM.l - 26, GYM.b, GYM.r - GYM.l + 52, 26]]) {
+    ctx.fillStyle = '#c4c0b8'; ctx.fillRect(x, y, w, hh);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, hh); ctx.clip();
+    ctx.strokeStyle = 'rgba(90,95,104,0.6)'; ctx.lineWidth = 1.2;
+    for (let k = -WORLD_H; k < WORLD_W + WORLD_H; k += 10) {
+      ctx.beginPath(); ctx.moveTo(k, y); ctx.lineTo(k + hh, y + hh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(k + hh, y); ctx.lineTo(k, y + hh); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.strokeRect(GYM.l - 26, WALL_Y, GYM.r - GYM.l + 52, GYM.b + 26 - WALL_Y);
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(GYM.l, GYM.t, GYM.r - GYM.l, GYM.b - GYM.t);
   ctx.restore();
 }
 
@@ -630,7 +803,7 @@ export function drawCutIn(ctx, c, t) {
   return true;
 }
 
-export function drawDodgeThumb(canvas, { chibis = [] } = {}) {
+export function drawDodgeThumb(canvas, { chibis = [], venue = 'rooftop' } = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return false;
@@ -639,7 +812,7 @@ export function drawDodgeThumb(canvas, { chibis = [] } = {}) {
   const ctx = canvas.getContext('2d');
   const s = Math.max(w / WORLD_W, h / WORLD_H) * 1.05;
   ctx.setTransform(s * dpr, 0, 0, s * dpr, (w / 2 - MID_X * s) * dpr, (h / 2 - WORLD_H / 2 * s) * dpr);
-  drawGymScene(ctx);
+  drawGymScene(ctx, venue);
   toGround(ctx, WORLD_H);
   chibis.forEach((c, i) => {
     const team = i % 2 ? 'blue' : 'red';

@@ -364,6 +364,7 @@ const AMBIENT = {
   wind: { n: 34, colors: ['#ffffff'], speed: [520, 760], fall: [0, 0], size: [40, 90] },
   bubbles: { n: 18, colors: ['#ffffff'], speed: [-6, 6], fall: [-30, -14], size: [3, 7] },
   rain: { n: 110, colors: ['#e6f2f8', '#ffffff', '#bcd9e6'], speed: [40, 80], fall: [620, 820], size: [14, 26] },
+  confetti: { n: 40, colors: ['#ffcf33', '#e23a2c', '#fbf1d8', '#ffb347'], speed: [8, 24], fall: [36, 64], size: [4, 7] },   // 尾牙的金紙彩帶
 };
 
 export class Ambient {
@@ -484,6 +485,15 @@ export class Ambient {
           const sp = Math.hypot(f.vx || 0, f.vy || 1) || 1;
           ctx.strokeStyle = f.color; ctx.lineWidth = 1.8;
           ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x - (f.vx / sp) * f.size, f.y - (f.vy / sp) * f.size); ctx.stroke();
+          break;
+        }
+        case 'confetti': {
+          ctx.save();
+          ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+          ctx.scale(1, 0.3 + Math.abs(Math.sin(f.phase * 1.5)) * 0.7);
+          ctx.fillStyle = f.color;
+          ctx.fillRect(-f.size * 0.6, -f.size, f.size * 1.2, f.size * 2);
+          ctx.restore();
           break;
         }
         case 'bubbles':

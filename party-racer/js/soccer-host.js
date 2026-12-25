@@ -1,6 +1,7 @@
 // 三對三足球的主機畫面：等候室（分隊預覽）、比賽畫面（比分、時間）、結果。
 
 import { WORLD_W, WORLD_H, SOC, TEAMS, TIME_OPTIONS, PITCHES, FIELD, GOAL, SoccerMatch, assignTeams, pitchById } from './soccer.js';
+import { savedOk } from './office.js';
 import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip } from './soccer-render.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
@@ -34,9 +35,10 @@ const room = createRoom({
   minPlayers: 2,
   loadSettings(saved) {
     if (TIME_OPTIONS.includes(saved.minutes)) G.minutes = saved.minutes;
-    if (PITCHES.some((p) => p.id === saved.pitch)) G.pitch = saved.pitch;
+    if (savedOk(saved) && PITCHES.some((p) => p.id === saved.pitch)) G.pitch = saved.pitch;
   },
   saveSettings: () => ({ minutes: G.minutes, pitch: G.pitch }),
+  venue: () => (G.pitch === 'roof' ? 'rooftop' : G.pitch),
   lobbyInfo: () => ({ minutes: G.minutes, pitch: G.pitch, teams: Object.fromEntries(lobbyTeams()) }),
   slotSub: (p) => { const t = lobbyTeams().get(p.id); return t ? TEAMS[t].name : ''; },
   slotArt(el, p) {
@@ -88,7 +90,7 @@ let ambient = null;
 let net = null;                 // 進球時被撐開的網子 { side, y, t }
 const flashes = [];             // 觀眾席的相機閃光
 let ftime = 0;
-const DUST = { grass: '#d9e8b0', beach: '#efd9a2', ice: '#f4fbff' };
+const DUST = { roof: '#d0e8bc', grass: '#d9e8b0', beach: '#efd9a2', ice: '#f4fbff' };
 
 function startMatch() {
   room.keepAwake();
@@ -272,7 +274,7 @@ function updateFx(dt) {
   // 火焰球的火星、跑步揚起的沙／冰屑
   const b = m.ball;
   if (b.fire > 0 && Math.random() < dt * 40) fx.sparks(b.x, b.y, { n: 1, color: Math.random() < 0.5 ? '#f5891f' : '#ffcf33', speed: 60, life: 0.3 });
-  if (m.pitch.theme !== 'grass') {
+  if (m.pitch.theme !== 'grass' && m.pitch.theme !== 'roof') {
     for (const p of m.players) {
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 200 && Math.random() < dt * 5) fx.dust(p.x - (p.vx / sp) * 14, p.y + 14, { n: 1, color: DUST[m.pitch.theme], size: 6, speed: 20, life: 0.45 });

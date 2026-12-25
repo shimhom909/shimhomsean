@@ -1,9 +1,10 @@
 // 躲避球的主機畫面：等候室（分隊預覽、局數、球數）、比賽畫面（局數比分、時間、內場剩幾人）、結果。
 
 import { WORLD_W, WORLD_H, DODGE, TEAMS, ROUND_OPTIONS, BALL_OPTIONS, COURT, DodgeMatch, assignTeams, maxBalls, SPECIALS } from './dodge.js';
-import { drawGymScene, drawHoop, HOOPS, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
+import { VENUES, drawGymScene, drawHoop, HOOPS, drawDodgeball, drawDodger, drawDodgerTag, drawDodgeThumb, drawCutIn, dodgerGrip } from './dodge-render.js';
 import { TILT, tiltY, groundMatrix, upright } from './oblique.js';
 import { attachPost } from './post.js';
+import { savedOk } from './office.js';
 import { FX } from './fx.js';
 import { Quips } from './quips.js';
 import { drawLump, drawSoul } from './gags.js';
@@ -16,7 +17,7 @@ import { toast, bigText, banner, resetHud, startConfetti, fmtClock } from './hud
 import { chipRow, markChips, runLoop, fitWorld } from './host-kit.js';
 
 const $ = (id) => document.getElementById(id);
-const G = { rounds: 5, balls: 3 };
+const G = { rounds: 5, balls: 3, venue: 'rooftop' };
 // 必殺技：切入畫面＋慢動作；必殺球打中人：一格衝擊畫面
 const SLOW = { cut: null, cutT: 0, slowT: 0, impactT: 0, impact: null };
 
@@ -39,8 +40,10 @@ const room = createRoom({
   loadSettings(saved) {
     if (ROUND_OPTIONS.includes(saved.rounds)) G.rounds = saved.rounds;
     if (BALL_OPTIONS.includes(saved.balls)) G.balls = saved.balls;
+    if (savedOk(saved) && VENUES.some((v) => v.id === saved.venue)) G.venue = saved.venue;
   },
-  saveSettings: () => ({ rounds: G.rounds, balls: G.balls }),
+  saveSettings: () => ({ rounds: G.rounds, balls: G.balls, venue: G.venue }),
+  venue: () => G.venue,
   lobbyInfo: () => ({ rounds: G.rounds, balls: Math.min(G.balls, maxBalls(room.entries().length)), teams: Object.fromEntries(lobbyTeams()) }),
   slotSub: (p) => { const t = lobbyTeams().get(p.id); return t ? TEAMS[t].name : ''; },
   slotArt(el, p) {
@@ -58,7 +61,8 @@ const room = createRoom({
   onReady() {
     chipRow('round-chips', ROUND_OPTIONS, (v) => `搶 ${Math.floor(v / 2) + 1} 勝`, (v) => { G.rounds = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('ball-chips', BALL_OPTIONS, (v) => (v === 1 ? '1 顆（經典）' : `${v} 顆`), (v) => { G.balls = v; room.saveSettings(); room.refreshLobby(); });
-    const thumb = () => drawDodgeThumb($('dodge-thumb'), { chibis: ['cat', 'dog', 'rabbit', 'raccoon'] });
+    const thumb = () => drawDodgeThumb($('dodge-thumb'), { chibis: ['cat', 'dog', 'rabbit', 'raccoon'], venue: G.venue });
+    chipRow('venue-chips', VENUES.map((v) => v.id), (v) => VENUES.find((x) => x.id === v).name, (v) => { G.venue = v; room.saveSettings(); room.refreshLobby(); thumb(); });
     requestAnimationFrame(thumb);
     whenCharasLoaded(thumb);
     // 點隊伍預覽裡的頭像：換到另一隊
@@ -72,6 +76,7 @@ const room = createRoom({
   },
   afterRefresh() {
     markChips('round-chips', G.rounds);
+    markChips('venue-chips', G.venue);
     markChips('ball-chips', G.balls);
     $('track-info').innerHTML = '碰到地上的球就撿起來，<b>按住「丟球」蓄力、放開丟出去</b>；球飛過來時按<b>「接球」</b>擺架式接住。'
       + '<br>被丟中就到<b>外場</b>（對方場地外圍），外場的人丟中對手就能回內場；<b>接住球＝丟的人出局</b>，還能救一位隊友回來。把對方內場打光拿下一局。'
@@ -337,7 +342,8 @@ function resize() {
   bg.width = canvas.width; bg.height = canvas.height;
   const b = bg.getContext('2d');
   b.setTransform(...view.m);
-  drawGymScene(b);
+  drawGymScene(b, G.venue);
+  post?.setLook((VENUES.find((v) => v.id === G.venue) || VENUES[0]).look);
 }
 window.addEventListener('resize', () => { if (S.match) resize(); });
 

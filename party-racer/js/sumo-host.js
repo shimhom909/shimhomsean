@@ -1,5 +1,6 @@
 // 摔角擂台的主機畫面：等候室（共用的 room.js）、比賽畫面、結果頒獎台。（內部代號 sumo）
 
+import { savedOk } from './office.js';
 import { STAGES, ROUND_OPTIONS, WORLD_W, WORLD_H, CENTER, SUMO, SUMO_ITEMS, SumoMatch, stageById } from './sumo.js';
 import { drawSumoBackground, drawRopes, drawSumoFighter, drawSumoTag, drawStageThumb, drawSumoItem, drawWindArrow, drawPostFlags, drawLights, layerOf, wrestlerGrip } from './sumo-render.js';
 import { TILT, tiltY, groundMatrix, upright } from './oblique.js';
@@ -21,11 +22,12 @@ const room = createRoom({
   game: 'sumo',
   storageKey: 'pr-sumo',
   loadSettings(saved) {
-    if (STAGES.some((s) => s.id === saved.stage)) G.stageId = saved.stage;
+    if (savedOk(saved) && STAGES.some((s) => s.id === saved.stage)) G.stageId = saved.stage;
     if (ROUND_OPTIONS.includes(saved.rounds)) G.rounds = saved.rounds;
     if (saved.items === 0 || saved.items === 1) G.items = saved.items;
   },
   saveSettings: () => ({ stage: G.stageId, rounds: G.rounds, items: G.items }),
+  venue: () => G.stageId,
   lobbyInfo: () => ({ stage: G.stageId, rounds: G.rounds, items: G.items }),
   slotSub: () => '',
   slotArt(el, p) {
@@ -69,7 +71,7 @@ const LAND_WORDS = ['咚！', '砰！', 'ㄎㄧㄤ！', '嗚哇！', '啪嘰！'
 let ambient = null;
 const squash = new Map();       // 被撞到時壓扁一下
 const BUMP_WORDS = ['BAM!', 'POW!', 'WHAM!', 'SLAM!', 'BONK!'];
-const AMBIENT_OF = { foam: 'bubbles', roof: 'rain' };
+const AMBIENT_OF = { foam: 'bubbles', roof: 'rain', banquet: 'confetti' };
 const dustColor = () => ({ foam: '#ffffff', roof: '#c9cdd6' }[S.match.stage.theme] || '#e8e2d4');
 const wobble = [];               // 圍繩被撞到時的晃動
 let champId = null;
@@ -85,7 +87,7 @@ function startMatch() {
   fx.clear();
   quips.clear();
   const amb = AMBIENT_OF[S.match.stage.theme];
-  post?.setLook({ arena: 'arena', foam: 'sunny', roof: 'night' }[S.match.stage.theme] || 'arena');
+  post?.setLook({ arena: 'arena', banquet: 'arena', foam: 'sunny', roof: 'night' }[S.match.stage.theme] || 'arena');
   ambient = amb ? new Ambient(amb, { alpha: amb === 'rain' ? 0.55 : 0.8, density: amb === 'bubbles' ? 2.5 : 1 }) : null;
   wobble.length = 0;
   champId = null;

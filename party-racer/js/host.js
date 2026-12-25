@@ -1,6 +1,7 @@
 // 派對賽車的主機畫面：等候室（共用的 room.js）、跑比賽、顯示結果。
 
 import { TRACKS, WORLD, carById, trackById } from './config.js';
+import { savedOk } from './office.js';
 import { buildTrack, cornersOf } from './track.js';
 import { Race } from './race.js';
 import { speedOf } from './physics.js';
@@ -38,11 +39,12 @@ const room = createRoom({
   game: 'racer',
   storageKey: 'pr-host',
   loadSettings(saved) {
-    if (TRACKS.some((t) => t.id === saved.track)) G.trackId = saved.track;
+    if (savedOk(saved) && TRACKS.some((t) => t.id === saved.track)) G.trackId = saved.track;
     if (Number.isInteger(saved.laps)) G.laps = Math.max(1, Math.min(9, saved.laps));
     if (MODES.includes(saved.mode)) G.mode = saved.mode;
   },
   saveSettings: () => ({ laps: G.laps, track: G.trackId, mode: G.mode }),
+  venue: () => G.trackId,
   lobbyInfo: () => ({ track: G.trackId, laps: G.laps, items: G.mode === 'items' ? 1 : 0 }),
   slotSub: (p) => { const c = carById(p.car); return `${c.name} · ${c.type}`; },
   slotArt(el, p) {
@@ -291,7 +293,7 @@ let view = null;
 // 電視、電腦（橫的畫面）用 2.5D 斜視角；直立的手機轉 90 度，維持平面俯視
 let tilt = 1;
 const post = attachPost(canvas, { look: 'sunny' });
-const POST_LOOK = { meadow: 'sunny', park: 'sunny', desert: 'dusk', city: 'night' };
+const POST_LOOK = { garage: 'night', meadow: 'sunny', park: 'sunny', desert: 'dusk', city: 'night' };
 const up = (x, y, fn) => upright(ctx, x, y, tilt, fn);
 
 function resize() {
