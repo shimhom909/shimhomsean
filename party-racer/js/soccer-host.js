@@ -122,6 +122,7 @@ function handleEvents() {
       case 'kick': {
         sfx.shot();
         const p = byId(e.id);
+        if (p) p._kick = { t0: performance.now() / 1000, a: e.a, fire: e.fire };   // 踢球動作
         fx.dust(e.x, e.y + 8, { n: e.fire ? 6 : 3, color: DUST[m.pitch.theme], size: 7, speed: 60 });
         if (e.fire && p) {
           // 大腳射門＝出招

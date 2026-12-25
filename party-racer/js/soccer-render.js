@@ -253,17 +253,104 @@ export function playerGrip(p, a) {
   return chibiGrip({ x: p.x, y: p.y + 10, chara: p.chara, scale: SCALE, faceLeft: Math.cos(a) < -0.1 });
 }
 
+// 踢球動作（沒有踢球的圖，用畫的）：身體往後仰再往前壓、小跳一下，一條腿從後面甩到前面，腳後面拉出弧線
+export const KICK_T = 0.34;
+function kickState(p, time) {
+  const k = p._kick;
+  if (!k) return null;
+  const u = (time - k.t0) / KICK_T;
+  if (u < 0 || u >= 1) return null;
+  return { u, a: k.a, fire: k.fire };
+}
+// 腿的角度（0＝往下，正的＝往前）：先往後拉、很快甩到前面、再收回來
+function legAngle(u) {
+  if (u < 0.28) return -0.95 * Math.sin((u / 0.28) * Math.PI / 2);
+  if (u < 0.52) { const k = (u - 0.28) / 0.24; return -0.95 + 2.35 * (1 - (1 - k) ** 3); }
+  const k = (u - 0.52) / 0.48; return 1.4 * (1 - k) ** 2;
+}
+function drawKickLeg(ctx, p, kick, H, team) {
+  const side = Math.cos(kick.a) < 0 ? -1 : 1;
+  const L = H * 0.36;
+  const hx = p.x + side * H * 0.04, hy = p.y + 10 - H * 0.3;
+  const ang = legAngle(kick.u);
+  const fx = hx + side * Math.sin(ang) * L, fy = hy + Math.cos(ang) * L;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // 甩腿的弧線（往前甩的那段）
+  if (kick.u > 0.26 && kick.u < 0.72) {
+    const a0 = -0.95, a1 = ang;
+    const toCanvas = (an) => Math.PI / 2 - side * an;          // 腿角度 → 畫布角度
+    const fade = kick.u < 0.52 ? 1 : 1 - (kick.u - 0.52) / 0.2;
+    ctx.globalAlpha = 0.75 * fade;
+    for (const [r, w, col] of [[L + 6, 7, kick.fire ? '#f5891f' : '#fbf8f0'], [L - 6, 3, kick.fire ? '#ffcf33' : '#fbf8f0']]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w;
+      ctx.beginPath();
+      if (side > 0) ctx.arc(hx, hy, r, toCanvas(a0), toCanvas(a1), true);
+      else ctx.arc(hx, hy, r, toCanvas(a0), toCanvas(a1), false);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 腿：墨線外框＋隊伍色球襪、白色襪頭
+  const sock = team.color;
+  ctx.strokeStyle = INK; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(fx, fy); ctx.stroke();
+  ctx.strokeStyle = sock; ctx.lineWidth = 9; ctx.stroke();
+  const mx = hx + (fx - hx) * 0.62, my = hy + (fy - hy) * 0.62;
+  ctx.strokeStyle = '#fbf8f0'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(hx + (fx - hx) * 0.72, hy + (fy - hy) * 0.72); ctx.stroke();
+  // 球鞋：沿著腿的垂直方向往前伸
+  const lx = (fx - hx) / L, ly = (fy - hy) / L;
+  const tx = side * ly, ty = -side * lx;                      // 腳尖方向（跟腿垂直、朝前）
+  ctx.translate(fx, fy);
+  ctx.rotate(Math.atan2(ty, tx));
+  ctx.fillStyle = '#26252b'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  rrectPath(ctx, -6, -6, 22, 12, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = kick.fire ? '#f5891f' : '#fbf8f0';
+  ctx.fillRect(1, -1.5, 9, 3);
+  ctx.restore();
+  // 踢中的那一下：腳尖冒出一小圈衝擊線
+  if (kick.u > 0.42 && kick.u < 0.62) {
+    const k = (kick.u - 0.42) / 0.2;
+    ctx.save();
+    ctx.strokeStyle = kick.fire ? '#ffcf33' : '#fbf8f0'; ctx.lineWidth = 3; ctx.globalAlpha = 1 - k;
+    for (let i = 0; i < 7; i++) {
+      const an = (i / 7) * Math.PI * 2, r0 = 8 + k * 10, r1 = 14 + k * 16;
+      ctx.beginPath(); ctx.moveTo(fx + Math.cos(an) * r0, fy + Math.sin(an) * r0); ctx.lineTo(fx + Math.cos(an) * r1, fy + Math.sin(an) * r1); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+function rrectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
 export function drawPlayer(ctx, p, time) {
   if (p.dashT > 0) drawSpeedLines(ctx, p.x, p.y - 22, p.vx, p.vy, 40, 3, 15);
   const moving = Math.hypot(p.vx, p.vy) > 40;
-  const bob = moving ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
+  let bob = moving ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
   const team = TEAMS[p.team];
+  const kick = kickState(p, time);
   // 大腳射門、鏟球的那一下：換成手上拿東西的圖（出招）
   const pose = attacking('soccer' + p.id) ? 'hold' : 'sprite';
-  drawChibi(ctx, {
-    x: p.x, y: p.y + 10, chara: p.chara, color: team.color, scale: SCALE, faceLeft: Math.cos(p.face) < -0.1,
-    ring: team.color, ringW: 28, bob, rot: p.stunT > 0 ? Math.sin(time * 20) * 0.15 : 0, pose, key: 'soccer' + p.id,
+  let faceLeft = Math.cos(p.face) < -0.1;
+  let rot = p.stunT > 0 ? Math.sin(time * 20) * 0.15 : 0;
+  let squash = 0;
+  if (kick) {
+    const side = Math.cos(kick.a) < 0 ? -1 : 1;
+    faceLeft = side < 0;
+    const ang = legAngle(kick.u);
+    rot += side * -ang * 0.12;                 // 腿往前，身體往後仰
+    bob += Math.sin(kick.u * Math.PI) * (kick.fire ? 9 : 5);
+    squash = kick.u < 0.28 ? (kick.u / 0.28) * 0.08 : -Math.sin(((kick.u - 0.28) / 0.72) * Math.PI) * 0.08;
+  }
+  const H = drawChibi(ctx, {
+    x: p.x, y: p.y + 10, chara: p.chara, color: team.color, scale: SCALE, faceLeft,
+    ring: team.color, ringW: 28, bob, rot, squash, pose, key: 'soccer' + p.id,
   });
+  if (kick) drawKickLeg(ctx, { ...p, y: p.y - bob }, kick, H, team);
   if (p.stunT > 0) {
     // 暈：頭上轉圈的星星
     for (let k = 0; k < 3; k++) {
