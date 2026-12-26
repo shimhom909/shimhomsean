@@ -77,8 +77,6 @@ export const STAGES = [
   // 辦公室場地（摸魚股份有限公司 1F 宴會廳）：排第一個、預設。手感跟冠軍擂台一樣
   { id: 'banquet', name: '尾牙宴會廳', desc: '尾牙舞台改成擂台，同事圍著圓桌邊吃邊起鬨', drag: 3.4, accelMul: 1, theme: 'banquet' },
   { id: 'arena', name: '冠軍擂台', desc: '聚光燈下的職業摔角擂台，觀眾滿場', drag: 3.4, accelMul: 1, theme: 'arena' },
-  // eject：滑溜溜的台子速度掉得慢，翻出去的門檻要比較高，不然一撞就出局
-  { id: 'foam', name: '泡泡擂台', desc: '台上鋪滿肥皂泡，滑溜溜煞不住，丟出去掉進泡泡池', drag: 1.15, accelMul: 0.6, theme: 'foam', eject: [720, 420] },
   // 陣風：every 幾秒來一次、warn 先警告幾秒、blow 吹幾秒、force 把人推走的加速度
   {
     id: 'roof', name: '屋頂擂台', desc: '暴風雨夜的大樓頂樓，陣風會把所有人往同一邊吹', drag: 3.0, accelMul: 1, theme: 'roof',
@@ -315,7 +313,9 @@ export class SumoMatch {
         const sa = a.vx * nx + a.vy * ny, sb = -(b.vx * nx + b.vy * ny);
         if (ad || (!bd && sa >= sb)) { b.lastHitBy = a.id; b.lastHitAt = this.time; }
         if (bd || (!ad && sb > sa)) { a.lastHitBy = b.id; a.lastHitAt = this.time; }
-        this.events.push({ type: 'bump', a: a.id, b: b.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, p: Math.round(-rel), dash: ad || bd });
+        // hurt：被衝撞到、又沒撐住的那個人（畫面上播被打中的動畫）
+        const hurt = ad && !bd && !b.brace ? b.id : bd && !ad && !a.brace ? a.id : null;
+        this.events.push({ type: 'bump', a: a.id, b: b.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, p: Math.round(-rel), dash: ad || bd, hurt });
       }
     }
   }

@@ -79,8 +79,8 @@ function check(cond, msg) {
     // ── 摔角擂台 ──
     {
       const { host, phone } = await open('sumo', 3);
-      await host.click('#track-list .track-card[data-id="foam"]');
-      check(await phone.waitForFunction(() => /泡泡擂台/.test(document.getElementById('wait-track').textContent)).then(() => true), '摔角：手機等待畫面顯示下一場是泡泡擂台');
+      await host.click('#track-list .track-card[data-id="arena"]');
+      check(await phone.waitForFunction(() => /冠軍擂台/.test(document.getElementById('wait-track').textContent)).then(() => true), '摔角：手機等待畫面顯示下一場是冠軍擂台');
       await pressStart(host);
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
       check(await phone.$eval('#btn-kick', (el) => el.classList.contains('hidden')), '摔角：手機是單搖桿＋衝撞（沒有射門鍵）');

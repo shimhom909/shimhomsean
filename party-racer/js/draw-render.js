@@ -261,7 +261,9 @@ export function drawGunslinger(ctx, o, time) {
   // 中彈往後倒（腳為軸）
   if (fallen) ctx.rotate(-o.dir * fallen * 1.35);
   if (o.state === 'foul') ctx.translate(Math.sin(time * 40) * 3, 0);
-  drawChibi(ctx, { x: 0, y: -bob, chara: o.chara, color: o.color, scale: 0.5 * s, faceLeft: o.dir < 0, ring: null, ringW: 0 });
+  // 中彈：播被打中接暈頭轉向的動畫（跟拿東西的圖一樣大，比 Q 版站姿高一點，縮一點）
+  const anim = o.state === 'hit' ? { name: 'hurt', t: o.t } : null;
+  drawChibi(ctx, { x: 0, y: -bob, chara: o.chara, color: o.color, scale: (anim ? 0.47 : 0.5) * s, faceLeft: o.dir < 0, ring: null, ringW: 0, anim });
   const raised = o.state === 'shot' || o.state === 'win' ? 1 : o.state === 'foul' ? 0.6 : 0;
   if (o.office) {
     // 辦公室：脖子上的識別證，下班時抓起來刷

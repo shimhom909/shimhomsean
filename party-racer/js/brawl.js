@@ -125,27 +125,13 @@ export const SP = {
 
 function mirrorPlace(list) {
   const out = [];
-  const mp = (q) => (q ? [ARENA_W - q[0], ARENA_H - q[1]] : null);
   for (const o of list) {
     out.push(o);
     if (o.single) continue;
-    if (o.r) out.push({ ...o, x: ARENA_W - o.x, y: ARENA_H - o.y, flip: true, ...(o.kind === 'curve' ? { pa: mp(o.pa), na: mp(o.na), wall: o.wall + 'm' } : {}) });
+    if (o.r) out.push({ ...o, x: ARENA_W - o.x, y: ARENA_H - o.y, flip: true });
     else out.push({ ...o, x: ARENA_W - o.x - o.w, y: ARENA_H - o.y - o.h, flip: true });
   }
   return out;
-}
-
-// 彎曲的矮牆：沿著圓弧排一串互相重疊的小圓（碰撞、擋子彈用），畫的時候連成一道有廣告布條的牆
-// pa / na：前一個、下一個小圓的位置（畫牆用）  u：沿著牆走了多遠（布條花色用）
-function arcWall(id, cx, cy, R, a0, a1) {
-  const step = 15;
-  const n = Math.max(2, Math.round((Math.abs(a1 - a0) * R) / step));
-  const pts = [];
-  for (let i = 0; i <= n; i++) {
-    const a = a0 + ((a1 - a0) * i) / n;
-    pts.push([Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R)]);
-  }
-  return pts.map(([x, y], i) => ({ x, y, r: 12, kind: 'curve', wall: id, seg: i, pa: pts[i - 1] || null, na: pts[i + 1] || null, u: i * step }));
 }
 
 // 彈跳板（x, y → 落點 tx, ty）與油漆池（圓形，會變慢）也一樣對稱
@@ -178,72 +164,6 @@ export const ARENAS = [
     pools: mirrorPools([{ x: 300, y: 470, r: 46, seed: 3 }]),
   },
   {
-    id: 'rooftop', name: '學園頂樓', desc: '水塔、樓梯間、長椅，掩護多；鐵絲網子彈穿得過，中間的木箱打得破', theme: 'rooftop',
-    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
-    obstacles: mirrorPlace([
-      { x: 130, y: 100, w: 180, h: 120, kind: 'stairs' },
-      { x: 520, y: 250, r: 56, kind: 'tank' },
-      { x: 420, y: 560, w: 160, h: 34, kind: 'bench' },
-      { x: 880, y: 110, w: 44, h: 170, kind: 'wall' },
-      { x: 250, y: 410, w: 58, h: 58, kind: 'vent' },
-      { x: 1210, y: 190, r: 30, kind: 'plant' },
-      { x: 980, y: 140, w: 48, h: 48, kind: 'box', breakable: true },
-      { x: 330, y: 340, w: 140, h: 10, kind: 'fence', see: true },
-      { x: 760, y: 402, w: 80, h: 96, kind: 'box', single: true, breakable: true },
-    ]),
-    pads: mirrorPads([{ x: 90, y: 300, tx: 600, ty: 330 }]),
-    pools: mirrorPools([{ x: 300, y: 545, r: 52, seed: 3 }]),
-  },
-  {
-    id: 'shrine', name: '櫻花神社', desc: '櫻花樹與石燈籠，中間是水池；香油錢箱打得破', theme: 'shrine',
-    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1040, 710], [560, 190]],
-    obstacles: mirrorPlace([
-      { x: 620, y: 64, w: 360, h: 100, kind: 'shrine' },
-      { x: 330, y: 260, r: 48, kind: 'sakura' },
-      { x: 560, y: 600, r: 42, kind: 'sakura' },
-      { x: 150, y: 640, r: 40, kind: 'sakura' },
-      { x: 470, y: 120, w: 34, h: 34, kind: 'lantern' },
-      { x: 1150, y: 330, w: 34, h: 34, kind: 'lantern' },
-      { x: 250, y: 410, r: 14, kind: 'torii' },
-      { x: 250, y: 490, r: 14, kind: 'torii' },
-      { x: 980, y: 430, w: 50, h: 44, kind: 'offer', breakable: true },
-      { x: 800, y: 450, r: 66, kind: 'pond', single: true },
-    ]),
-    pads: mirrorPads([{ x: 150, y: 120, tx: 700, ty: 300 }]),
-    pools: mirrorPools([{ x: 300, y: 760, r: 54, seed: 5 }]),
-  },
-  {
-    id: 'harbor', name: '港口貨櫃場', desc: '高高的貨櫃擋視線，木箱打破有道具，彈跳板飛過去偷襲', theme: 'harbor',
-    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
-    obstacles: mirrorPlace([
-      { x: 210, y: 150, w: 250, h: 72, kind: 'container', c: 0 },
-      { x: 620, y: 110, w: 72, h: 220, kind: 'container', c: 1 },
-      { x: 140, y: 600, w: 230, h: 72, kind: 'container', c: 2 },
-      { x: 330, y: 350, w: 54, h: 54, kind: 'crate', breakable: true },
-      { x: 384, y: 350, w: 54, h: 54, kind: 'crate', breakable: true },
-      { x: 773, y: 280, w: 54, h: 54, kind: 'crate', breakable: true },
-      { x: 520, y: 470, r: 16, kind: 'bollard' },
-      { x: 480, y: 600, r: 16, kind: 'bollard' },
-    ]),
-    pads: mirrorPads([{ x: 110, y: 280, tx: 560, ty: 420 }, { x: 300, y: 840, tx: 700, ty: 650 }]),
-    pools: mirrorPools([{ x: 800, y: 450, r: 78, single: true, seed: 2 }, { x: 470, y: 760, r: 54, seed: 9 }]),
-  },
-  {
-    id: 'plaza', name: '塗鴉廣場', desc: '彎彎的布條矮牆圍出好幾個小戰場，看板擋子彈、鐵絲網擋人不擋子彈', theme: 'plaza',
-    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
-    obstacles: mirrorPlace([
-      ...arcWall('ring', 800, 450, 150, Math.PI * 1.18, Math.PI * 1.82),
-      ...arcWall('bowl', 360, 450, 190, -Math.PI * 0.33, Math.PI * 0.33),
-      { x: 260, y: 150, w: 150, h: 16, kind: 'board', c: 0 },
-      { x: 960, y: 150, w: 150, h: 16, kind: 'board', c: 1 },
-      { x: 600, y: 210, w: 140, h: 10, kind: 'fence', see: true },
-      { x: 130, y: 620, w: 110, h: 76, kind: 'kiosk', c: 0 },
-      { x: 610, y: 430, w: 44, h: 40, kind: 'crate', breakable: true },
-      { x: 720, y: 770, r: 26, kind: 'plant' },
-    ]),
-    pads: mirrorPads([{ x: 110, y: 200, tx: 560, ty: 330 }]),
-    pools: mirrorPools([{ x: 600, y: 600, r: 50, seed: 4 }]),
-  },  {
     id: 'ruins', name: '古城廢墟', desc: '斷牆、石柱和碎石堆，中間是倒塌的塔；陶罐打得破，鐵柵欄子彈穿得過', theme: 'ruins',
     spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
     obstacles: mirrorPlace([

@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENAS, WEAPONS, BRAWL, POWERS, STREAKS, ARENA_W, ARENA_H, Match, pointBlocked, lineOfSight, weaponById, SPECIALS, SP, specialOf } from '../js/brawl.js';
 // 規則測試用學園頂樓的配置（辦公室場地排第一個之後，ARENAS[0] 不再是頂樓）
-const ROOF = ARENAS.find((a) => a.id === 'rooftop');
+const ROOF = ARENAS.find((a) => a.id === 'office');   // 預設場地（測試沿用舊名字）
+// 同一個場地拿掉障礙物和水池：測射擊用，中間不會被檔案櫃擋到
+const OPEN = { ...ROOF, obstacles: [], pools: [], pads: [] };
 import { brawlBotInput } from '../js/brawl-ai.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { CHARACTERS, charaById, isChara, randomChara, charaImg, charaCard } from '../js/characters.js';
@@ -70,7 +72,7 @@ test('倒數期間不能動也不能開槍', () => {
 });
 
 test('射中會扣血，打倒會加分、3 秒後在別處復活並有無敵時間', () => {
-  const m = new Match(ROOF, two(), 60, { rand: rng(1) });
+  const m = new Match(OPEN, two(), 60, { rand: rng(1) });
   const [a, b] = faceOff(m);
   let kos = 0;
   run(m, 3, () => {
@@ -133,7 +135,7 @@ test('障礙物會擋子彈和視線', () => {
 });
 
 test('三向彈：一次多射兩發；被擊倒就失去效果', () => {
-  const m = new Match(ROOF, two(), 60, { rand: rng(11) });
+  const m = new Match(OPEN, two(), 60, { rand: rng(11) });
   const [a, b] = faceOff(m);
   b.x = 1400; b.y = 820;
   m.setInput('a', { ax: 1, ay: 0 });
@@ -244,7 +246,7 @@ for (const arena of ARENAS) {
 
 // ── 必殺技、場地機關 ──
 
-const EMPTY = { id: 'empty', name: '空地', theme: 'rooftop', spawns: [[400, 450], [600, 450], [800, 450], [1000, 450]], obstacles: [], pads: [], pools: [] };
+const EMPTY = { id: 'empty', name: '空地', theme: 'office', spawns: [[400, 450], [600, 450], [800, 450], [1000, 450]], obstacles: [], pads: [], pools: [] };
 function duel(charaA = 'cat', more = {}, charaB = 'dog') {
   const m = new Match({ ...EMPTY, ...more }, [
     { id: 'a', name: 'A', color: '#f00', weapon: 'blaster', chara: charaA },

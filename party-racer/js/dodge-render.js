@@ -2,7 +2,7 @@
 // 紅色橡膠躲避球（飛行中有影子、蓄滿力會冒火）、Q 版球員（拿球、蓄力、接球架式、被打中轉圈）。
 
 import { WORLD_W, WORLD_H, COURT, GYM, MID_X, MID_Y, DODGE, TEAMS, SPECIALS } from './dodge.js';
-import { INK, drawChibi, chibiGrip, flipFor, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { INK, drawChibi, chibiGrip, flipFor, drawNameTag, drawSpeedLines, seeded, hatchArea, walkAnim, hurtAnim } from './sprites.js';
 import { charaImage, charaById } from './characters.js';
 import { toGround, tiltY, upright, TILT } from './oblique.js';
 
@@ -575,8 +575,12 @@ export function drawDodgeball(ctx, b, time = 0, at = null) {
 // 回傳手的位置（拿著球時球畫在這裡；沒拿球時是 null）
 export function drawDodger(ctx, p, m, time) {
   const team = TEAMS[p.team];
-  const moving = Math.hypot(p.vx, p.vy) > 40;
-  const bob = moving ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
+  const speed = Math.hypot(p.vx, p.vy);
+  const moving = speed > 40;
+  // 動畫：被球打中 → 被打中接暈頭轉向；有在跑 → 走路（睡著、蓄力時站著）
+  const anim = hurtAnim('dodge' + p.id, p.stunT > 0, time)
+    || (moving && !(p.sleepT > 0) && !(p.charge > 0) ? walkAnim('dodge' + p.id, time, speed, DODGE.speed) : null);
+  const bob = moving && !anim ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
   const faceLeft = Math.cos(p.face) < -0.1;
   // 拿著球、或剛丟出去的那一下：手上拿東西的樣子（出招）
   const holding = p.ball !== null || p.throwCd > DODGE.throwCd * 0.25;
@@ -593,9 +597,9 @@ export function drawDodger(ctx, p, m, time) {
   const pose = holding ? 'hold' : 'sprite';
   const body = { x: p.x, y: p.y + 10, chara: p.chara, scale: SCALE, faceLeft, bob };
   drawChibi(ctx, {
-    ...body, color: team.color, pose, key: 'dodge' + p.id,
+    ...body, color: team.color, pose, key: 'dodge' + p.id, anim,
     ring: p.out ? null : team.color, ringW: 28, alpha: p.out ? 0.82 : 1,
-    rot: p.stunT > 0 ? Math.sin(time * 26) * 0.35 : 0, squash: p.charge > 0 ? Math.min(0.12, p.charge * 0.18) : 0,
+    rot: p.stunT > 0 ? Math.sin(time * 26) * (anim ? 0.12 : 0.35) : 0, squash: p.charge > 0 ? Math.min(0.12, p.charge * 0.18) : 0,
   });
   // 蓄力時球往後拉
   if (p.sleepT > 0) sleepBubble(ctx, p, time);

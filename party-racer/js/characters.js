@@ -5,6 +5,7 @@
 //   face    Q 版頭像（排名、擊倒訊息、結果表）
 //   hold    手上拿東西的 Q 版全身（拿到球、道具時換這張；冠軍上台也用這張）
 //   holdFace 拿東西時的頭像（手機上拿到球／道具時換這張）
+//   walk／hit／dizzy  走路、被打中、被打暈的動畫分格圖（一張橫條，畫法見 sprites.js 的 animFrame）
 //   color   角色代表色（卡片上的名字顏色）
 //
 // 這些圖都是用 tools/cut-sprites.py 從 tools/sheets/ 的兩張角色卡切出來的。
@@ -38,6 +39,10 @@ export const CHARACTERS = [
   face: `img/chara/${c.id}-face.webp`,
   hold: `img/chara/${c.id}-hold.webp`,
   holdFace: `img/chara/${c.id}-hold-face.webp`,
+  // 動畫分格圖（tools/cut-anim.py 切的；每格多大、幾格在 js/chara-anims.js）
+  walk: `img/chara/${c.id}-walk.webp`,
+  hit: `img/chara/${c.id}-hit.webp`,
+  dizzy: `img/chara/${c.id}-dizzy.webp`,
 }));
 
 export function charaById(id) {

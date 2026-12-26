@@ -14,6 +14,9 @@ import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
 import { chipRow, markChips, cardList, markCards, showPodium, runLoop, fitWorld, renderRank, resetRank } from './host-kit.js';
+import { preloadAnims } from './sprites.js';
+
+preloadAnims();   // 角色走路、被打的動畫圖先載好
 
 const $ = (id) => document.getElementById(id);
 const G = { stageId: STAGES[0].id, rounds: 5, items: 1 };
@@ -70,9 +73,10 @@ const quips = new Quips();     // 角色吐槽泡泡
 const LAND_WORDS = ['咚！', '砰！', 'ㄎㄧㄤ！', '嗚哇！', '啪嘰！'];
 let ambient = null;
 const squash = new Map();       // 被撞到時壓扁一下
+const hurtAt = new Map();       // 被衝撞／鐵椅打到的時間（播被打中的動畫）
 const BUMP_WORDS = ['BAM!', 'POW!', 'WHAM!', 'SLAM!', 'BONK!'];
-const AMBIENT_OF = { foam: 'bubbles', roof: 'rain', banquet: 'confetti' };
-const dustColor = () => ({ foam: '#ffffff', roof: '#c9cdd6' }[S.match.stage.theme] || '#e8e2d4');
+const AMBIENT_OF = { roof: 'rain', banquet: 'confetti' };
+const dustColor = () => ({ roof: '#c9cdd6' }[S.match.stage.theme] || '#e8e2d4');
 const wobble = [];               // 圍繩被撞到時的晃動
 let champId = null;
 
@@ -87,13 +91,13 @@ function startMatch() {
   fx.clear();
   quips.clear();
   const amb = AMBIENT_OF[S.match.stage.theme];
-  post?.setLook({ arena: 'arena', banquet: 'arena', foam: 'sunny', roof: 'night' }[S.match.stage.theme] || 'arena');
+  post?.setLook({ arena: 'arena', banquet: 'arena', roof: 'night' }[S.match.stage.theme] || 'arena');
   ambient = amb ? new Ambient(amb, { alpha: amb === 'rain' ? 0.55 : 0.8, density: amb === 'bubbles' ? 2.5 : 1 }) : null;
   wobble.length = 0;
   champId = null;
   wind = amb === 'rain' ? new Ambient('wind', { alpha: 0.7, density: 1 }) : null;
   if (wind) wind.setWind(0, 0);
-  squash.clear();
+  squash.clear(); hurtAt.clear();
   resetRank();
   resetHud();
   $('end-btn').classList.remove('hidden');
@@ -136,6 +140,7 @@ function handleEvents() {
           if (e.dash && e.p > 380) fx.shake(7, 0.25);
           squash.set(e.a, now); squash.set(e.b, now);
         }
+        if (e.hurt != null) hurtAt.set(e.hurt, now);
         for (const id of [e.a, e.b]) room.sendTo(id, { t: 'fx', k: 'bump', p: e.p });
         break;
       }
@@ -209,8 +214,7 @@ function handleEvents() {
         break;
       case 'land': {
         const theme = m.stage.theme;
-        if (theme === 'foam') { fx.splash(e.x, e.y + 6, { n: 20, color: '#ffffff' }); fx.stars(e.x, e.y - 20, { n: 6, color: '#ffffff', speed: 120 }); }
-        else if (theme === 'roof') { fx.splash(e.x, e.y + 8, { n: 12, color: '#bcd9e6' }); fx.dust(e.x, e.y + 8, { n: 6, color: '#c9cdd6', size: 14, speed: 90 }); }
+        if (theme === 'roof') { fx.splash(e.x, e.y + 8, { n: 12, color: '#bcd9e6' }); fx.dust(e.x, e.y + 8, { n: 6, color: '#c9cdd6', size: 14, speed: 90 }); }
         else { fx.dust(e.x, e.y + 8, { n: 10, color: '#8a86a6', size: 16, speed: 100 }); fx.debris(e.x, e.y, { n: 6, colors: ['#c3c6cf', '#1b1a1f'] }); }
         // 摔出場外落地的狀聲字
         fx.pop(e.x, e.y - 30, LAND_WORDS[Math.floor(Math.random() * LAND_WORDS.length)], { r: 34, dy: -56, fill: '#fbf1d8', color: '#e23a2c' });
@@ -356,12 +360,12 @@ function render(now, dt) {
   ctx.setTransform(...groundMatrix(mm, WORLD_H));
   const up = (x, y, fn) => upright(ctx, x, y, TILT, fn);
   const t = now / 1000;
-  const water = m.stage.theme === 'foam';
   const fxOf = (p) => {
     const tt = squash.get(p.id);
     const k = tt ? (now - tt) / 220 : 1;
     return {
-      water, squash: k < 1 ? Math.sin(k * Math.PI) * 0.16 : 0,
+      squash: k < 1 ? Math.sin(k * Math.PI) * 0.16 : 0,
+      hurt: now - (hurtAt.get(p.id) ?? -1e9) < 520,
       giant: Math.max(0, p.giantUntil - m.time), energy: Math.max(0, p.energyUntil - m.time), chair: Math.max(0, p.chairUntil - m.time),
     };
   };

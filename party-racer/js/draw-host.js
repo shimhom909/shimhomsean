@@ -4,13 +4,15 @@
 import { DrawGame, DRAW, ROUND_OPTIONS, SCENES, SCENE_IDS } from './draw.js';
 import { savedOk } from './office.js';
 import { SCENE_W, SCENE_H, GROUND_Y, drawTown, drawOfficeLobby, drawPaperBall, drawGunslinger, drawTumbleweed, drawShotLabel, drawDrawThumb } from './draw-render.js';
-import { drawChibi, drawNameTag } from './sprites.js';
+import { drawChibi, drawNameTag, preloadAnims } from './sprites.js';
 import { FX } from './fx.js';
 import { charaImg, whenCharasLoaded } from './characters.js';
 import { sfx, tone } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
 import { chipRow, markChips, showPodium, runLoop, fitWorld, renderRank, resetRank } from './host-kit.js';
+
+preloadAnims();   // 角色走路、被打的動畫圖先載好
 
 const $ = (id) => document.getElementById(id);
 const G = { mode: 'all', rounds: 8, fakes: 1, scene: 'office' };

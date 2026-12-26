@@ -19,6 +19,9 @@ import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtClock } from './hud.js';
+import { preloadAnims } from './sprites.js';
+
+preloadAnims();   // 角色走路、被打的動畫圖先載好
 
 const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
@@ -127,8 +130,8 @@ let clock = 0;                 // 畫面時間（比賽停格時也會走）
 let freeze = 0;                // 擊倒瞬間停格
 let slow = { t: 0, k: 1 };     // 慢動作
 let cam = null;                // 鏡頭拉近 { x, y, z, t, dur }
-const AMBIENT_OF = { office: ['petals', 0], shrine: ['petals', 0.8], rooftop: ['leaves', 0.5], harbor: ['leaves', 0.25], plaza: ['leaves', 0.2], ruins: ['sand', 0.35], jungle: ['leaves', 0.9] };
-const BG_OF = { office: '#6c7894', shrine: '#d6c8aa', rooftop: '#7cc4cc', harbor: '#2b5f86', plaza: '#3a3440', ruins: '#5e5446', jungle: '#1d3a22' };
+const AMBIENT_OF = { office: ['petals', 0], ruins: ['sand', 0.35], jungle: ['leaves', 0.9] };
+const BG_OF = { office: '#6c7894', ruins: '#5e5446', jungle: '#1d3a22' };
 
 function startMatch() {
   room.keepAwake();
@@ -142,7 +145,7 @@ function startMatch() {
   freeze = 0; slow = { t: 0, k: 1 }; cam = null;
   fx.clear();
   quips.clear();
-  const [amb, dens] = AMBIENT_OF[S.match.arena.theme] || AMBIENT_OF.rooftop;
+  const [amb, dens] = AMBIENT_OF[S.match.arena.theme] || AMBIENT_OF.office;
   ambient = new Ambient(amb, { alpha: 0.85, density: dens });
   feed.length = 0;
   $('hud-feed').innerHTML = '';
@@ -228,7 +231,7 @@ function handleEvents() {
       }
       case 'dash': {
         const p = byId(e.id);
-        if (p) fx.dust(p.x, p.y + 16, { n: 5, color: m.arena.theme === 'shrine' ? '#e8dcbf' : '#eef0ea', speed: 60, size: 9 });
+        if (p) fx.dust(p.x, p.y + 16, { n: 5, color: '#eef0ea', speed: 60, size: 9 });
         break;
       }
       case 'respawn': {
@@ -468,7 +471,7 @@ function showResults() {
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const post = attachPost(canvas);                    // 後製光影（WebGL；不支援或太慢會自己關）
-const LOOK_OF = { office: 'gym', harbor: 'dusk', ruins: 'dusk', jungle: 'jungle' };
+const LOOK_OF = { office: 'gym', ruins: 'dusk', jungle: 'jungle' };
 const bg = document.createElement('canvas');      // 地面（畫一次）
 const paint = document.createElement('canvas');   // 地上的彩漆（一直累積）
 let shade = null;                                 // 障礙物的影子（疊在彩漆上面）
@@ -520,7 +523,7 @@ function render(dt) {
   if (ambient) ambient.update(dt);
   const [sx, sy] = fx.shakeOffset();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = BG_OF[m.arena.theme] || BG_OF.rooftop;
+  ctx.fillStyle = BG_OF[m.arena.theme] || BG_OF.office;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const mm = [...view.m];
   mm[4] += sx * view.dpr; mm[5] += sy * view.dpr;
