@@ -293,7 +293,7 @@ let view = null;
 // 電視、電腦（橫的畫面）用 2.5D 斜視角；直立的手機轉 90 度，維持平面俯視
 let tilt = 1;
 const post = attachPost(canvas, { look: 'sunny' });
-const POST_LOOK = { garage: 'night', meadow: 'sunny', park: 'sunny', desert: 'dusk', city: 'night' };
+const POST_LOOK = { garage: 'night', meadow: 'sunny', city: 'night' };
 const up = (x, y, fn) => upright(ctx, x, y, tilt, fn);
 
 function resize() {

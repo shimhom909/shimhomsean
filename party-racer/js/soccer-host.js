@@ -13,6 +13,9 @@ import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtClock } from './hud.js';
 import { chipRow, markChips, cardList, markCards, runLoop, fitWorld } from './host-kit.js';
 import { bossHost } from './boss-view.js';
+import { preloadAnims } from './sprites.js';
+
+preloadAnims();   // 角色走路、被打的動畫圖先載好
 
 const $ = (id) => document.getElementById(id);
 const G = { minutes: 3, pitch: PITCHES[0].id };
@@ -101,7 +104,7 @@ let ambient = null;
 let net = null;                 // 進球時被撐開的網子 { side, y, t }
 const flashes = [];             // 觀眾席的相機閃光
 let ftime = 0;
-const DUST = { roof: '#d0e8bc', grass: '#d9e8b0', beach: '#efd9a2', ice: '#f4fbff' };
+const DUST = { roof: '#d0e8bc', grass: '#d9e8b0', ice: '#f4fbff' };
 
 function startMatch() {
   room.keepAwake();

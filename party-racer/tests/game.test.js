@@ -68,7 +68,7 @@ for (const def of TRACKS) {
 }
 
 test('8 台車完整比賽：名次 1~8 不重複、狀態結束', () => {
-  const tr = buildTrack(T('crown'));
+  const tr = buildTrack(T('sunny'));
   const entries = Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: COLORS[i].hex, car: CARS[i % CARS.length].id, bot: true }));
   const race = new Race(tr, entries, 2, { rand: rng(11) });
   runToEnd(race);
@@ -200,13 +200,6 @@ test('真人都到終點就結束，不用等電腦', () => {
   assert.ok(!race.cars[1].finished, '慢的電腦還沒到也結束了');
 });
 
-test('主題賽道：遊樂園有摩天輪和旋轉木馬，沙漠有金字塔', () => {
-  const kinds = (id) => landmarksOf(buildTrack(TRACKS.find((t) => t.id === id))).map((l) => l.kind);
-  const park = kinds('park'), desert = kinds('desert');
-  assert.ok(park.includes('ferris') && park.includes('carousel'), JSON.stringify(park));
-  assert.ok(desert.filter((k) => k === 'pyramid').length >= 2, JSON.stringify(desert));
-});
-
 for (const def of TRACKS) {
   test(`賽道 ${def.id}：地標不會壓到賽道或護欄，也不會跑出畫面`, () => {
     const tr = buildTrack(def);
@@ -243,7 +236,7 @@ test('道具賽：每條賽道兩排、每排三個道具箱，都在柏油路�
 });
 
 test('道具賽：trackPoint 沿著賽道中心線，lat 往右偏', () => {
-  const tr = buildTrack(T('crown'));
+  const tr = buildTrack(T('sunny'));
   for (const along of [0, 123.4, tr.length * 0.5, tr.length - 1, tr.length + 50]) {
     const p = trackPoint(tr, along, 20);
     const loc = locate(tr, p.x, p.y);

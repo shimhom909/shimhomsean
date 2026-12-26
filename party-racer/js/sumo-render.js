@@ -4,8 +4,8 @@
 // 角色用 Q 版圖；翻出場外會飛一個弧線，落地後躺在場邊。
 
 import { WORLD_W, WORLD_H, CENTER, SUMO, RING, FLOOR } from './sumo.js';
-import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
-import { drawBirdsCircle, drawWhiteFlag, drawLifeRing } from './gags.js';
+import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea, walkAnim, hurtAnim } from './sprites.js';
+import { drawBirdsCircle, drawWhiteFlag } from './gags.js';
 import { attacking } from './moves.js';
 import { TILT, toGround, tiltY, upright } from './oblique.js';
 
@@ -35,12 +35,6 @@ export const THEMES = {
     ropes: ['#2a5db0', '#fbf1d8', '#e23a2c'], post: '#c3c6cf', pads: { nw: '#e23a2c', ne: '#fbf1d8', sw: '#fbf1d8', se: '#2a5db0' },
     night: true,
   },
-  foam: {
-    floor: '#3bb5dc', floorLine: 'rgba(255,255,255,0.35)', mat: '#e4f6fc', matShade: 'rgba(40,120,160,0.16)', apron: '#b3e1f0',
-    skirt: '#ff70a6', skirtText: '#fff', skirtAccent: '#ffcf33', logo: '#ff70a6', logo2: '#3cc6e8',
-    ropes: ['#3cc6e8', '#fbf1d8', '#ff70a6'], post: '#fbf1d8', pads: { nw: '#ffcf33', ne: '#3fa34d', sw: '#ff70a6', se: '#3cc6e8' },
-    night: false,
-  },
   roof: {
     floor: '#4b505c', floorLine: 'rgba(20,22,30,0.5)', mat: '#c9cdd6', matShade: 'rgba(30,40,60,0.2)', apron: '#a5abb8',
     skirt: '#ffcf33', skirtText: '#1b1a1f', skirtAccent: '#1b1a1f', logo: '#1b1a1f', logo2: '#ffcf33',
@@ -55,20 +49,18 @@ const themeOf = (stage) => THEMES[stage.theme] || THEMES.arena;
 // 現在的座標要是畫面座標（跟世界一樣大）：先畫後牆，再換成地板座標畫場地和擂台
 export function drawSumoBackground(ctx, stage) {
   const T = themeOf(stage);
-  const rand = seeded({ arena: 41, foam: 77, roof: 13, banquet: 29 }[stage.theme] || 41);
-  const back = seeded({ arena: 5, foam: 9, roof: 3, banquet: 7 }[stage.theme] || 5);
+  const rand = seeded({ arena: 41, roof: 13, banquet: 29 }[stage.theme] || 41);
+  const back = seeded({ arena: 5, roof: 3, banquet: 7 }[stage.theme] || 5);
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (stage.theme === 'foam') drawPoolBack(ctx, T, back);
-  else if (stage.theme === 'roof') drawRoofBack(ctx, T, back);
+  if (stage.theme === 'roof') drawRoofBack(ctx, T, back);
   else if (stage.theme === 'banquet') drawBanquetBack(ctx, T, back);
   else drawArenaBack(ctx, T, back);
   ctx.save();
   toGround(ctx, WORLD_H);
   ctx.save();
   ctx.beginPath(); ctx.rect(-400, BACK_Y, WORLD_W + 800, WORLD_H + 600); ctx.clip();
-  if (stage.theme === 'foam') drawPoolSide(ctx, T, rand);
-  else if (stage.theme === 'roof') drawRooftop(ctx, T, rand);
+  if (stage.theme === 'roof') drawRooftop(ctx, T, rand);
   else if (stage.theme === 'banquet') drawBanquetHall(ctx, T, rand);
   else drawArenaHall(ctx, T, rand);
   // 後牆腳的陰影
@@ -370,121 +362,6 @@ function truss(ctx, x, y, w, h, vertical) {
   ctx.restore();
 }
 
-// 泡泡擂台：海邊的大白天，藍天白雲、海平線、DJ 舞台、彩旗、充氣溜滑梯
-function drawPoolBack(ctx, T, rand) {
-  const yb = backBase();
-  const sea = 92, deck = 128;
-  const sky = ctx.createLinearGradient(0, -40, 0, sea);
-  sky.addColorStop(0, '#5bc0f0'); sky.addColorStop(1, '#bfeaff');
-  ctx.fillStyle = sky; ctx.fillRect(-300, -300, WORLD_W + 600, sea + 300);
-  // 太陽、雲
-  const sun = ctx.createRadialGradient(240, 20, 10, 240, 20, 130);
-  sun.addColorStop(0, 'rgba(255,250,210,1)'); sun.addColorStop(0.25, 'rgba(255,240,170,0.9)'); sun.addColorStop(1, 'rgba(255,240,170,0)');
-  ctx.fillStyle = sun; ctx.fillRect(110, -110, 260, 260);
-  for (const [x, y, s] of [[520, 26, 1], [980, 14, 1.3], [1380, 40, 0.9], [60, 60, 0.8]]) cloud(ctx, x, y, s);
-  // 海
-  ctx.fillStyle = '#2aa3d8'; ctx.fillRect(-300, sea, WORLD_W + 600, deck - sea);
-  ctx.fillStyle = '#5cc5ec'; ctx.fillRect(-300, sea, WORLD_W + 600, 5);
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 40; i++) {
-    const x = rand() * WORLD_W, y = sea + 8 + rand() * (deck - sea - 12), w = 10 + rand() * 26;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
-  }
-  // 遠方的小島
-  ctx.fillStyle = '#3b8a5a';
-  ctx.beginPath(); ctx.ellipse(1240, sea + 2, 110, 18, 0, Math.PI, 0); ctx.fill();
-  for (const x of [1200, 1260]) { ctx.strokeStyle = '#2f6b47'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, sea - 8); ctx.lineTo(x + 4, sea - 34); ctx.stroke(); ctx.fillStyle = '#2f6b47'; ctx.beginPath(); ctx.ellipse(x + 4, sea - 36, 16, 6, 0, 0, Math.PI * 2); ctx.fill(); }
-  // 池邊步道
-  ctx.fillStyle = '#f3e6c6'; ctx.fillRect(-300, deck, WORLD_W + 600, yb - deck);
-  ctx.strokeStyle = 'rgba(160,130,80,0.35)'; ctx.lineWidth = 2;
-  for (let x = -300; x < WORLD_W + 300; x += 44) { ctx.beginPath(); ctx.moveTo(x, deck); ctx.lineTo(x, yb); ctx.stroke(); }
-  ctx.beginPath(); ctx.moveTo(-300, (deck + yb) / 2); ctx.lineTo(WORLD_W + 300, (deck + yb) / 2); ctx.stroke();
-  // 彩旗（兩條）
-  for (const [y0, sag] of [[6, 46], [20, 38]]) {
-    ctx.strokeStyle = INK; ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let x = -20; x <= WORLD_W + 20; x += 20) { const u = (x % 400) / 400; const y = y0 + Math.sin(u * Math.PI) * sag; x === -20 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
-    ctx.stroke();
-    for (let x = 0, k = 0; x <= WORLD_W; x += 40, k++) {
-      const u = (x % 400) / 400, y = y0 + Math.sin(u * Math.PI) * sag;
-      ctx.fillStyle = SHIRTS[k % 7]; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 18); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  }
-  // 充氣溜滑梯（左）
-  ctx.save();
-  ctx.translate(250, yb);
-  ctx.fillStyle = '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.roundRect(-70, -120, 50, 120, 14); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ff70a6';
-  ctx.beginPath(); ctx.moveTo(-30, -118); ctx.quadraticCurveTo(40, -110, 70, -8); ctx.lineTo(110, -8); ctx.lineTo(110, 0); ctx.lineTo(40, 0); ctx.quadraticCurveTo(10, -80, -30, -86); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-20, -108); ctx.quadraticCurveTo(36, -98, 58, -12); ctx.stroke();
-  ctx.restore();
-  // DJ 舞台：拱門招牌、DJ 台、兩邊大喇叭、泡泡砲
-  const dx0 = C.x - 190, dx1 = C.x + 190;
-  ctx.fillStyle = '#ff70a6'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(dx0, yb); ctx.lineTo(dx0, 40); ctx.quadraticCurveTo(C.x, -8, dx1, 40); ctx.lineTo(dx1, yb); ctx.lineTo(dx1 - 22, yb); ctx.lineTo(dx1 - 22, 52); ctx.quadraticCurveTo(C.x, 16, dx0 + 22, 52); ctx.lineTo(dx0 + 22, yb); ctx.closePath(); ctx.fill(); ctx.stroke();
-  for (let i = 0; i < 12; i++) {
-    const u = i / 11, x = dx0 + 11 + u * (dx1 - dx0 - 22), y = 46 - Math.sin(u * Math.PI) * 30;
-    ctx.fillStyle = i % 2 ? '#7ef0ff' : '#ffcf33';
-    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.font = `900 30px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.strokeText('FOAM PARTY', C.x, 64);
-  ctx.fillStyle = '#7ef0ff'; ctx.fillText('FOAM PARTY', C.x, 64);
-  ctx.fillStyle = '#1b1a1f'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.rect(C.x - 110, yb - 52, 220, 52); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#3a3654';
-  for (const x of [C.x - 60, C.x + 60]) { ctx.beginPath(); ctx.arc(x, yb - 40, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#7ef0ff'; ctx.beginPath(); ctx.arc(x, yb - 40, 4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#3a3654'; }
-  for (let i = 0; i < 9; i++) { ctx.fillStyle = ['#ff70a6', '#ffcf33', '#7ef0ff'][i % 3]; ctx.fillRect(C.x - 36 + i * 8, yb - 22, 5, 10 - (i % 3) * 3); }
-  for (const x of [dx0 - 44, dx1 + 44]) {
-    ctx.fillStyle = '#2b2a30'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.rect(x - 30, yb - 96, 60, 96); ctx.fill(); ctx.stroke();
-    for (const [yy, r] of [[yb - 66, 20], [yb - 24, 12]]) {
-      ctx.fillStyle = '#4b4a52'; ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, yy, r * 0.35, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  // 泡泡砲噴出來的泡泡
-  for (const [x, dir] of [[dx0 - 110, 1], [dx1 + 110, -1]]) {
-    ctx.fillStyle = '#9aa0ad'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.save(); ctx.translate(x, yb - 20); ctx.rotate(-dir * 0.5);
-    ctx.beginPath(); ctx.roundRect(-14, -40, 28, 50, 6); ctx.fill(); ctx.stroke();
-    ctx.restore();
-    for (let i = 0; i < 9; i++) foamBlob(ctx, x + dir * (20 + i * 16) + (rand() - 0.5) * 20, yb - 70 - i * 9 + (rand() - 0.5) * 20, 12 + rand() * 12, rand);
-  }
-  // 椰子樹
-  for (const x of [70, 470, 1130, 1530]) up(ctx, x, yb - 4, () => palm(ctx, x, yb - 4, rand));
-  // 跳舞的人
-  for (let x = 560; x < dx0 - 60; x += 38) fan(ctx, x + (rand() - 0.5) * 8, yb - 14, rand, 0.8, 1);
-  for (let x = dx1 + 70; x < 1060; x += 38) fan(ctx, x + (rand() - 0.5) * 8, yb - 14, rand, 0.8, 1);
-  for (const [x, y, c] of [[700, 40, '#e23a2c'], [930, 70, '#ffcf33']]) beachBall(ctx, x, y, c);
-}
-
-function cloud(ctx, x, y, s) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(27,26,31,0.35)'; ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (const [dx, dy, r] of [[-40, 6, 20], [-14, -6, 28], [18, 0, 24], [44, 8, 17]]) { ctx.moveTo(dx + r, dy); ctx.arc(dx, dy, r, 0, Math.PI * 2); }
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(160,210,240,0.45)';
-  ctx.beginPath(); ctx.ellipse(0, 18, 58, 8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-function beachBall(ctx, x, y, c) {
-  ctx.save(); ctx.translate(x, y);
-  ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-  for (let k = 0; k < 6; k++) {
-    ctx.fillStyle = k % 2 ? '#fbf1d8' : [c, '#2a5db0', '#3fa34d'][k / 2];
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 16, (k / 6) * Math.PI * 2, ((k + 1) / 6) * Math.PI * 2); ctx.closePath(); ctx.fill();
-  }
-  ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-6, -7, 5, 3, -0.6, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
 // 屋頂擂台：暴風雨的夜空、遠近兩層大樓、霓虹看板、頂樓的女兒牆
 function drawRoofBack(ctx, T, rand) {
   const yb = backBase();
@@ -716,125 +593,6 @@ function ringSteps(ctx, x, y, dir) {
   }
 }
 
-// 泡泡擂台：泳池的泡泡池、池邊的磁磚步道、棕櫚樹、遮陽傘、游泳圈
-function drawPoolSide(ctx, T, rand) {
-  // 池邊磁磚
-  ctx.fillStyle = '#f3e6c6';
-  ctx.fillRect(-200, -200, WORLD_W + 400, WORLD_H + 400);
-  ctx.strokeStyle = 'rgba(160,130,80,0.35)'; ctx.lineWidth = 2;
-  for (let x = -200; x < WORLD_W + 200; x += 44) { ctx.beginPath(); ctx.moveTo(x, -200); ctx.lineTo(x, WORLD_H + 200); ctx.stroke(); }
-  for (let y = -200; y < WORLD_H + 200; y += 44) { ctx.beginPath(); ctx.moveTo(-200, y); ctx.lineTo(WORLD_W + 200, y); ctx.stroke(); }
-  // 池子：場邊地板就是泡泡池
-  ctx.fillStyle = T.floor; ctx.strokeStyle = INK; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.roundRect(WALL.x0, WALL.y, WALL.x1 - WALL.x0, WORLD_H + 200, 30); ctx.fill(); ctx.stroke();
-  ctx.save();
-  ctx.beginPath(); ctx.roundRect(WALL.x0, WALL.y, WALL.x1 - WALL.x0, WORLD_H + 200, 30); ctx.clip();
-  // 水波光紋
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
-  for (let i = 0; i < 70; i++) {
-    const x = WALL.x0 + rand() * (WALL.x1 - WALL.x0), y = WALL.y + rand() * (WORLD_H - WALL.y), w = 18 + rand() * 30;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + w / 2, y - 6, x + w, y); ctx.stroke();
-  }
-  // 一團一團的泡泡（擂台下方的不畫，會被台子擋住）
-  for (let i = 0; i < 150; i++) {
-    const x = WALL.x0 + rand() * (WALL.x1 - WALL.x0), y = WALL.y + rand() * (WORLD_H - WALL.y + 40);
-    if (Math.abs(x - C.x) < A - 10 && Math.abs(y - C.y) < A - 10) continue;
-    foamBlob(ctx, x, y, 14 + rand() * 26, rand);
-  }
-  ctx.restore();
-  // 兩側：遮陽傘、躺椅、棕櫚樹、游泳圈
-  for (const side of [-1, 1]) {
-    const xs = side < 0 ? (WALL.x0 - 10) / 2 - 40 : (WALL.x1 + WORLD_W + 10) / 2 + 40;
-    for (let k = 0; k < 4; k++) {
-      const y = 120 + k * 210 + (side > 0 ? 90 : 0);
-      if (k % 2) up(ctx, xs + side * 30, y, () => palm(ctx, xs + side * 30, y, rand));
-      else { lounger(ctx, xs - 50, y + 40, rand); up(ctx, xs + 40, y, () => umbrella(ctx, xs + 40, y, SHIRTS[(k + (side > 0 ? 3 : 0)) % 6])); }
-    }
-  }
-  for (const [x, y, c] of [[WALL.x0 + 90, 160, '#ff70a6'], [WALL.x1 - 90, 820, '#ffcf33'], [WALL.x0 + 120, 790, '#3fa34d'], [WALL.x1 - 70, 230, '#f5891f']]) swimRing(ctx, x, y, c);
-  // 池子邊的充氣圍欄（粉藍條紋）
-  for (const x of [WALL.x0, WALL.x1]) inflatable(ctx, x, WALL.y - 6, x, WORLD_H + 60);
-  inflatable(ctx, WALL.x0, WALL.y, WALL.x1, WALL.y);
-}
-
-export function foamBlob(ctx, x, y, r, rand) {
-  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(27,26,31,0.55)'; ctx.lineWidth = 2;
-  const n = 4 + Math.floor(rand() * 3);
-  const pts = [];
-  for (let k = 0; k < n; k++) pts.push([x + (rand() - 0.5) * r * 1.4, y + (rand() - 0.5) * r * 0.7, r * (0.45 + rand() * 0.35)]);
-  ctx.beginPath();
-  for (const [bx, by, br] of pts) { ctx.moveTo(bx + br, by); ctx.arc(bx, by, br, 0, Math.PI * 2); }
-  ctx.stroke(); ctx.fill();
-  ctx.fillStyle = 'rgba(160,220,240,0.5)';
-  for (const [bx, by, br] of pts) { ctx.beginPath(); ctx.arc(bx + br * 0.2, by + br * 0.3, br * 0.5, 0, Math.PI); ctx.fill(); }
-}
-
-function inflatable(ctx, x0, y0, x1, y1) {
-  const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = INK; ctx.lineWidth = 22;
-  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-  ctx.lineCap = 'butt';
-  for (let d = 0, k = 0; d < len; d += 40, k++) {
-    ctx.strokeStyle = k % 2 ? '#ff70a6' : '#7ef0ff'; ctx.lineWidth = 16;
-    ctx.beginPath(); ctx.moveTo(x0 + ux * d, y0 + uy * d); ctx.lineTo(x0 + ux * Math.min(len, d + 40), y0 + uy * Math.min(len, d + 40)); ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(x0 - uy * 4, y0 - 4 + ux * 0); ctx.lineTo(x1 - uy * 4, y1 - 4); ctx.stroke();
-  ctx.restore();
-}
-
-function palm(ctx, x, y, rand) {
-  ctx.fillStyle = 'rgba(60,40,10,0.2)';
-  ctx.beginPath(); ctx.ellipse(x + 20, y + 10, 60, 18, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 12;
-  ctx.beginPath(); ctx.moveTo(x, y + 10); ctx.quadraticCurveTo(x + 10, y - 40, x - 4, y - 90); ctx.stroke();
-  ctx.strokeStyle = '#a8703f'; ctx.lineWidth = 7; ctx.stroke();
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + rand() * 0.3;
-    const ex = x - 4 + Math.cos(a) * 62, ey = y - 90 + Math.sin(a) * 34;
-    ctx.fillStyle = k % 2 ? '#3fa34d' : '#5cbf5a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(x - 4, y - 90);
-    ctx.quadraticCurveTo((x - 4 + ex) / 2 - Math.sin(a) * 18, (y - 90 + ey) / 2 - 18, ex, ey);
-    ctx.quadraticCurveTo((x - 4 + ex) / 2 + Math.sin(a) * 6, (y - 90 + ey) / 2 + 4, x - 4, y - 90);
-    ctx.fill(); ctx.stroke();
-  }
-}
-
-function umbrella(ctx, x, y, c) {
-  ctx.fillStyle = 'rgba(60,40,10,0.2)';
-  ctx.beginPath(); ctx.ellipse(x + 16, y + 14, 56, 20, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(x, y + 10); ctx.lineTo(x, y - 60); ctx.stroke();
-  ctx.lineWidth = 3;
-  for (let k = 0; k < 8; k++) {
-    const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
-    ctx.fillStyle = k % 2 ? '#fbf1d8' : c;
-    ctx.beginPath(); ctx.moveTo(x, y - 64);
-    ctx.lineTo(x + Math.cos(a0) * 54, y - 54 + Math.sin(a0) * 22);
-    ctx.lineTo(x + Math.cos(a1) * 54, y - 54 + Math.sin(a1) * 22);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-}
-
-function lounger(ctx, x, y, rand) {
-  ctx.fillStyle = '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.rect(x - 18, y - 40, 36, 80); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = SHIRTS[Math.floor(rand() * 6)];
-  for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.rect(x - 14, y - 36 + k * 19, 28, 12); ctx.fill(); }
-  ctx.beginPath(); ctx.rect(x - 18, y - 40, 36, 80); ctx.stroke();
-}
-
-function swimRing(ctx, x, y, c) {
-  ctx.lineWidth = 16; ctx.strokeStyle = INK;
-  ctx.beginPath(); ctx.ellipse(x, y, 30, 18, 0, 0, Math.PI * 2); ctx.stroke();
-  for (let k = 0; k < 8; k++) {
-    ctx.strokeStyle = k % 2 ? '#fbf1d8' : c; ctx.lineWidth = 11;
-    ctx.beginPath(); ctx.ellipse(x, y, 30, 18, 0, (k / 8) * Math.PI * 2, ((k + 1) / 8) * Math.PI * 2); ctx.stroke();
-  }
-}
-
 // 屋頂擂台：濕的水泥頂樓、兩側欄杆外是遠遠的夜景城市、後面是水塔和冷氣機
 function drawRooftop(ctx, T, rand) {
   // 遠方的城市（在樓下，很小、很暗）
@@ -975,7 +733,7 @@ function drawRingBody(ctx, stage, T, rand) {
     ctx.translate(0, y0 + S); ctx.scale(1, HK); ctx.translate(0, -(y0 + S));   // 台裙上的字拉回直立
     const skirtH = RING.skirt;
     ctx.font = `900 30px ${COMIC}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const label = stage.theme === 'foam' ? 'FOAM ★ RUMBLE' : stage.theme === 'banquet' ? '尾牙 ★ 摔角大賽' : 'PARTY ★ RUMBLE';
+    const label = stage.theme === 'banquet' ? '尾牙 ★ 摔角大賽' : 'PARTY ★ RUMBLE';
     ctx.lineWidth = 6; ctx.strokeStyle = T.skirtAccent; ctx.strokeText(label, C.x, y0 + S + skirtH / 2 + 2);
     ctx.fillStyle = T.skirtText; ctx.fillText(label, C.x, y0 + S + skirtH / 2 + 2);
     ctx.fillStyle = T.skirtAccent;
@@ -1000,14 +758,7 @@ function drawRingBody(ctx, stage, T, rand) {
     const x = C.x + (rand() - 0.5) * H * 1.9, y = C.y + (rand() - 0.5) * H * 1.9;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 8 + rand() * 22, y + (rand() - 0.5) * 6); ctx.stroke();
   }
-  if (stage.theme === 'foam') {
-    // 台上的泡泡和水漬
-    for (let i = 0; i < 26; i++) {
-      const x = C.x + (rand() - 0.5) * H * 1.9, y = C.y + (rand() - 0.5) * H * 1.9, r = 4 + rand() * 10;
-      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.strokeStyle = 'rgba(60,160,200,0.6)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-  } else if (stage.theme === 'roof') {
+  if (stage.theme === 'roof') {
     ctx.fillStyle = 'rgba(120,150,190,0.35)';
     for (const [dx, dy, w] of [[-120, -90, 60], [140, 120, 80], [-40, 170, 40]]) { ctx.beginPath(); ctx.ellipse(C.x + dx, C.y + dy, w, w * 0.4, 0.2, 0, Math.PI * 2); ctx.fill(); }
   }
@@ -1245,7 +996,7 @@ export function layerOf(p) {
   return 'ring';
 }
 
-// fx：squash 被撞壓扁、giant／energy／chair 剩幾秒、water（泡泡池）
+// fx：squash 被撞壓扁、hurt 剛被衝撞到、giant／energy／chair 剩幾秒
 export function drawSumoFighter(ctx, p, time, fx = {}) {
   if (!p.alive) return drawDowned(ctx, p, time, fx);
   const big = fx.giant > 0 ? SUMO.giantScale : 1;
@@ -1262,23 +1013,32 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
     drawSpeedLines(ctx, p.x, p.y - 30 - z, p.vx, p.vy, 60, 3, 22);
   } else if (p.slipT > 0) {
     rot = Math.sin(time * 26) * 0.5;               // 踩到香蕉皮：手腳亂揮
+  } else if (p.stunT > 0) {
+    rot = Math.sin(time * 18) * 0.28;              // 被反摔：暈頭轉向
+  } else if (p.brace) {
+    rot = -p.braceNx * 0.16;                       // 撐繩：身體往台中間壓
   }
+  if (p.brace && !p.falling) braceMarks(ctx, p, time, big);
   if (p.dashT > 0 && !p.falling) drawSpeedLines(ctx, p.x, p.y - 30 * big, p.vx, p.vy, 54 * big, 3, 20 * big);
   // 蛋白粉快結束時閃一閃
   const blink = fx.giant > 0 && fx.giant < 1.2 && Math.sin(time * 30) > 0;
   if (blink) s = SCALE * (1 + (big - 1) * 0.5);
-  const moving = Math.hypot(p.vx, p.vy) > 40 && !p.falling;
-  const bob = moving ? Math.abs(Math.sin(time * 13 + p.x * 0.01)) * 3 : 0;
+  const speed = Math.hypot(p.vx, p.vy);
+  const moving = speed > 40 && !p.falling;
+  // 動畫：被衝撞到／被反摔／飛出圍繩 → 被打中接暈頭轉向；踩到香蕉皮 → 暈；有在走 → 走路（撐繩時站穩不走）
+  const anim = hurtAnim('sumo' + p.id, p.falling || p.stunT > 0 || !!fx.hurt, time)
+    || (p.slipT > 0 ? { name: 'dizzy', t: time } : moving && !p.brace ? walkAnim('sumo' + p.id, time, speed, SUMO.maxSpeed) : null);
+  const bob = moving && !anim ? Math.abs(Math.sin(time * 13 + p.x * 0.01)) * 3 : 0;
   if (fx.energy > 0 && !p.falling) energyAura(ctx, p, time, big);
   // 有道具在身上（鐵椅、蛋白粉、能量飲料）：換成手上拿東西的圖
   const holding = !p.falling && (fx.chair > 0 || fx.giant > 0 || fx.energy > 0 || attacking('sumo' + p.id));
   const H = drawChibi(ctx, {
     x: p.x, y: p.y + 12 - z, chara: p.chara, color: p.color, scale: s, faceLeft: Math.cos(p.face) < -0.1,
     rot, squash: fx.squash || 0, ringW: p.falling ? 0.1 : 38 * big, bob, ring: p.falling ? null : p.color,
-    pose: holding ? 'hold' : 'sprite', key: 'sumo' + p.id,
+    pose: holding ? 'hold' : 'sprite', key: 'sumo' + p.id, anim,
   });
   if (!p.falling && fx.chair > 0) heldChair(ctx, p.x, p.y - H * 0.98 - 6, time, Math.cos(p.face) < -0.1);
-  if (!p.falling && p.slipT > 0) {
+  if (!p.falling && (p.slipT > 0 || p.stunT > 0)) {
     for (let k = 0; k < 3; k++) {
       const a = time * 7 + (k / 3) * Math.PI * 2;
       star(ctx, p.x + Math.cos(a) * 26, p.y - H * 0.95 + Math.sin(a) * 7, 7, '#ffcf33');
@@ -1287,25 +1047,37 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
   return H;
 }
 
-// 被丟出場外：躺在場邊，頭上小鳥轉圈、腳邊插一支投降白旗（泡泡池裡套著救生圈、只露出上半身）
+// 撐繩：背後（繩子那一側）兩道黃色的用力弧線＋腳邊的小煙塵，表示抓著繩子撐住
+function braceMarks(ctx, p, time, big) {
+  const nx = p.braceNx, ny = p.braceNy;
+  const cx = p.x + nx * 30 * big, cy = p.y - 22 * big + ny * 14 * big;
+  const a = Math.atan2(ny * 0.5, nx);
+  const w = 1 + Math.sin(time * 20) * 0.08;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 2; k++) {
+    const r = (20 + k * 13) * big * w;
+    ctx.strokeStyle = '#1b1a1f'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(cx, cy, r, a - 0.8, a + 0.8); ctx.stroke();
+    ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(cx, cy, r, a - 0.8, a + 0.8); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(200,190,170,.55)';
+  for (let k = 0; k < 3; k++) {
+    const t = (time * 3 + k / 3) % 1;
+    ctx.beginPath(); ctx.arc(p.x - nx * (10 + t * 26) + (k - 1) * 9, p.y + 12 - t * 6, 4 + t * 4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 被丟出場外：躺在場邊（暈頭轉向的樣子），頭上小鳥轉圈、腳邊插一支投降白旗
 function drawDowned(ctx, p, time, fx) {
   const dir = p.side === 'w' ? -1 : 1;
   const rot = dir * Math.PI * 0.5;
   ctx.save();
-  if (fx.water) {
-    const bob = Math.sin(time * 3 + p.x) * 3;
-    drawLifeRing(ctx, p.x, p.y - 14 + bob, 30, 11, { w: 9, part: 'back' });
-    drawChibi(ctx, { x: p.x, y: p.y + 4 + bob, chara: p.chara, color: p.color, scale: SCALE * 0.9, rot: Math.sin(time * 3 + p.x) * 0.15, ring: null, ringW: 0.1, alpha: 0.95 });
-    drawLifeRing(ctx, p.x, p.y - 14 + bob, 30, 11, { w: 9, part: 'front' });
-    const rand = seeded(Math.round(p.x + p.y));
-    foamBlob(ctx, p.x, p.y + 4, 40, rand);
-    foamBlob(ctx, p.x - 26, p.y - 2, 26, rand);
-    foamBlob(ctx, p.x + 28, p.y + 2, 24, rand);
-  } else {
-    drawWhiteFlag(ctx, p.x - dir * 52, p.y + 6, time + p.x * 0.01, { scale: 1.1 });
-    const H = drawChibi(ctx, { x: p.x - dir * 30, y: p.y + 8, chara: p.chara, color: p.color, scale: SCALE * 0.92, rot, ring: null, ringW: 0.1, alpha: 0.95 });
-    drawBirdsCircle(ctx, p.x - dir * 30 + dir * H * 0.78, p.y - 22, time + p.x * 0.01, { r: 22, ry: 7, n: 3, scale: 0.95 });
-  }
+  drawWhiteFlag(ctx, p.x - dir * 52, p.y + 6, time + p.x * 0.01, { scale: 1.1 });
+  const H = drawChibi(ctx, { x: p.x - dir * 30, y: p.y + 8, chara: p.chara, color: p.color, scale: SCALE * 0.92, rot, ring: null, ringW: 0.1, alpha: 0.95, anim: { name: 'dizzy', t: time + p.x * 0.01 } });
+  drawBirdsCircle(ctx, p.x - dir * 30 + dir * H * 0.78, p.y - 22, time + p.x * 0.01, { r: 22, ry: 7, n: 3, scale: 0.95 });
   ctx.restore();
 }
 

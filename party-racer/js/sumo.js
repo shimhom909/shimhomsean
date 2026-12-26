@@ -3,6 +3,10 @@ import { lvRange } from './botlevel.js';
 // 方形擂台四邊有圍繩：一般撞上去會被彈回來（彈繩衝撞，回彈那一下也算衝撞）；
 // 被撞得太快就會翻過最上面那條繩子，飛出場外淘汰。最後還在台上的人拿下這一回合。
 // 打越久繩子越鬆，翻出去需要的速度越低。打完設定的回合數，拿最多回合的人贏。
+// 被逼到繩邊的反制：
+//   撐繩：背靠繩子時把搖桿往台中間推＝撐住，變重、比較難被撞出去；貼著你原地衝撞只剩幾成力，
+//         要退開助跑才有全力。撐住了還會彈繩衝撞撞回去
+//   反摔：背靠繩子時對方衝過來，你也按衝撞迎上去＝反摔，把他摔回去暈一下，自己的衝撞馬上能再用
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。（內部代號沿用 sumo）
 
 export const WORLD_W = 1600;
@@ -29,8 +33,8 @@ export const SUMO = {
   // 圍繩：撞上去的速度超過 eject 就翻出場外，否則彈回來
   eject0: 470,         // 一開始要多快才會翻出去
   eject1: 300,         // 繩子最鬆時（比自己走路的最快速度高，自己走不會翻出去）
-  looseStart: 12,      // 開打幾秒後繩子開始變鬆
-  looseTime: 34,       // 鬆到底要幾秒
+  looseStart: 10,      // 開打幾秒後繩子開始變鬆
+  looseTime: 28,       // 鬆到底要幾秒
   ropeBack: 0.9,       // 彈回來保留多少速度
   ropeRunMin: 170,     // 撞繩速度超過這個就會「彈繩衝撞」
   ropeRun: 440,        // 彈繩衝撞的回彈速度
@@ -45,6 +49,19 @@ export const SUMO = {
   energyCd: 0.45,      // 能量飲料的衝撞冷卻
   chairKnock: 1.9,     // 拿鐵椅衝撞的擊退倍數
   slipTime: 0.9,       // 踩到香蕉皮滑多久
+  // ── 繩邊反制 ──
+  braceZone: 40,       // 離繩子多近算「背靠繩子」
+  braceIn: 0.35,       // 搖桿往台中間推多少才算撐住
+  braceMass: 2.2,      // 撐住時多重
+  braceKnock: 0.5,     // 撐住時被衝撞的額外擊退剩幾成
+  braceEject: 1.45,    // 撐住時被撞：翻出去要快幾倍（只有被撞的那一下之前就已經撐住才算，從台子中間被撞飛過來不算）
+  braceTime: 0.4,      // 撐住被撞後這麼久內都有效
+  runUp: 0.1,          // 撞撐住的人：衝撞要先衝幾秒才有全力
+  pointBlank: 0.45,    // 撞撐住的人：貼身原地衝撞只有幾成力
+  counterZone: 70,     // 從離繩子多近的地方衝出去，迎上對方的衝撞算反摔
+  counterSpeed: 600,   // 反摔把對方摔回去的速度
+  counterCd: 0.25,     // 反摔成功後自己的衝撞冷卻
+  stunTime: 0.6,       // 被反摔暈多久（不能動、不能衝撞）
 };
 
 // ── 擂台道具 ─────────────────────────────────────────
@@ -60,8 +77,6 @@ export const STAGES = [
   // 辦公室場地（摸魚股份有限公司 1F 宴會廳）：排第一個、預設。手感跟冠軍擂台一樣
   { id: 'banquet', name: '尾牙宴會廳', desc: '尾牙舞台改成擂台，同事圍著圓桌邊吃邊起鬨', drag: 3.4, accelMul: 1, theme: 'banquet' },
   { id: 'arena', name: '冠軍擂台', desc: '聚光燈下的職業摔角擂台，觀眾滿場', drag: 3.4, accelMul: 1, theme: 'arena' },
-  // eject：滑溜溜的台子速度掉得慢，翻出去的門檻要比較高，不然一撞就出局
-  { id: 'foam', name: '泡泡擂台', desc: '台上鋪滿肥皂泡，滑溜溜煞不住，丟出去掉進泡泡池', drag: 1.15, accelMul: 0.6, theme: 'foam', eject: [720, 420] },
   // 陣風：every 幾秒來一次、warn 先警告幾秒、blow 吹幾秒、force 把人推走的加速度
   {
     id: 'roof', name: '屋頂擂台', desc: '暴風雨夜的大樓頂樓，陣風會把所有人往同一邊吹', drag: 3.0, accelMul: 1, theme: 'roof',
@@ -90,6 +105,7 @@ export class SumoMatch {
       alive: true, falling: false, fallT: 0, fallX: 0, fallY: 0,
       dashT: 0, dashCd: 0, dashHeld: false, lastHitBy: null, lastHitAt: -99,
       giantUntil: -99, energyUntil: -99, chairUntil: -99, slipT: 0,
+      dashAge: 9, dashAt: -99, fromRope: false, brace: false, braceNx: 0, braceNy: 0, braceT: 0, stunT: 0, braces: 0, counters: 0,
       input: { mx: 0, my: 0, d: 0 }, brain: null,
     }));
     this.startRound();
@@ -121,6 +137,7 @@ export class SumoMatch {
       p.dashT = 0; p.dashCd = 0; p.dashHeld = false;
       p.lastHitBy = null; p.lastHitAt = -99;
       p.giantUntil = -99; p.energyUntil = -99; p.chairUntil = -99; p.slipT = 0;
+      p.dashAge = 9; p.dashAt = -99; p.fromRope = false; p.brace = false; p.braceT = 0; p.stunT = 0;
       p.brain = null;
     });
     this.events.push({ type: 'round', n: this.round });
@@ -130,7 +147,7 @@ export class SumoMatch {
     const p = this.players.find((q) => q.id === id);
     if (!p) return;
     const n = (v) => clamp(+v || 0, -1, 1);
-    p.input = { mx: n(inp.mx), my: n(inp.my), d: inp.d ? 1 : 0 };
+    p.input = { mx: n(inp.mx), my: n(inp.my), d: inp.d ? 1 : 0 };   // nb（不撐繩）只有電腦玩家會用
   }
 
   // 繩子鬆的程度 0～1：開打一陣子後慢慢變鬆
@@ -188,8 +205,18 @@ export class SumoMatch {
     if (ml > 1) { mx /= ml; my /= ml; }
     if (ml > 0.15) p.face = Math.atan2(my, mx);
     p.dashCd = Math.max(0, p.dashCd - dt);
-    // 踩到香蕉皮：滑行中不能控制
+    p.brace = false;
+    // 踩到香蕉皮：滑行中不能控制；被反摔：暈一下不能動
     if (p.slipT > 0) { p.slipT -= dt; p.dashHeld = !!inp.d; return; }
+    if (p.stunT > 0) { p.stunT -= dt; p.dashHeld = !!inp.d; return; }
+    // 撐繩：背靠繩子、搖桿往台中間推（角落兩條繩子哪條都算）
+    if (p.dashT <= 0 && ml > 0.3 && !inp.nb) {
+      for (const r of this.ropeNear(p, SUMO.braceZone)) {
+        if (-(mx * r.nx + my * r.ny) < SUMO.braceIn) continue;
+        p.brace = true; p.braceNx = r.nx; p.braceNy = r.ny;
+        break;
+      }
+    }
     // 衝撞：按下的那一下觸發（按住不會連發）
     if (inp.d && !p.dashHeld && p.dashCd <= 0) {
       const a = ml > 0.2 ? Math.atan2(my, mx) : p.face;
@@ -197,7 +224,11 @@ export class SumoMatch {
       p.vx = Math.cos(a) * SUMO.dashSpeed;
       p.vy = Math.sin(a) * SUMO.dashSpeed;
       p.dashT = SUMO.dashTime;
+      p.dashAge = 0;
+      p.dashAt = this.time;
+      p.fromRope = this.ropeNear(p, SUMO.counterZone).length > 0;
       p.dashCd = this.time < p.energyUntil ? SUMO.energyCd : SUMO.dashCd;
+      p.brace = false;
       this.events.push({ type: 'dash', id: p.id, x: p.x, y: p.y, a });
     }
     p.dashHeld = !!inp.d;
@@ -209,6 +240,22 @@ export class SumoMatch {
       p.vx += mx * acc * dt;
       p.vy += my * acc * dt;
     }
+  }
+
+  // 離哪幾條繩子很近（within 以內）：回傳往繩外的方向
+  ropeNear(p, within) {
+    const lim = RING.half - this.radiusOf(p), out = [];
+    const dx = p.x - CENTER.x, dy = p.y - CENTER.y;
+    if (lim - Math.abs(dx) <= within) out.push({ nx: Math.sign(dx) || 1, ny: 0, gap: lim - Math.abs(dx) });
+    if (lim - Math.abs(dy) <= within) out.push({ nx: 0, ny: Math.sign(dy) || 1, gap: lim - Math.abs(dy) });
+    return out.sort((u, v) => u.gap - v.gap);
+  }
+
+  // 衝撞的力道 0～1：對方撐住繩子時，剛衝出去貼著人撞只有幾成，衝一小段才有全力（彈繩衝撞一定是全力）；
+  // 對方沒撐住就一律全力
+  dashPower(p, target) {
+    if (target && !target.brace) return 1;
+    return SUMO.pointBlank + (1 - SUMO.pointBlank) * clamp(p.dashAge / SUMO.runUp, 0, 1);
   }
 
   isGiant(p) { return this.time < p.giantUntil; }
@@ -233,13 +280,21 @@ export class SumoMatch {
         const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (rel >= 0) continue;                  // 已經在分開了
         const ad = a.dashT > 0, bd = b.dashT > 0;
-        const ma = (ad ? SUMO.dashMass : 1) * ga, mb = (bd ? SUMO.dashMass : 1) * gb;
+        // 反摔：兩個人對衝，從繩邊衝出去的那個贏
+        if (ad && bd && a.fromRope !== b.fromRope) { this.counter(a.fromRope ? a : b, a.fromRope ? b : a); continue; }
+        const fa = ad ? this.dashPower(a, b) : 0, fb = bd ? this.dashPower(b, a) : 0;
+        const ma = (ad ? 1 + (SUMO.dashMass - 1) * fa : a.brace ? SUMO.braceMass : 1) * ga;
+        const mb = (bd ? 1 + (SUMO.dashMass - 1) * fb : b.brace ? SUMO.braceMass : 1) * gb;
         const jimp = (-(1 + SUMO.bounce) * rel) / (1 / ma + 1 / mb);
         a.vx -= (jimp / ma) * nx; a.vy -= (jimp / ma) * ny;
         b.vx += (jimp / mb) * nx; b.vy += (jimp / mb) * ny;
         // 衝撞的額外擊退：變大的撞人更遠、被撞的大個子比較不會飛；拿鐵椅衝撞擊退加倍（用一次就沒了）
         const chairA = ad && this.time < a.chairUntil, chairB = bd && this.time < b.chairUntil;
-        const ka = SUMO.knock * (ga / gb) * (chairA ? SUMO.chairKnock : 1), kb = SUMO.knock * (gb / ga) * (chairB ? SUMO.chairKnock : 1);
+        const ka = SUMO.knock * (ga / gb) * (chairA ? SUMO.chairKnock : 1) * (ad ? fa : 1) * (b.brace ? SUMO.braceKnock : 1);
+        const kb = SUMO.knock * (gb / ga) * (chairB ? SUMO.chairKnock : 1) * (bd ? fb : 1) * (a.brace ? SUMO.braceKnock : 1);
+        // 撐住了被衝撞：回報一下（畫面上跳「撐住！」）
+        if (ad && !bd && b.brace) { b.braces++; b.braceT = SUMO.braceTime; this.events.push({ type: 'brace', id: b.id, by: a.id, x: b.x, y: b.y }); }
+        if (bd && !ad && a.brace) { a.braces++; a.braceT = SUMO.braceTime; this.events.push({ type: 'brace', id: a.id, by: b.id, x: a.x, y: a.y }); }
         if (chairA || chairB) {
           const w = chairA ? a : b, v = chairA ? b : a;
           w.chairUntil = -99;
@@ -258,9 +313,25 @@ export class SumoMatch {
         const sa = a.vx * nx + a.vy * ny, sb = -(b.vx * nx + b.vy * ny);
         if (ad || (!bd && sa >= sb)) { b.lastHitBy = a.id; b.lastHitAt = this.time; }
         if (bd || (!ad && sb > sa)) { a.lastHitBy = b.id; a.lastHitAt = this.time; }
-        this.events.push({ type: 'bump', a: a.id, b: b.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, p: Math.round(-rel), dash: ad || bd });
+        // hurt：被衝撞到、又沒撐住的那個人（畫面上播被打中的動畫）
+        const hurt = ad && !bd && !b.brace ? b.id : bd && !ad && !a.brace ? a.id : null;
+        this.events.push({ type: 'bump', a: a.id, b: b.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, p: Math.round(-rel), dash: ad || bd, hurt });
       }
     }
+  }
+
+  // 反摔成功：w 把衝過來的 l 摔回去，l 暈一下；w 停住，衝撞冷卻幾乎歸零可以追擊
+  counter(w, l) {
+    let nx = l.x - w.x, ny = l.y - w.y;
+    const d = Math.hypot(nx, ny) || 1;
+    nx /= d; ny /= d;
+    l.vx = nx * SUMO.counterSpeed; l.vy = ny * SUMO.counterSpeed;
+    l.dashT = 0; l.stunT = SUMO.stunTime; l.brace = false;
+    l.lastHitBy = w.id; l.lastHitAt = this.time;
+    w.vx *= 0.15; w.vy *= 0.15; w.dashT = 0;
+    w.dashCd = Math.min(w.dashCd, SUMO.counterCd);
+    w.counters++;
+    this.events.push({ type: 'counter', id: w.id, v: l.id, x: (w.x + l.x) / 2, y: (w.y + l.y) / 2 });
   }
 
   integrate(dt) {
@@ -268,6 +339,8 @@ export class SumoMatch {
     const slipDrag = Math.exp(-this.stage.drag * 0.2 * dt);
     for (const p of this.players) {
       if (!p.alive) continue;
+      p.dashAge += dt;
+      if (p.braceT > 0) p.braceT -= dt;
       if (p.dashT > 0) p.dashT -= dt;
       else if (p.slipT > 0) { p.vx *= slipDrag; p.vy *= slipDrag; }
       else { p.vx *= drag; p.vy *= drag; }
@@ -297,7 +370,7 @@ export class SumoMatch {
       const vk = axis === 'x' ? 'vx' : 'vy';
       const vn = p[vk] * sgn;                        // 往繩子外面的速度
       const side = axis === 'x' ? (sgn > 0 ? 'e' : 'w') : (sgn > 0 ? 's' : 'n');
-      if (vn > this.eject) {
+      if (vn > this.eject * (p.braceT > 0 ? SUMO.braceEject : 1)) {
         this.ejectOut(p, side, vn);
         return;
       }
@@ -307,6 +380,8 @@ export class SumoMatch {
       p[vk] = -sgn * (run ? Math.max(vn * SUMO.ropeBack, SUMO.ropeRun) : vn * 0.5);
       if (run) {
         p.dashT = SUMO.ropeRunTime;
+        p.dashAge = SUMO.runUp;          // 彈繩衝撞一定是全力
+        p.fromRope = false;
         p.face = Math.atan2(p.vy, p.vx);
       }
       if (vn > 60) this.events.push({ type: 'rope', id: p.id, side, x: p.x, y: p.y, v: Math.round(vn), run });
@@ -319,6 +394,9 @@ export class SumoMatch {
     p.falls++;
     p.dashT = 0;
     p.slipT = 0;
+    p.stunT = 0;
+    p.brace = false;
+    p.braceT = 0;
     // 翻過繩子至少要飛過台邊，落到場邊地板
     const sp = Math.hypot(p.vx, p.vy) || 1;
     const k = Math.max(1, 340 / sp);
@@ -456,10 +534,33 @@ export class SumoMatch {
 // 挑一個靠近圍繩或離自己近的對手，繞到他和擂台中心之間，對準了就衝撞把他往繩外推；
 // 自己太靠邊時先往中間退。
 export function sumoBot(m, p, dt) {
-  const b = p.brain || (p.brain = { t: 0, target: null, pressed: false, skill: lvRange(p, [[0.15, 0.5], [0.35, 0.75], [0.6, 1]], m.rand), wait: lvRange(p, [[0.4, 1.2], [0.2, 0.8], [0, 0.4]], m.rand) });
+  const b = p.brain || (p.brain = {
+    t: 0, target: null, pressed: false, seen: '',
+    skill: lvRange(p, [[0.15, 0.5], [0.35, 0.75], [0.6, 1]], m.rand),
+    wait: lvRange(p, [[0.4, 1.2], [0.2, 0.8], [0, 0.4]], m.rand),
+    counter: lvRange(p, [[0.08, 0.2], [0.2, 0.4], [0.4, 0.65]], m.rand),   // 被逼到繩邊時反摔的機率
+    braceOdds: lvRange(p, [[0.15, 0.35], [0.35, 0.55], [0.55, 0.8]], m.rand), // 靠繩時記得撐住的機率
+    braceT: 0, braceOn: false,
+  });
+  // 每隔一陣子重新決定這次靠繩有沒有記得撐住（電腦不會每次都撐得剛剛好）
+  b.braceT -= dt;
+  if (b.braceT <= 0) { b.braceT = 0.8 + m.rand() * 0.8; b.braceOn = m.rand() < b.braceOdds; }
+  const nb = b.braceOn ? 0 : 1;
   if (b.pressed) { b.pressed = false; return { mx: 0, my: 0, d: 0 }; }
   const others = m.standing().filter((q) => q !== p);
-  if (!others.length) return { mx: 0, my: 0, d: 0 };
+  if (!others.length) return { mx: 0, my: 0, d: 0, nb };
+  // 背靠繩子、有人衝過來：看程度有機會迎上去反摔（每一次衝撞只決定一次）
+  if (p.dashCd <= 0 && p.stunT <= 0 && p.slipT <= 0 && m.ropeNear(p, SUMO.counterZone).length) {
+    for (const q of others) {
+      if (q.dashT <= 0) continue;
+      const key = q.id + '@' + q.dashAt;
+      if (b.seen === key) continue;
+      const dx = p.x - q.x, dy = p.y - q.y, dd = Math.hypot(dx, dy) || 1, sp = Math.hypot(q.vx, q.vy) || 1;
+      if (dd > 190 || (q.vx * dx + q.vy * dy) / (sp * dd) < 0.7) continue;
+      b.seen = key;
+      if (m.rand() < b.counter) { b.pressed = true; return { mx: -dx / dd, my: -dy / dd, d: 1 }; }
+    }
+  }
   b.t -= dt;
   b.wait -= dt;
   if (b.t <= 0 || !b.target || !others.includes(b.target)) {
@@ -521,9 +622,9 @@ export function sumoBot(m, p, dt) {
     d = 1;
     b.pressed = true;
     b.wait = 0.4 + m.rand() * 0.6;
-    return { mx: tx / td, my: ty / td, d };
+    return { mx: tx / td, my: ty / td, d, nb };
   }
-  return { mx, my, d };
+  return { mx, my, d, nb };
 }
 
 // 離圍繩多近：0 在正中間、1 貼著繩子（方形擂台用 x、y 比較大的那個）

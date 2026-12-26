@@ -1,15 +1,14 @@
-// 三對三足球的繪圖（美漫線稿風）：條紋草皮（沙灘、冰面）＋場線、斜線網子的球門、網點觀眾席、
+// 三對三足球的繪圖（美漫線稿風）：條紋草皮（冰面）＋場線、斜線網子的球門、網點觀眾席、
 // 黑白足球（火焰射門會著火）、Q 版球員（腳下是隊伍顏色的圈）。
 
 import { WORLD_W, WORLD_H, FIELD, GOAL, MID, SOC, TEAMS, PITCHES } from './soccer.js';
-import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
+import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea, walkAnim, hurtAnim } from './sprites.js';
 import { attacking } from './moves.js';
 
 // 球場的配色（頂樓天台是辦公室場地，排第一個、預設）
 const PAL = {
   roof: { stands: '#9a9894', track: '#6d7178', a: '#58a95b', b: '#4d9b51', line: '#fbf1d8', tuft: 'rgba(27,26,31,0.14)', net: '#e9e2cc', crowd: 0 },
   grass: { stands: '#2b2a30', track: '#c8955c', a: '#5caa4c', b: '#4f9a43', line: '#fbf1d8', tuft: 'rgba(27,26,31,0.16)', net: '#e9e2cc', crowd: 1 },
-  beach: { stands: '#e3c88c', track: '#d4b16c', a: '#f0dba6', b: '#e8cf92', line: '#2a5db0', tuft: 'rgba(120,80,30,0.3)', net: '#f6efdc', crowd: 0.35 },
   ice: { stands: '#22324a', track: '#eef6fb', a: '#e2f3fa', b: '#d4ebf5', line: '#2a5db0', tuft: 'rgba(42,93,176,0.25)', net: '#eef3f6', crowd: 1 },
 };
 const palOf = (pitch) => PAL[(pitch && pitch.theme) || 'grass'] || PAL.grass;
@@ -34,10 +33,9 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
   const theme = (pitch && pitch.theme) || 'grass';
   const rand = seeded(23);
   ctx.save();
-  // 觀眾席：底色＋彩色網點人頭（沙灘是稀疏的遊客）
+  // 觀眾席：底色＋彩色網點人頭
   ctx.fillStyle = P.stands;
   ctx.fillRect(-300, -300, WORLD_W + 600, WORLD_H + 600);
-  if (theme === 'beach') drawBeachSurround(ctx, rand);
   if (theme === 'roof') drawRoofSurround(ctx);
   const crowd = ['#e23a2c', '#2a5db0', '#ffcf33', '#fbf1d8', '#3fa34d', '#f5891f'];
   for (let y = -280; y < WORLD_H + 280; y += 15) {
@@ -46,7 +44,7 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
       const c = crowd[Math.floor(rand() * crowd.length)];
       const show = rand() < P.crowd;
       const a = 0.5 + rand() * 0.4, ox = rand() * 3, oy = rand() * 3, r = 4 + rand() * 2.5;
-      if (!show || (theme === 'beach' && y < -60)) continue;
+      if (!show) continue;
       ctx.fillStyle = c;
       ctx.globalAlpha = a;
       ctx.beginPath(); ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2); ctx.fill();
@@ -90,30 +88,6 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
       const x = FIELD.l + rand() * (FIELD.r - FIELD.l), y = FIELD.t + rand() * (FIELD.b - FIELD.t);
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y - 6); ctx.stroke();
     }
-  } else if (theme === 'beach') {
-    // 沙子顆粒、腳印、貝殼
-    ctx.fillStyle = P.tuft;
-    for (let i = 0; i < 700; i++) {
-      ctx.beginPath(); ctx.arc(FIELD.l + rand() * (FIELD.r - FIELD.l), FIELD.t + rand() * (FIELD.b - FIELD.t), 0.8 + rand() * 1.4, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(140,100,40,0.28)';
-    for (let k = 0; k < 6; k++) {
-      let x = FIELD.l + 100 + rand() * (FIELD.r - FIELD.l - 200), y = FIELD.t + 80 + rand() * (FIELD.b - FIELD.t - 160);
-      const a = rand() * Math.PI * 2;
-      for (let st = 0; st < 7; st++) {
-        const side = st % 2 ? 1 : -1;
-        ctx.save(); ctx.translate(x - Math.sin(a) * side * 7, y + Math.cos(a) * side * 7); ctx.rotate(a);
-        ctx.beginPath(); ctx.ellipse(0, 0, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-        x += Math.cos(a) * 26; y += Math.sin(a) * 26;
-      }
-    }
-    for (let k = 0; k < 10; k++) {
-      const x = FIELD.l + 60 + rand() * (FIELD.r - FIELD.l - 120), y = FIELD.t + 50 + rand() * (FIELD.b - FIELD.t - 100);
-      ctx.fillStyle = rand() < 0.5 ? '#ffd9e2' : '#fbf1d8'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(x - 7, y + 4); ctx.quadraticCurveTo(x, y - 10, x + 7, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x, y - 4); ctx.moveTo(x - 3.5, y + 4); ctx.lineTo(x - 2, y - 3); ctx.moveTo(x + 3.5, y + 4); ctx.lineTo(x + 2, y - 3); ctx.stroke();
-    }
   } else {
     // 冰刀刮痕、反光
     ctx.strokeStyle = P.tuft; ctx.lineWidth = 1.5;
@@ -129,9 +103,8 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
       ctx.beginPath(); ctx.moveTo(x + 10, y + 10); ctx.lineTo(x + 26, y + 4); ctx.stroke();
     }
   }
-  // 場線（沙灘是藍色繩子、冰面是藍線＋紅色中線）
+  // 場線（冰面是藍線＋紅色中線）
   ctx.strokeStyle = P.line; ctx.lineWidth = 6;
-  if (theme === 'beach') ctx.setLineDash([18, 7]);
   fieldPath(ctx, 12); ctx.stroke();
   if (theme === 'ice') ctx.strokeStyle = '#e23a2c';
   ctx.beginPath(); ctx.moveTo(MID.x, FIELD.t + 12); ctx.lineTo(MID.x, FIELD.b - 12); ctx.stroke();
@@ -241,43 +214,6 @@ function drawRoofFence(ctx) {
   for (let x = x0 + r; x <= x0 + w - r; x += 140) posts.push([x, y0 - 3], [x, y0 + h + 3]);
   for (let y = y0 + r; y <= y0 + h - r; y += 140) posts.push([x0 - 3, y], [x0 + w + 3, y]);
   for (const [px, py] of posts) { ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-}
-
-// 沙灘球場外圍：上方是海、四周有遮陽傘和浴巾
-function drawBeachSurround(ctx, rand) {
-  // 海（上方）
-  ctx.fillStyle = '#3c8fb3';
-  ctx.fillRect(-300, -300, WORLD_W + 600, 290);
-  ctx.fillStyle = '#5fb0cf';
-  ctx.beginPath();
-  ctx.moveTo(-300, -10);
-  for (let x = -300; x <= WORLD_W + 300; x += 60) ctx.quadraticCurveTo(x + 30, -24, x + 60, -10);
-  ctx.lineTo(WORLD_W + 300, -300); ctx.lineTo(-300, -300); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#fbf1d8'; ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(-300, -6);
-  for (let x = -300; x <= WORLD_W + 300; x += 60) ctx.quadraticCurveTo(x + 30, 6, x + 60, -6);
-  ctx.stroke();
-  // 遮陽傘、浴巾
-  const spots = [[-150, 200], [-170, 640], [WORLD_W + 150, 260], [WORLD_W + 160, 700], [260, WORLD_H + 150], [1300, WORLD_H + 160], [800, WORLD_H + 190], [500, -150], [1150, -160]];
-  const colors = ['#e23a2c', '#ffcf33', '#2a5db0', '#3fa34d', '#ff70a6'];
-  for (const [x, y] of spots) {
-    const c1 = colors[Math.floor(rand() * colors.length)], c2 = '#fbf1d8';
-    ctx.save(); ctx.translate(x + 50, y + 30); ctx.rotate(rand() - 0.5);
-    ctx.fillStyle = c1; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-    ctx.fillRect(-26, -46, 52, 92); ctx.strokeRect(-26, -46, 52, 92);
-    ctx.fillStyle = c2;
-    for (let k = -36; k < 46; k += 20) ctx.fillRect(-26, k, 52, 8);
-    ctx.restore();
-    for (let k = 0; k < 8; k++) {
-      const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
-      ctx.fillStyle = k % 2 ? c2 : c1;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 62, a0, a1); ctx.closePath(); ctx.fill();
-    }
-    ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(x, y, 62, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
-  }
 }
 
 // 足球：白底＋黑塊，跟著滾動轉
@@ -405,10 +341,13 @@ function rrectPath(ctx, x, y, w, h, r) {
 
 export function drawPlayer(ctx, p, time) {
   if (p.dashT > 0) drawSpeedLines(ctx, p.x, p.y - 22, p.vx, p.vy, 40, 3, 15);
-  const moving = Math.hypot(p.vx, p.vy) > 40;
-  let bob = moving ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
+  const speed = Math.hypot(p.vx, p.vy);
+  const moving = speed > 40;
   const team = TEAMS[p.team];
   const kick = kickState(p, time);
+  // 動畫：被鏟到／被大腳打到 → 被打中接暈頭轉向；有在跑 → 走路（踢球那一下用原本的踢腿）
+  const anim = hurtAnim('soccer' + p.id, p.stunT > 0, time) || (!kick && moving ? walkAnim('soccer' + p.id, time, speed, SOC.speed) : null);
+  let bob = moving && !anim ? Math.abs(Math.sin(time * 14 + p.x * 0.01)) * 2.5 : 0;
   // 大腳射門、鏟球的那一下：換成手上拿東西的圖（出招）
   const pose = attacking('soccer' + p.id) ? 'hold' : 'sprite';
   let faceLeft = Math.cos(p.face) < -0.1;
@@ -424,7 +363,7 @@ export function drawPlayer(ctx, p, time) {
   }
   const H = drawChibi(ctx, {
     x: p.x, y: p.y + 10, chara: p.chara, color: team.color, scale: SCALE, faceLeft,
-    ring: team.color, ringW: 28, bob, rot, squash, pose, key: 'soccer' + p.id,
+    ring: team.color, ringW: 28, bob, rot: anim ? rot * 0.4 : rot, squash, pose, key: 'soccer' + p.id, anim,
   });
   if (kick) drawKickLeg(ctx, { ...p, y: p.y - bob }, kick, H, team);
   if (p.stunT > 0) {

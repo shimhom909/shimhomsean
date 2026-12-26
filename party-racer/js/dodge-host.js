@@ -16,6 +16,9 @@ import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtClock } from './hud.js';
 import { chipRow, markChips, runLoop, fitWorld } from './host-kit.js';
 import { bossHost } from './boss-view.js';
+import { preloadAnims } from './sprites.js';
+
+preloadAnims();   // 角色走路、被打的動畫圖先載好
 
 const $ = (id) => document.getElementById(id);
 const G = { rounds: 5, balls: 3, venue: 'rooftop' };
