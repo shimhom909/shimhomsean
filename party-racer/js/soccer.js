@@ -195,11 +195,12 @@ export class SoccerMatch {
     let mx = inp.mx, my = inp.my;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
+    if (p.frozen) mx = my = 0;   // 老闆回頭看：電腦玩家乖乖站好（frozen 由主機設定）
     if (p.stunT > 0) {
       p.stunT -= dt;
       mx = my = 0;
-    } else if (ml > 0.2) p.face = Math.atan2(my, mx);
-    if (live && p.stunT <= 0) {
+    } else if (ml > 0.2 && !p.frozen) p.face = Math.atan2(my, mx);
+    if (live && p.stunT <= 0 && !p.frozen) {
       // 衝刺（兼鏟球）
       if (inp.d && !p.dashHeld && p.dashCd <= 0) {
         const a = ml > 0.2 ? Math.atan2(my, mx) : p.face;

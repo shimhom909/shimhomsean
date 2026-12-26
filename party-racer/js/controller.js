@@ -16,6 +16,7 @@ import { cardHTML, guideHTML } from './poker-guide.js';
 import { bjGuideHTML } from './blackjack-guide.js';
 import { BJ, OUTCOME } from './blackjack.js';
 import { Tilt } from './tilt.js';
+import { floorOf } from './office.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -151,6 +152,7 @@ function show(id) {
   current = id;
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('hidden', el.id !== id);
   document.body.classList.toggle('playing', PADS.includes(id));
+  if (!PADS.includes(id)) bossOv(null);
   updateRot();
   if (LAND.includes(id) !== wasLand) lockLand(LAND.includes(id));
 }
@@ -294,6 +296,9 @@ function onMessage(m) {
     case 'fx':
       onFx(m);
       break;
+    case 'boss':
+      onBoss(m);
+      break;
     case 'trk':
       onTrackMsg(m);
       break;
@@ -312,6 +317,48 @@ function onMessage(m) {
 
 function me() {
   return lobby && lobby.players.find((p) => p.id === cid);
+}
+
+// ── 老闆巡視（摸魚股份有限公司）─────────────────────────
+// hide：整個畫面變成一顆「藏！」大按鈕；freeze：半透明警告「別動」，搖桿照樣能用（動了就會被抓）
+let bossTimer = 0;
+function bossOv(cls, title, sub) {
+  const ov = $('c-boss');
+  clearTimeout(bossTimer);
+  if (!cls) { ov.className = 'boss-ov hidden'; return; }
+  ov.className = 'boss-ov ' + cls;
+  ov.querySelector('.bo-title').textContent = title;
+  ov.querySelector('.bo-sub').textContent = sub || '';
+}
+function bossHide(e) {
+  if (e) e.preventDefault();
+  const ov = $('c-boss');
+  if (!ov.classList.contains('hide') || !ov.classList.contains('on')) return;
+  send({ t: 'in', a: 'hide' });
+  vibrate(20);
+  bossOv('hide hid', '藏好了…', '希望不是最慢的那個 😅');
+}
+$('c-boss').addEventListener('pointerdown', bossHide);
+addEventListener('keydown', (e) => { if ((e.code === 'Space' || e.code === 'Enter') && $('c-boss').classList.contains('on') && $('c-boss').classList.contains('hide')) bossHide(e); }, true);
+function onBoss(m) {
+  if (!inPad()) { bossOv(null); return; }
+  const hide = m.m === 'hide';
+  if (m.s === 'warn') {
+    bossOv('warn ' + (hide ? 'hide' : 'freeze'), '👞 叩、叩、叩…', hide ? '有腳步聲！老闆要來了，準備藏牌' : '有腳步聲！老闆要回頭了，準備放開搖桿');
+    vibrate([60, 80, 60]);
+  } else if (m.s === 'on') {
+    if (hide) bossOv('hide on', '老闆來了！', '快按！最慢的會被抓包');
+    else bossOv('freeze on', '老闆在看！', '別動！放開搖桿');
+    vibrate(220);
+  } else if (m.s === 'hid') {
+    bossOv('hide hid', '藏好了…', '希望不是最慢的那個 😅');
+  } else if (m.s === 'off') {
+    if (m.caught) { bossOv('caught', '被抓包了！', m.fine || '被老闆瞄到了'); vibrate([200, 80, 200]); }
+    else bossOv('safe', '好險～', hide ? '老闆什麼都沒看到' : '老闆走了，繼續！');
+    bossTimer = setTimeout(() => bossOv(null), 1800);
+  } else if (m.s === 'gone') {
+    if (!$('c-boss').classList.contains('caught') && !$('c-boss').classList.contains('safe')) bossOv(null);
+  }
 }
 
 function enterSetupOrWait() {
@@ -676,6 +723,7 @@ function showWait() {
 }
 
 let waitKey = '';
+const STAFF_TITLES = ['資深摸魚專員', '茶水間股長', '午休研究員', '打卡機守門員', '會議室潛水員', '準時下班主任', '下午茶採購', '影印機調解員', '週報代筆人', '冷氣遙控器保管員'];
 function renderWait() {
   const mine = me();
   const name = (mine && mine.name) || profile.name || placeholderName;
@@ -694,6 +742,13 @@ function renderWait() {
     $('wait-car-name').textContent = charaById(profile.chara).name;
   }
   if (profile.chara !== waitKey) { waitKey = profile.chara; $('wait-art').innerHTML = charaImg(profile.chara, 'art'); }
+  // 員工證：部門＝這款遊戲在公司的哪一層，職稱照名字固定一個（同一個人每次都一樣）
+  const fl = floorOf(game);
+  const seed = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const dept = fl ? `${fl.no} ${(fl.rooms && fl.rooms[game]) || fl.name}` : '摸魚部';
+  $('wait-dept').innerHTML = `<b>${escapeHtml(dept)}</b>${STAFF_TITLES[seed % STAFF_TITLES.length]}`;
+  const slot = lobby ? Math.max(0, lobby.players.findIndex((p) => p.id === cid)) + 1 : 1;
+  $('wait-no').textContent = `No. ${room || '----'}-${String(slot).padStart(2, '0')}`;
   document.documentElement.style.setProperty('--me', profile.color);
   $('w-room').textContent = room;
   const wt = $('wait-track');

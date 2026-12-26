@@ -12,6 +12,7 @@ import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtClock } from './hud.js';
 import { chipRow, markChips, cardList, markCards, runLoop, fitWorld } from './host-kit.js';
+import { bossHost } from './boss-view.js';
 
 const $ = (id) => document.getElementById(id);
 const G = { minutes: 3, pitch: PITCHES[0].id };
@@ -62,7 +63,7 @@ const room = createRoom({
       if (f) pickTeam(f.dataset.id, lobbyTeams().get(f.dataset.id) === 'red' ? 'blue' : 'red');
     };
     $('again-btn').onclick = startMatch;
-    $('lobby-btn').onclick = () => { S.match = null; resetHud(); room.backToLobby(); };
+    $('lobby-btn').onclick = () => { S.match = null; boss.stop(); resetHud(); room.backToLobby(); };
     $('end-btn').onclick = () => { if (S.match) S.match.finish(); };
   },
   afterRefresh() {
@@ -81,6 +82,16 @@ const room = createRoom({
 });
 const S = room.S;
 S.match = null;
+// 老闆巡視（頂樓才有）：腳步聲 → 老闆從圍欄後面回頭看，這時還在動的人被抓到、罰站 2 秒（一二三木頭人）
+const playerOf = (id) => S.match && S.match.players.find((p) => p.id === id);
+const boss = bossHost(room, {
+  mode: 'freeze', side: 'top',
+  onCaught(ids) {
+    for (const id of ids) { const p = playerOf(id); if (p) p.stunT = Math.max(p.stunT, 2); }
+    return '罰站 2 秒';
+  },
+  freezeBot(id, on) { const p = playerOf(id); if (p) p.frozen = on; },
+});
 
 // ── 比賽 ─────────────────────────────────────────────
 
@@ -97,6 +108,7 @@ function startMatch() {
   const entries = room.entries();
   if (entries.length < 2) return;
   S.match = new SoccerMatch(entries, G.minutes, { pitch: pitchById(G.pitch), teams: assignTeams(entries, PICKS) });
+  if (G.pitch === 'roof') boss.start(S.match.players); else boss.stop();
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
@@ -225,6 +237,7 @@ function handleEvents() {
 function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
+  boss.stop();
   const m = S.match;
   const list = giveAwards('soccer', m.results());
   S.results = list;
@@ -343,6 +356,7 @@ runLoop({
   active: () => (S.phase === 'play' || S.phase === 'results') && S.match && view,
   step: (dt) => { if (S.phase === 'play') S.match.step(dt); },
   frame: (dt, now) => {
+    if (S.phase === 'play') boss.tick(dt, { paused: S.match.state !== 'play', speedOf: (id) => { const p = playerOf(id); return p ? Math.hypot(p.vx, p.vy) : 0; } });
     if (S.phase === 'play') { handleEvents(); sendStatus(now); }
     render(now, dt);
     updateHud(now);

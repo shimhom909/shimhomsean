@@ -1,6 +1,7 @@
 // 彩彈大亂鬥的繪圖：場地（學園頂樓、櫻花神社、港口貨櫃場）、2.5D 障礙物與光影、角色（受擊、倒地）、
 // 子彈與必殺技、道具、木箱、彈跳板、油漆池、彩漆。
 
+import { drawBossFigure } from './boss-view.js';
 import { ARENA_W, ARENA_H, BRAWL, POWERS, SP } from './brawl.js';
 import { charaImage } from './characters.js';
 import { flipFor, posePop } from './sprites.js';
@@ -2516,80 +2517,10 @@ export function drawBossCone(ctx, b, time) {
 
 // 老闆：禿頭、粗框眼鏡、八字鬍、深藍西裝紅領帶，一手拿咖啡杯
 export function drawBoss(ctx, b, time) {
-  const walk = b.mode === 'walk';
-  const ph = walk ? time * 9 : 0;
-  const bob = walk ? Math.abs(Math.sin(ph)) * 3 : 0;
-  const x = b.x, foot = b.y + FOOT;
-  ctx.save();
-  ctx.fillStyle = 'rgba(38,30,58,0.3)';
-  ctx.beginPath(); ctx.ellipse(x + 6, foot + 2, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.translate(x, foot - bob);
-  ctx.scale(b.face < 0 ? -1 : 1, 1);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.strokeStyle = INK; ctx.lineWidth = 3;
-  // 腿
-  for (const [s, o] of [[-1, Math.sin(ph)], [1, -Math.sin(ph)]]) {
-    ctx.fillStyle = '#2a2f45';
-    ctx.beginPath(); ctx.roundRect(s * 9 - 6 + o * 4, -34, 12, 32, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#1b1a1f';
-    ctx.beginPath(); ctx.ellipse(s * 9 + 2 + o * 4, -2, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  // 身體（西裝）
-  ctx.fillStyle = '#2f3a5e';
-  ctx.beginPath(); ctx.moveTo(-26, -30); ctx.quadraticCurveTo(-30, -70, -18, -82); ctx.lineTo(18, -82); ctx.quadraticCurveTo(30, -70, 26, -30); ctx.closePath();
-  ctx.fill(); ctx.stroke();
-  // 襯衫、領帶
-  ctx.fillStyle = '#fbf8f0';
-  ctx.beginPath(); ctx.moveTo(-9, -82); ctx.lineTo(0, -60); ctx.lineTo(9, -82); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#d23a2c'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-3, -80); ctx.lineTo(3, -80); ctx.lineTo(5, -56); ctx.lineTo(0, -50); ctx.lineTo(-5, -56); ctx.closePath(); ctx.fill(); ctx.stroke();
-  // 手：後面那隻插腰、前面那隻拿咖啡
-  ctx.lineWidth = 3;
-  ctx.fillStyle = '#2f3a5e';
-  ctx.beginPath(); ctx.ellipse(-27, -58, 7, 14, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(27, -58, 7, 14, -0.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fbf8f0';
-  ctx.beginPath(); ctx.roundRect(30, -66, 13, 15, 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(45, -59, 4, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 2; i++) { const s = Math.sin(time * 3 + i) * 2; ctx.beginPath(); ctx.moveTo(34 + i * 5, -70); ctx.quadraticCurveTo(32 + i * 5 + s, -76, 35 + i * 5, -82); ctx.stroke(); }
-  // 頭
-  ctx.strokeStyle = INK; ctx.lineWidth = 3;
-  ctx.fillStyle = '#f2c6a0';
-  ctx.beginPath(); ctx.arc(0, -104, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // 兩側的頭髮（頭頂禿）
-  ctx.fillStyle = '#4a3a30';
-  ctx.beginPath(); ctx.ellipse(-21, -104, 6, 11, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(21, -104, 6, 11, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(-6, -116, 8, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke();
-  // 眉毛（生氣）、眼鏡、八字鬍
-  ctx.strokeStyle = INK; ctx.lineWidth = 3.5;
-  ctx.beginPath(); ctx.moveTo(-14, -114); ctx.lineTo(-3, -110); ctx.moveTo(14, -114); ctx.lineTo(3, -110); ctx.stroke();
-  ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(200,230,255,0.55)';
-  ctx.beginPath(); ctx.roundRect(-16, -108, 13, 10, 3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(3, -108, 13, 10, 3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-3, -104); ctx.lineTo(3, -104); ctx.stroke();
-  ctx.fillStyle = INK;
-  const eye = b.mode === 'look' ? 1.2 : 0;
-  ctx.beginPath(); ctx.arc(-9 + eye, -103, 2, 0, Math.PI * 2); ctx.arc(10 + eye, -103, 2, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#4a3a30';
-  ctx.beginPath(); ctx.moveTo(0, -94); ctx.quadraticCurveTo(-12, -96, -15, -88); ctx.quadraticCurveTo(-7, -92, 0, -90); ctx.quadraticCurveTo(7, -92, 15, -88); ctx.quadraticCurveTo(12, -96, 0, -94); ctx.fill();
-  ctx.restore();
-  // 名牌「老闆」＋回頭看時的「👀？」
-  ctx.save();
-  ctx.font = `900 15px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const ty = foot - bob - 142;
-  ctx.fillStyle = '#d23a2c'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.roundRect(x - 24, ty - 11, 48, 22, 6); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fbf8f0'; ctx.fillText('老闆', x, ty + 1);
-  if (b.mode === 'look') {
-    const k = Math.min(1, (BRAWL.bossLook - b.modeT) / 0.15);
-    ctx.font = `900 ${Math.round(30 * k)}px ${FONT}`;
-    ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.fillStyle = '#ffcf33';
-    ctx.strokeText('？！', x + b.face * 36, ty - 8); ctx.fillText('？！', x + b.face * 36, ty - 8);
-  }
-  ctx.restore();
+  drawBossFigure(ctx, {
+    x: b.x, foot: b.y + FOOT, face: b.face, walk: b.mode === 'walk', look: b.mode === 'look',
+    lookK: (BRAWL.bossLook - b.modeT) / 0.15, time,
+  });
 }
 
 // 亂跑的雞：白色、紅雞冠，腳跑很快、翅膀拍不停

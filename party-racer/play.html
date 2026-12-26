@@ -97,12 +97,17 @@
 </section>
 
 <section id="c-wait" class="screen center hidden">
-  <div class="panel wait-panel">
+  <div class="panel wait-panel staff-badge">
+    <!-- 員工證：掛繩夾、公司抬頭、照片、姓名、部門與職稱、員工編號＋條碼 -->
+    <i class="sb-clip" aria-hidden="true"></i>
+    <div class="sb-head"><b>摸魚股份有限公司</b><span>員工證・STAFF ID</span></div>
     <div class="panel-title"><span>房間 <b id="w-room"></b></span></div>
     <div id="ready-stamp" class="ready-stamp">READY!</div>
     <div id="wait-art" class="wait-art"></div>
     <h2 id="wait-name" class="wait-name"></h2>
+    <p id="wait-dept" class="sb-dept"></p>
     <p id="wait-car-name" class="wait-carname"></p>
+    <div class="sb-foot"><span id="wait-no" class="sb-no"></span><i class="sb-bar" aria-hidden="true"></i></div>
   </div>
   <p id="wait-track" class="wait-track hidden"></p>
   <p id="wait-msg" class="wait-msg">等待主機開始比賽…</p>
@@ -379,6 +384,14 @@
 </section>
 
 <div id="c-banner" class="banner hidden">連線中斷，重新連線中…</div>
+<!-- 老闆巡視：藏牌（按一下）或木頭人（別動） -->
+<div id="c-boss" class="boss-ov hidden" aria-live="assertive">
+  <div class="bo-card">
+    <div class="bo-title"></div>
+    <div class="bo-sub"></div>
+  </div>
+  <button id="bo-hide" class="bo-hide" type="button">藏！</button>
+</div>
 </div>
 
 <script src="vendor/peerjs.min.js"></script>

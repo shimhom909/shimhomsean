@@ -169,6 +169,19 @@ function check(cond, msg) {
       await phone.click('#d-hide');
       check((await phone.$$('#d-dice .die')).length === 0, '吹牛骰：可以把骰子蓋起來');
       await phone.click('#d-hide');
+      // 老闆巡視（茶水間）：腳步聲預告 → 手機變成「藏！」大按鈕 → 沒藏好／最慢的罰一杯
+      await host.evaluate(() => window.__boss.patrol.call());
+      await phone.waitForSelector('#c-boss.warn', { timeout: 3000 });
+      check(true, '吹牛骰：老闆要來了，手機先跳腳步聲預告');
+      await phone.waitForSelector('#c-boss.hide.on', { timeout: 4000 });
+      check(await host.evaluate(() => !!document.querySelector('.boss-layer .boss-banner.on')), '吹牛骰：老闆來了，主機跳出提示、手機變成「藏！」大按鈕');
+      await phone.click('#c-boss');
+      check(await host.waitForFunction(() => window.__boss.patrol.hidden.has(window.__host.game.players.find((p) => !p.bot).id), null, { timeout: 2000 }).then(() => true), '吹牛骰：手機按「藏！」，主機記下來');
+      await phone.waitForSelector('#c-boss.caught, #c-boss.safe', { timeout: 5000 });
+      const bossCaught = await host.evaluate(() => window.__boss.patrol.caught.map((id) => window.__host.game.players.find((p) => p.id === id).pen));
+      check(bossCaught.length === 1 && bossCaught[0] >= 1, '吹牛骰：最慢藏好的人被老闆抓包、罰一杯');
+      await phone.waitForSelector('#c-boss.hidden', { state: 'attached', timeout: 4000 });
+      check(true, '吹牛骰：老闆走了，手機回到原本的畫面');
       await finish('吹牛骰', host, phone, async () => {
         check(/杯/.test(await phone.textContent('#r-sub')), '吹牛骰：手機結果顯示罰了幾杯');
       });
@@ -224,6 +237,16 @@ function check(cond, msg) {
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
       check(await phone.textContent('#btn-kick span') === '丟球' && await phone.textContent('#btn-push span') === '接球', '躲避球：手機是搖桿＋丟球＋接球');
       await host.waitForFunction(() => window.__host.match.state === 'play', null, { timeout: 8000 });
+      // 老闆巡視（頂樓）：一二三木頭人，站著不動就不會被抓
+      await host.evaluate(() => window.__boss.patrol.call());
+      await phone.waitForSelector('#c-boss.freeze.on', { timeout: 4000 });
+      check(await phone.$eval('#c-boss', (el) => getComputedStyle(el).pointerEvents === 'none'), '躲避球：老闆回頭時手機跳出「別動」，但搖桿照樣按得到');
+      await phone.waitForSelector('#c-boss.caught, #c-boss.safe', { timeout: 5000 });
+      const frozen = await host.evaluate(() => {
+        const m = window.__host.match, me = m.players.find((q) => !q.bot);
+        return { me: window.__boss.patrol.caught.includes(me.id), stunned: window.__boss.patrol.caught.every((id) => m.players.find((q) => q.id === id).stunT > 0) };
+      });
+      check(!frozen.me && frozen.stunned, '躲避球：站著不動的沒事，還在動的被抓去罰站');
       // 把球塞給手機玩家，按住丟球蓄力再放開
       await host.evaluate(() => {
         const m = window.__host.match;
