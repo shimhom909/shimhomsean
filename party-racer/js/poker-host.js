@@ -7,10 +7,13 @@ import { charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
+import { TABLE_VENUES, venueBackdrop } from './office-rooms.js';
+import { savedOk } from './office.js';
 import { chipRow, markChips, showPodium, runLoop } from './host-kit.js';
+import { bossHost } from './boss-view.js';
 
 const $ = (id) => document.getElementById(id);
-const G = { hands: 20, turnTime: 30, hints: 1 };
+const G = { venue: 'pantry', hands: 20, turnTime: 30, hints: 1 };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 const room = createRoom({
@@ -19,23 +22,27 @@ const room = createRoom({
   minPlayers: 2,
   defaultBots: 3,
   loadSettings(saved) {
+    if (savedOk(saved) && TABLE_VENUES.poker.some((v) => v.id === saved.venue)) G.venue = saved.venue;
     if (HAND_OPTIONS.includes(saved.hands)) G.hands = saved.hands;
     if (TURN_OPTIONS.includes(saved.turn)) G.turnTime = saved.turn;
     if (saved.hints === 0 || saved.hints === 1) G.hints = saved.hints;
   },
-  saveSettings: () => ({ hands: G.hands, turn: G.turnTime, hints: G.hints }),
-  lobbyInfo: () => ({ hands: G.hands, turn: G.turnTime, hints: G.hints }),
+  saveSettings: () => ({ venue: G.venue, hands: G.hands, turn: G.turnTime, hints: G.hints }),
+  lobbyInfo: () => ({ venue: G.venue, hands: G.hands, turn: G.turnTime, hints: G.hints }),
   slotSub: () => '',
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
   },
   onInput(p, m) {
-    if (!S.game || S.phase !== 'play' || !['fold', 'check', 'call', 'raise', 'allin'].includes(m.a)) return;
+    if (boss.input(p, m)) return;
+    if (!S.game || S.phase !== 'play' || boss.busy || !['fold', 'check', 'call', 'raise', 'allin'].includes(m.a)) return;
     const err = S.game.act(p.id, { a: m.a, amt: m.amt });
     if (err) room.sendTo(p.id, { t: 'fx', k: 'err', msg: err });
     else dirty = true;
   },
+  venue: () => G.venue,
   onReady() {
+    chipRow('venue-chips', TABLE_VENUES.poker.map((v) => v.id), (id) => TABLE_VENUES.poker.find((v) => v.id === id).name, (v) => { G.venue = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('hand-chips', HAND_OPTIONS, (v) => `${v} 手`, (v) => { G.hands = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('turn-chips', TURN_OPTIONS, (v) => `${v} 秒`, (v) => { G.turnTime = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('hint-chips', [1, 0], (v) => (v ? '開（顯示牌型、勝率）' : '關'), (v) => { G.hints = v; room.saveSettings(); room.refreshLobby(); });
@@ -46,12 +53,13 @@ const room = createRoom({
     $('pk-guide').addEventListener('click', (e) => { if (e.target.id === 'pk-guide') $('pk-guide').classList.add('hidden'); });
     $('pk-side-btn').onclick = () => $('pk-side').classList.toggle('hidden');
     $('again-btn').onclick = startGame;
-    $('lobby-btn').onclick = () => { S.game = null; resetHud(); room.backToLobby(); };
+    $('lobby-btn').onclick = () => { S.game = null; boss.stop(); resetHud(); room.backToLobby(); };
     $('end-btn').onclick = () => { if (S.game) S.game.finish(); };
   },
   afterRefresh() {
     markChips('hand-chips', G.hands);
     markChips('turn-chips', G.turnTime);
+    markChips('venue-chips', G.venue);
     markChips('hint-chips', G.hints);
     $('track-info').innerHTML = `每人 ${fmt(POKER.stack)} 籌碼，兩張底牌只在自己手機上。用<b>自己 2 張＋桌上 5 張</b>組最大的牌型，或下注逼大家棄牌。`
       + `<br>盲注從 ${POKER.blinds[0][0]}/${POKER.blinds[0][1]} 開始，每 ${POKER.levelEvery} 手升一級；打完 ${G.hands} 手籌碼最多的人贏。第一次玩先看<b>玩法說明</b>。`;
@@ -59,8 +67,23 @@ const room = createRoom({
   start: startGame,
 });
 const S = room.S;
+const backdrop = venueBackdrop($('pk-stage'), { table: 'none', clock: [20, 0] });
 S.game = null;
 let dirty = true;
+// 老闆巡視（茶水間才有）：大家在手機狂按「藏！」，沒藏好或最慢的罰 50 籌碼（全下的人、最後一個籌碼不罰）
+const BOSS_FINE = 50;
+const boss = bossHost(room, {
+  mode: 'hide',
+  onCaught(ids) {
+    for (const id of ids) {
+      const p = S.game && byId(id);
+      if (!p || p.out || p.allin) continue;
+      p.chips -= Math.max(0, Math.min(BOSS_FINE, p.chips - 1));
+    }
+    dirty = true;
+    return `罰 ${BOSS_FINE} 籌碼`;
+  },
+});
 
 function startGame() {
   room.keepAwake();
@@ -78,6 +101,8 @@ function startGame() {
   buildSeats();
   dirty = true;
   show('h-race');
+  backdrop.set(G.venue);
+  if (G.venue === 'pantry') boss.start(S.game.players); else boss.stop();
   room.refreshLobby();
 }
 
@@ -190,6 +215,7 @@ function handleEvents() {
 function showResults() {
   if (!S.game || S.phase !== 'play') return;
   S.phase = 'results';
+  boss.stop();
   const list = S.game.results();
   S.results = list;
   room.broadcast({ t: 'res', list });
@@ -198,7 +224,7 @@ function showResults() {
   showPodium(list, {
     sub: (r) => (r.out ? '籌碼輸光' : `籌碼 ${fmt(r.chips)}`) + `・贏 ${r.handsWon} 手`,
     tail: (r) => (r.out ? '出局' : fmt(r.chips)),
-    note: (r) => `贏 ${r.handsWon} 手・最大一池 ${fmt(r.biggest)}`,
+    note: (r) => `贏 ${r.handsWon} 手・最大一池 ${fmt(r.biggest)}` + (boss.countOf(r.id) ? `・被老闆抓到 ${boss.countOf(r.id)} 次` : ''),
   });
   $('pk-side-btn').classList.add('hidden');
   $('pk-side').classList.add('hidden');
@@ -306,8 +332,10 @@ function sendStatus(now, force) {
 
 runLoop({
   active: () => S.phase === 'play' && S.game,
-  step: (dt) => S.game.step(dt),
+  step: (dt) => { if (!boss.busy) S.game.step(dt); },   // 老闆在旁邊時大家都停手（不會因此超時）
   frame: (dt, now) => {
+    for (const q of S.game.players) if (q.out && boss.has(q.id)) boss.remove(q.id);   // 出局的人不用再躲
+    boss.tick(dt, { paused: S.game.state !== 'bet' });
     handleEvents();
     if (dirty) { render(); sendStatus(now, true); dirty = false; }
     else sendStatus(now, false);

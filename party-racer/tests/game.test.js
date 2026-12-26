@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACKS, CARS, WORLD, COLORS, MAX_PLAYERS } from '../js/config.js';
+// 規則測試照原本的賽道寫（辦公室的 B1 停車場排第一個之後，TRACKS[0] 不再是陽光環道）
+const T = (id) => TRACKS.find((t) => t.id === id);
 import { buildTrack, minSeparation, bounds, locate, cornersOf } from '../js/track.js';
 import { Race } from '../js/race.js';
 import { makeCar, stepCar, collideCars, speedOf } from '../js/physics.js';
@@ -66,7 +68,7 @@ for (const def of TRACKS) {
 }
 
 test('8 台車完整比賽：名次 1~8 不重複、狀態結束', () => {
-  const tr = buildTrack(TRACKS[1]);
+  const tr = buildTrack(T('crown'));
   const entries = Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: COLORS[i].hex, car: CARS[i % CARS.length].id, bot: true }));
   const race = new Race(tr, entries, 2, { rand: rng(11) });
   runToEnd(race);
@@ -78,7 +80,7 @@ test('8 台車完整比賽：名次 1~8 不重複、狀態結束', () => {
 });
 
 test('倒數 3 秒期間車子不能動', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }], 1);
   race.setInput('p', { s: 0, g: 1, b: 0, n: 1 });
   const x0 = race.cars[0].x;
@@ -93,7 +95,7 @@ test('倒數 3 秒期間車子不能動', () => {
 });
 
 test('只按氮氣（沒按油門）也會加速噴射：手機右手只能按一顆按鈕', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }, { id: 'q', name: 'q', color: '#000', car: 'comet' }], 1);
   for (let i = 0; i < 200; i++) race.step(1 / 60);         // 倒數結束
   race.setInput('p', { s: 0, g: 0, b: 0, n: 1 });
@@ -111,7 +113,7 @@ test('只按氮氣（沒按油門）也會加速噴射：手機右手只能按�
 });
 
 test('倒車來回穿越終點線不會被算成一圈', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }], 3);
   for (let i = 0; i < 200; i++) race.step(1 / 60);         // 倒數結束
   const car = race.cars[0];
@@ -130,7 +132,7 @@ test('倒車來回穿越終點線不會被算成一圈', () => {
 });
 
 test('逆向行駛會被偵測', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'comet' }], 3);
   for (let i = 0; i < 200; i++) race.step(1 / 60);
   const car = race.cars[0];
@@ -142,7 +144,7 @@ test('逆向行駛會被偵測', () => {
 });
 
 test('一直打方向盤也衝不出護欄', () => {
-  const tr = buildTrack(TRACKS[2]);
+  const tr = buildTrack(T('city'));
   const race = new Race(tr, [{ id: 'p', name: 'p', color: '#fff', car: 'bolt' }], 3);
   for (let i = 0; i < 200; i++) race.step(1 / 60);
   race.setInput('p', { g: 1, n: 1, s: 0.15 });
@@ -179,7 +181,7 @@ test('碰撞：重的車把輕的車推得比較遠', () => {
 });
 
 test('真人都到終點就結束，不用等電腦', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const race = new Race(tr, [
     { id: 'p', name: 'p', color: '#fff', car: 'comet' },
     { id: 'b', name: 'b', color: '#000', car: 'comet', bot: true, skill: 0.5 },
@@ -220,7 +222,7 @@ for (const def of TRACKS) {
 // ── 道具賽 ─────────────────────────────────────────
 
 function itemRace(n = 2, opts = {}) {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const entries = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'p' + i, color: '#e23a2c', car: 'comet' }));
   const race = new Race(tr, entries, 2, { rand: rng(5), items: true, ...opts });
   while (race.state === 'countdown') race.step(1 / 60);
@@ -236,12 +238,12 @@ test('道具賽：每條賽道兩排、每排三個道具箱，都在柏油路�
     for (const b of boxes) assert.ok(Math.abs(locate(tr, b.x, b.y).lat) < tr.half - 8, `${def.id} 箱子離路邊太近`);
   }
   // 沒開道具賽就沒有箱子
-  const plain = new Race(buildTrack(TRACKS[0]), [{ id: 'a', name: 'a', color: '#fff', car: 'comet' }], 1);
+  const plain = new Race(buildTrack(T('sunny')), [{ id: 'a', name: 'a', color: '#fff', car: 'comet' }], 1);
   assert.equal(plain.boxes.length, 0);
 });
 
 test('道具賽：trackPoint 沿著賽道中心線，lat 往右偏', () => {
-  const tr = buildTrack(TRACKS[1]);
+  const tr = buildTrack(T('crown'));
   for (const along of [0, 123.4, tr.length * 0.5, tr.length - 1, tr.length + 50]) {
     const p = trackPoint(tr, along, 20);
     const loc = locate(tr, p.x, p.y);
@@ -365,7 +367,7 @@ test('道具賽：彩彈沿著賽道追上前面的車；護盾擋得住一次',
 });
 
 test('道具賽：電腦車整場會吃箱子、用道具，比賽照樣跑得完', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const entries = Array.from({ length: 6 }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: '#fff', car: CARS[i % CARS.length].id, bot: true, skill: 0.93 }));
   const race = new Race(tr, entries, 2, { rand: rng(17), items: true });
   const seen = {};
@@ -462,7 +464,7 @@ test('電腦強度：高的比中的快、中的比低的快；沒指定就是�
   const time = (lv) => {
     let tot = 0;
     for (let s = 1; s <= 2; s++) {
-      const race = new Race(buildTrack(TRACKS[0]), [{ id: 'a', name: 'a', color: '#fff', car: CARS[0].id, bot: true, lv }], 2, { rand: rng(s) });
+      const race = new Race(buildTrack(T('sunny')), [{ id: 'a', name: 'a', color: '#fff', car: CARS[0].id, bot: true, lv }], 2, { rand: rng(s) });
       for (let i = 0; i < 60 * 300 && !race.cars[0].finished; i++) race.step(1 / 60);
       assert.ok(race.cars[0].finished, `強度 ${lv} 要跑完`);
       tot += race.cars[0].finishTime;
@@ -475,7 +477,7 @@ test('電腦強度：高的比中的快、中的比低的快；沒指定就是�
 });
 
 test('搞笑稱號用：賽車會記撞車、撞牆、被道具打轉與用道具打中人的次數', () => {
-  const tr = buildTrack(TRACKS[0]);
+  const tr = buildTrack(T('sunny'));
   const race = new Race(tr, [
     { id: 'a', name: 'a', color: '#fff', car: CARS[0].id, bot: true, skill: 0.9 },
     { id: 'b', name: 'b', color: '#000', car: CARS[0].id, bot: true, skill: 0.9 },

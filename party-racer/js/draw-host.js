@@ -1,8 +1,9 @@
-// 快槍手對決的主機畫面：西部小鎮的街道、槍手們、口令看板（預備… → 開槍！／假口令）、
+// 快槍手對決的主機畫面：1F 大廳打卡機前（預設，「下班！」）或西部小鎮的街道、槍手們、口令看板（預備… → 開槍！／假口令）、
 // 每回合的反應時間與名次；淘汰賽時顯示籤表。手機延遲用來回 ping 估算後補償，不同網路的人比較公平。
 
-import { DrawGame, DRAW, ROUND_OPTIONS } from './draw.js';
-import { SCENE_W, SCENE_H, GROUND_Y, drawTown, drawGunslinger, drawTumbleweed, drawShotLabel, drawDrawThumb } from './draw-render.js';
+import { DrawGame, DRAW, ROUND_OPTIONS, SCENES, SCENE_IDS } from './draw.js';
+import { savedOk } from './office.js';
+import { SCENE_W, SCENE_H, GROUND_Y, drawTown, drawOfficeLobby, drawPaperBall, drawGunslinger, drawTumbleweed, drawShotLabel, drawDrawThumb } from './draw-render.js';
 import { drawChibi, drawNameTag } from './sprites.js';
 import { FX } from './fx.js';
 import { charaImg, whenCharasLoaded } from './characters.js';
@@ -12,7 +13,9 @@ import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
 import { chipRow, markChips, showPodium, runLoop, fitWorld, renderRank, resetRank } from './host-kit.js';
 
 const $ = (id) => document.getElementById(id);
-const G = { mode: 'all', rounds: 8, fakes: 1 };
+const G = { mode: 'all', rounds: 8, fakes: 1, scene: 'office' };
+const SC = () => SCENES[S.game ? S.game.scene : G.scene];
+const isOffice = () => (S.game ? S.game.scene : G.scene) === 'office';
 
 const room = createRoom({
   game: 'draw',
@@ -23,9 +26,11 @@ const room = createRoom({
     if (saved.mode === 'all' || saved.mode === 'duel') G.mode = saved.mode;
     if (ROUND_OPTIONS.includes(saved.rounds)) G.rounds = saved.rounds;
     if (saved.fakes === 0 || saved.fakes === 1) G.fakes = saved.fakes;
+    if (savedOk(saved) && SCENES[saved.scene]) G.scene = saved.scene;
   },
-  saveSettings: () => ({ mode: G.mode, rounds: G.rounds, fakes: G.fakes }),
-  lobbyInfo: () => ({ mode: G.mode, rounds: G.rounds, fakes: G.fakes }),
+  saveSettings: () => ({ mode: G.mode, rounds: G.rounds, fakes: G.fakes, scene: G.scene }),
+  lobbyInfo: () => ({ mode: G.mode, rounds: G.rounds, fakes: G.fakes, scene: G.scene }),
+  venue: () => (G.scene === 'office' ? 'office' : G.scene),
   slotSub: () => '',
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
@@ -36,10 +41,11 @@ const room = createRoom({
     S.game.shoot(p.id, lagOf(p));
   },
   onReady() {
+    const thumb = () => drawDrawThumb($('draw-thumb'), { chibis: ['dog', 'raccoon'], scene: G.scene });
+    chipRow('scene-chips', SCENE_IDS, (v) => SCENES[v].name, (v) => { G.scene = v; room.saveSettings(); room.refreshLobby(); thumb(); });
     chipRow('mode-chips', ['all', 'duel'], (v) => (v === 'all' ? '大亂鬥（大家一起比）' : '淘汰賽（一對一）'), (v) => { G.mode = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('round-chips', ROUND_OPTIONS, (v) => `${v} 回合`, (v) => { G.rounds = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('fake-chips', [1, 0], (v) => (v ? '有假口令' : '沒有'), (v) => { G.fakes = v; room.saveSettings(); room.refreshLobby(); });
-    const thumb = () => drawDrawThumb($('draw-thumb'), { chibis: ['dog', 'raccoon'] });
     requestAnimationFrame(thumb);
     whenCharasLoaded(thumb);
     $('again-btn').onclick = startGame;
@@ -50,9 +56,13 @@ const room = createRoom({
     markChips('mode-chips', G.mode);
     markChips('round-chips', G.rounds);
     markChips('fake-chips', G.fakes);
+    markChips('scene-chips', G.scene);
     $('round-row').classList.toggle('hidden', G.mode === 'duel');
-    $('track-info').innerHTML = '主畫面喊「預備…」，看到<b>「開槍！」</b>才能按手機上的大按鈕，最快的人贏！太早按就是<b>犯規</b>。'
-      + (G.fakes ? '<br>小心假口令：「開花！」「開門！」也長得很像，按下去一樣算犯規。' : '')
+    const sc = SCENES[G.scene];
+    $('track-info').innerHTML = (G.scene === 'office'
+      ? '17:59:50，大家站在打卡機前。主畫面喊「預備…」，看到<b>「下班！」</b>才能按手機上的大按鈕，最快打卡的人贏！太早按算<b>早退</b>（犯規）。'
+      : '主畫面喊「預備…」，看到<b>「開槍！」</b>才能按手機上的大按鈕，最快的人贏！太早按就是<b>犯規</b>。')
+      + (G.fakes ? `<br>小心假口令：「${sc.fakes[0]}」「${sc.fakes[2]}」也長得很像，按下去一樣算犯規。` : '')
       + (G.mode === 'all' ? `<br>每回合最快的三人拿 3、2、1 分，犯規扣 1 分，${G.rounds} 回合後比總分。` : '<br>抽籤一對一，先拿 2 分的晉級（對手犯規你得分），一路打到冠軍。');
   },
   start: startGame,
@@ -101,7 +111,7 @@ function startGame() {
   room.keepAwake();
   const entries = room.entries();
   if (entries.length < 2) return;
-  S.game = new DrawGame(entries, { mode: G.mode, rounds: G.rounds, fakes: !!G.fakes });
+  S.game = new DrawGame(entries, { mode: G.mode, rounds: G.rounds, fakes: !!G.fakes, scene: G.scene });
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
@@ -157,7 +167,7 @@ function handleEvents() {
         setCue('預備…', 'ready');
         break;
       case 'fire':
-        setCue('開槍！', 'fire');
+        setCue(g.cueText, 'fire');
         flash = 1;
         fx.shake(6, 0.2);
         tone(1000, 0.08, { type: 'square', vol: 0.12 });
@@ -167,8 +177,8 @@ function handleEvents() {
         const p = byId(e.id);
         setLook(e.id, 'foul');
         sfx.bump();
-        toast(`${p.name} 犯規！${e.fake ? '被假口令騙了' : '太早開槍'}`, p.color);
-        if (!p.bot) room.sendTo(p.id, { t: 'fx', k: 'foul', fake: e.fake ? 1 : 0 });
+        toast(`${p.name} ${isOffice() ? '早退！' : '犯規！'}${e.fake ? '被假口令騙了' : isOffice() ? '太早打卡' : '太早開槍'}`, p.color);
+        if (!p.bot) room.sendTo(p.id, { t: 'fx', k: 'foul', fake: e.fake ? 1 : 0, office: isOffice() ? 1 : 0 });
         break;
       }
       case 'shot': {
@@ -220,7 +230,7 @@ function showRound(r) {
     const row = r.rows.find((x) => x.id === r.winner);
     banner(row && row.t != null ? `${w.name} 最快！${(row.t).toFixed(3)} 秒` : `${w.name} 得分（對手犯規）`);
     sfx.lap();
-  } else banner(r.rows.every((x) => x.foul) ? '全部犯規！這回合不算' : '沒人開槍…這回合不算');
+  } else banner(r.rows.every((x) => x.foul) ? (isOffice() ? '全部早退！這回合不算' : '全部犯規！這回合不算') : (isOffice() ? '沒人打卡…這回合不算' : '沒人開槍…這回合不算'));
   for (const p of g.players) {
     if (p.bot) continue;
     const row = r.rows.find((x) => x.id === p.id);
@@ -259,7 +269,7 @@ function resize() {
   bg.width = canvas.width; bg.height = canvas.height;
   const b = bg.getContext('2d');
   b.setTransform(...view.m);
-  drawTown(b);
+  if (isOffice()) drawOfficeLobby(b); else drawTown(b);
 }
 window.addEventListener('resize', () => { if (S.game) resize(); });
 
@@ -302,7 +312,8 @@ function render(now, dt) {
   if (!weed && g.state === 'ready' && Math.random() < dt * 0.4) weed = { x: -60, v: 260 + Math.random() * 160, r: 30 + Math.random() * 16 };
   if (weed) {
     weed.x += weed.v * dt;
-    drawTumbleweed(ctx, weed.x, GROUND_Y - weed.r + Math.abs(Math.sin(weed.x / 70)) * -18, weed.r, weed.x / weed.r);
+    if (isOffice()) drawPaperBall(ctx, weed.x, GROUND_Y - weed.r * 0.6 + Math.abs(Math.sin(weed.x / 60)) * -14, weed.r * 0.6, weed.x / weed.r);
+    else drawTumbleweed(ctx, weed.x, GROUND_Y - weed.r + Math.abs(Math.sin(weed.x / 70)) * -18, weed.r, weed.x / weed.r);
     if (weed.x > SCENE_W + 80) weed = null;
   }
   // 淘汰賽：沒在比的人在下面當觀眾
@@ -319,17 +330,17 @@ function render(now, dt) {
   for (const L of layout(g)) {
     const lk = look.get(L.p.id);
     const state = lk ? lk.state : 'idle';
-    const H = drawGunslinger(ctx, { x: L.x, chara: L.p.chara, color: L.p.color, dir: L.dir, scale: L.scale, state, t: lk ? t - lk.at : 0 }, t);
+    const H = drawGunslinger(ctx, { x: L.x, chara: L.p.chara, color: L.p.color, dir: L.dir, scale: L.scale, state, t: lk ? t - lk.at : 0, office: isOffice() }, t);
     const top = GROUND_Y - H - 40 * L.scale;
     drawNameTag(ctx, L.x, GROUND_Y + 34, L.p.name, L.p.color, g.mode === 'all' ? String(L.p.pts) : '');
     const shot = g.shots.get(L.p.id);
-    if (shot && shot.foul) drawShotLabel(ctx, L.x, top, '犯規！', { fill: '#e23a2c', color: '#fff', size: 28 * L.scale });
+    if (shot && shot.foul) drawShotLabel(ctx, L.x, top, SC().foul, { fill: '#e23a2c', color: '#fff', size: 28 * L.scale });
     else if (shot && res) {
       const row = res.rows.find((x) => x.id === L.p.id);
       const medal = row && row.rank ? ['1st', '2nd', '3rd'][row.rank - 1] || `${row.rank}th` : '';
       drawShotLabel(ctx, L.x, top, `${medal ? medal + '  ' : ''}${shot.t.toFixed(3)}s${row && row.pts ? `  +${row.pts}` : ''}`, { fill: row && row.rank === 1 ? '#ffcf33' : '#fbf1d8', size: 26 * L.scale });
     } else if (shot) drawShotLabel(ctx, L.x, top, `${shot.t.toFixed(3)}s`, { size: 24 * L.scale });
-    else if (res) drawShotLabel(ctx, L.x, top, '沒開槍', { fill: '#cfc6b0', size: 24 * L.scale });
+    else if (res) drawShotLabel(ctx, L.x, top, isOffice() ? '沒打卡' : '沒開槍', { fill: '#cfc6b0', size: 24 * L.scale });
   }
   // 淘汰賽比分
   if (g.mode === 'duel' && g.duel) {
@@ -394,7 +405,7 @@ function sendStatus(now) {
     const s = g.shots.get(p.id);
     const opp = d ? byId(d.a === p.id ? d.b : d.b === p.id ? d.a : '') : null;
     room.sendTo(p.id, {
-      t: 'st', g: 'draw', ph: g.state, md: g.mode, rd: g.round, R: g.rounds,
+      t: 'st', g: 'draw', ph: g.state, md: g.mode, rd: g.round, R: g.rounds, cue: g.cueText,
       in: shooters.includes(p) ? 1 : 0, sh: s ? (s.foul ? -1 : Math.round(s.t * 1000)) : 0,
       pts: p.pts, rk: st.indexOf(p) + 1, n: g.players.length, al: p.alive ? 1 : 0,
       op: opp ? opp.name : '', sc: d && (d.a === p.id || d.b === p.id) ? (d.a === p.id ? [d.sa, d.sb] : [d.sb, d.sa]) : null,

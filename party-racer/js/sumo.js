@@ -57,6 +57,8 @@ export const SUMO_ITEMS = {
 };
 
 export const STAGES = [
+  // 辦公室場地（摸魚股份有限公司 1F 宴會廳）：排第一個、預設。手感跟冠軍擂台一樣
+  { id: 'banquet', name: '尾牙宴會廳', desc: '尾牙舞台改成擂台，同事圍著圓桌邊吃邊起鬨', drag: 3.4, accelMul: 1, theme: 'banquet' },
   { id: 'arena', name: '冠軍擂台', desc: '聚光燈下的職業摔角擂台，觀眾滿場', drag: 3.4, accelMul: 1, theme: 'arena' },
   // eject：滑溜溜的台子速度掉得慢，翻出去的門檻要比較高，不然一撞就出局
   { id: 'foam', name: '泡泡擂台', desc: '台上鋪滿肥皂泡，滑溜溜煞不住，丟出去掉進泡泡池', drag: 1.15, accelMul: 0.6, theme: 'foam', eject: [720, 420] },

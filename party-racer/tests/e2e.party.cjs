@@ -6,6 +6,12 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
+// 按開始：第一次會先演開場漫畫（在等候室上面），點一下跳過才開賽
+async function pressStart(host) {
+  await host.click('#start-btn');
+  if (await host.$('.office-intro:not(.out)')) await host.click('.office-intro');
+}
+
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 
@@ -75,7 +81,7 @@ function check(cond, msg) {
       const { host, phone } = await open('sumo', 3);
       await host.click('#track-list .track-card[data-id="foam"]');
       check(await phone.waitForFunction(() => /泡泡擂台/.test(document.getElementById('wait-track').textContent)).then(() => true), '摔角：手機等待畫面顯示下一場是泡泡擂台');
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
       check(await phone.$eval('#btn-kick', (el) => el.classList.contains('hidden')), '摔角：手機是單搖桿＋衝撞（沒有射門鍵）');
       check((await phone.textContent('#btn-push')).includes('衝撞'), '摔角：按鈕寫「衝撞」');
@@ -116,7 +122,7 @@ function check(cond, msg) {
       await host.click('#lv-chips [data-lv="2"]');
       check(await host.evaluate(() => JSON.parse(localStorage.getItem('pr-soccer')).lv === 2 && document.querySelector('#lv-chips [data-lv="2"]').classList.contains('selected')), '足球：選「高」會亮起來並記住');
       const pv = await host.evaluate(() => [...document.querySelectorAll('#team-preview [data-id]')].map((f) => [f.dataset.id, f.closest('.tp').classList.contains('red') ? 'red' : 'blue']));
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
       const inMatch = await host.evaluate(() => window.__host.match.players.map((p) => [p.id, p.team]));
       check(pv.every(([id, t]) => inMatch.some(([j, u]) => j === id && u === t)), '足球：比賽照等候室的分隊');
@@ -142,7 +148,7 @@ function check(cond, msg) {
     // ── 吹牛骰 ──
     {
       const { host, phone } = await open('dice', 2);
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-dice:not(.hidden)', { timeout: 8000 });
       await phone.waitForFunction(() => document.querySelectorAll('#d-dice .die').length === 5, null, { timeout: 5000 });
       const mine = await phone.$$eval('#d-dice .die', (els) => els.map((e) => +e.className.match(/f(\d)/)[1]));
@@ -163,6 +169,19 @@ function check(cond, msg) {
       await phone.click('#d-hide');
       check((await phone.$$('#d-dice .die')).length === 0, '吹牛骰：可以把骰子蓋起來');
       await phone.click('#d-hide');
+      // 老闆巡視（茶水間）：腳步聲預告 → 手機變成「藏！」大按鈕 → 沒藏好／最慢的罰一杯
+      await host.evaluate(() => window.__boss.patrol.call());
+      await phone.waitForSelector('#c-boss.warn', { timeout: 3000 });
+      check(true, '吹牛骰：老闆要來了，手機先跳腳步聲預告');
+      await phone.waitForSelector('#c-boss.hide.on', { timeout: 4000 });
+      check(await host.evaluate(() => !!document.querySelector('.boss-layer .boss-banner.on')), '吹牛骰：老闆來了，主機跳出提示、手機變成「藏！」大按鈕');
+      await phone.click('#c-boss');
+      check(await host.waitForFunction(() => window.__boss.patrol.hidden.has(window.__host.game.players.find((p) => !p.bot).id), null, { timeout: 2000 }).then(() => true), '吹牛骰：手機按「藏！」，主機記下來');
+      await phone.waitForSelector('#c-boss.caught, #c-boss.safe', { timeout: 5000 });
+      const bossCaught = await host.evaluate(() => window.__boss.patrol.caught.map((id) => window.__host.game.players.find((p) => p.id === id).pen));
+      check(bossCaught.length === 1 && bossCaught[0] >= 1, '吹牛骰：最慢藏好的人被老闆抓包、罰一杯');
+      await phone.waitForSelector('#c-boss.hidden', { state: 'attached', timeout: 4000 });
+      check(true, '吹牛骰：老闆走了，手機回到原本的畫面');
       await finish('吹牛骰', host, phone, async () => {
         check(/杯/.test(await phone.textContent('#r-sub')), '吹牛骰：手機結果顯示罰了幾杯');
       });
@@ -171,7 +190,7 @@ function check(cond, msg) {
     // ── 找臥底 ──
     {
       const { host, phone } = await open('spy', 4);
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-spy:not(.hidden)', { timeout: 8000 });
       check((await phone.textContent('#s-word')).includes('●'), '找臥底：詞預設蓋著');
       const box = await phone.$('#s-card');
@@ -204,7 +223,7 @@ function check(cond, msg) {
       await host.waitForFunction(() => window.__host.game.players.find((p) => !p.bot).vote !== null || window.__host.game.state !== 'vote');
       check(true, '找臥底：手機投票，主機記下來');
       await finish('找臥底', host, phone, async () => {
-        check(/平民|臥底/.test(await phone.textContent('#r-sub')), '找臥底：手機結果揭曉自己的身分和詞');
+        check(/同事|抓耙子|新人|平民|臥底/.test(await phone.textContent('#r-sub')), '找臥底：手機結果揭曉自己的身分和詞（預設辦公室題庫：同事／抓耙子）');
       });
     }
 
@@ -214,10 +233,20 @@ function check(cond, msg) {
       await host.click('#ball-chips .chip[data-v="1"]');
       check(await phone.waitForFunction(() => /1 顆球/.test(document.getElementById('wait-track').textContent)).then(() => true), '躲避球：手機等待畫面顯示下一場的球數');
       check(/紅隊|藍隊/.test(await phone.textContent('#wait-car-name')), '躲避球：手機等待畫面顯示自己在哪一隊');
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-stick:not(.hidden)', { timeout: 8000 });
       check(await phone.textContent('#btn-kick span') === '丟球' && await phone.textContent('#btn-push span') === '接球', '躲避球：手機是搖桿＋丟球＋接球');
       await host.waitForFunction(() => window.__host.match.state === 'play', null, { timeout: 8000 });
+      // 老闆巡視（頂樓）：一二三木頭人，站著不動就不會被抓
+      await host.evaluate(() => window.__boss.patrol.call());
+      await phone.waitForSelector('#c-boss.freeze.on', { timeout: 4000 });
+      check(await phone.$eval('#c-boss', (el) => getComputedStyle(el).pointerEvents === 'none'), '躲避球：老闆回頭時手機跳出「別動」，但搖桿照樣按得到');
+      await phone.waitForSelector('#c-boss.caught, #c-boss.safe', { timeout: 5000 });
+      const frozen = await host.evaluate(() => {
+        const m = window.__host.match, me = m.players.find((q) => !q.bot);
+        return { me: window.__boss.patrol.caught.includes(me.id), stunned: window.__boss.patrol.caught.every((id) => m.players.find((q) => q.id === id).stunT > 0) };
+      });
+      check(!frozen.me && frozen.stunned, '躲避球：站著不動的沒事，還在動的被抓去罰站');
       // 把球塞給手機玩家，按住丟球蓄力再放開
       await host.evaluate(() => {
         const m = window.__host.match;
@@ -272,7 +301,7 @@ function check(cond, msg) {
       await host.click('#mode-chips .chip[data-v="all"]');
       await host.click('#round-chips .chip[data-v="5"]');
       await host.click('#fake-chips .chip[data-v="0"]');
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-draw:not(.hidden)', { timeout: 8000 });
       check(true, '快槍手：手機變成一顆大按鈕');
       // 預備時就按：犯規
@@ -304,7 +333,7 @@ function check(cond, msg) {
       await host.click('#guide-btn');
       check(/皇家同花順/.test(await host.textContent('#pk-guide-body')) && /邊池/.test(await host.textContent('#pk-guide-body')), '德州撲克：等候室可以打開玩法說明（流程、動作、牌型表）');
       await host.click('#pk-guide-close');
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-poker:not(.hidden)', { timeout: 8000 });
       await phone.waitForFunction(() => document.querySelectorAll('#p-hole .pcard[data-c]').length === 2, null, { timeout: 5000 });
       const mine = await host.evaluate(() => window.__poker.game.players.find((p) => !p.bot).hole);
@@ -338,7 +367,7 @@ function check(cond, msg) {
       await host.click('#level-chips .chip[data-v="easy"]');
       check(await phone.waitForFunction(() => /悠閒漂流/.test(document.getElementById('wait-track').textContent)).then(() => true), '泛舟：主機選難度，手機等待畫面顯示「悠閒漂流」');
       check(/8<\/b> m\/s/.test(await host.innerHTML('#track-info')), '泛舟：等候室顯示這個難度的水流速度');
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-raft:not(.hidden)', { timeout: 8000 });
       const btns = await phone.$$eval('#c-raft button', (els) => els.map((e) => e.id));
       check(JSON.stringify(btns) === JSON.stringify(['btn-rl', 'btn-rr', 'btn-rj']), '泛舟：手機只有 ◀ ▶ 和「跳」三顆按鈕');
@@ -409,7 +438,7 @@ function check(cond, msg) {
       check(/黑傑克/.test(await host.textContent('#pk-guide-body')) && /加倍/.test(await host.textContent('#pk-guide-body')), '21 點：等候室可以打開玩法說明（點數、流程、要牌／停牌／加倍）');
       await host.click('#pk-guide-close');
       check(await phone.waitForFunction(() => /21 點/.test(document.getElementById('wait-track').textContent)).then(() => true), '21 點：手機等待畫面顯示下一場的局數');
-      await host.click('#start-btn');
+      await pressStart(host);
       await phone.waitForSelector('#c-bj:not(.hidden)', { timeout: 8000 });
       await phone.waitForSelector('#j-bets:not(.hidden) .j-chip', { timeout: 5000 });
       check((await phone.$$eval('#j-bets .j-chip', (els) => els.map((e) => e.textContent).join(','))).includes('全下'), '21 點：手機下注階段有籌碼按鈕（含全下）');

@@ -158,6 +158,25 @@ function mirrorPools(list) {
 
 // breakable：打得破的木箱（打破會掉道具，過一陣子長回來）
 export const ARENAS = [
+  // 辦公室場地（摸魚股份有限公司 10F 開放辦公區）：排第一個、預設
+  {
+    id: 'office', name: '開放辦公區', desc: '老闆出差，整層辦公桌變戰場：隔間桌、影印機、檔案櫃當掩護；矮隔板子彈打得過，影印紙箱打得破', theme: 'office',
+    spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],
+    obstacles: mirrorPlace([
+      { x: 150, y: 130, w: 230, h: 110, kind: 'cubicle' },
+      { x: 570, y: 150, w: 110, h: 200, kind: 'cubicle' },
+      { x: 150, y: 600, w: 230, h: 110, kind: 'cubicle' },
+      { x: 880, y: 120, w: 76, h: 58, kind: 'printer' },
+      { x: 1250, y: 330, r: 24, kind: 'cooler' },
+      { x: 430, y: 380, w: 56, h: 120, kind: 'cabinet' },
+      { x: 250, y: 330, w: 150, h: 10, kind: 'partition', see: true },
+      { x: 1000, y: 300, w: 48, h: 44, kind: 'paperbox', breakable: true },
+      { x: 560, y: 780, r: 26, kind: 'plant' },
+      { x: 720, y: 400, w: 160, h: 100, kind: 'meeting', single: true },
+    ]),
+    pads: mirrorPads([{ x: 90, y: 300, tx: 600, ty: 450 }]),
+    pools: mirrorPools([{ x: 300, y: 470, r: 46, seed: 3 }]),
+  },
   {
     id: 'rooftop', name: '學園頂樓', desc: '水塔、樓梯間、長椅，掩護多；鐵絲網子彈穿得過，中間的木箱打得破', theme: 'rooftop',
     spawns: [[90, 450], [1510, 450], [400, 820], [1200, 80], [80, 820], [1520, 80], [1000, 830], [600, 70]],

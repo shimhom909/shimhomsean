@@ -5,6 +5,12 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
+// 按開始：第一次會先演開場漫畫（在等候室上面），點一下跳過才開賽
+async function pressStart(host) {
+  await host.click('#start-btn');
+  if (await host.$('.office-intro:not(.out)')) await host.click('.office-intro');
+}
+
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -73,7 +79,7 @@ function check(cond, msg) {
 
     await host.click('#bot-chips .chip[data-bots="1"]');
     await host.click('#time-chips .chip[data-min="1"]');
-    await host.click('#start-btn');
+    await pressStart(host);
     for (const p of phones) await p.waitForSelector('#c-brawl:not(.hidden)', { timeout: 4000 });
     check(true, '開打後手機切換成雙搖桿');
     await host.waitForFunction(() => window.__host.match && window.__host.match.state === 'running', null, { timeout: 6000 });
@@ -132,7 +138,8 @@ function check(cond, msg) {
     await host.evaluate(() => {
       const m = window.__host.match;
       const s = m.players.find((x) => x.name === '小櫻'), t = m.players.find((x) => x.name === '阿翔');
-      s.x = 400; s.y = 450; t.x = 520; t.y = 450; t.hp = 10; t.protectUntil = 0; s.protectUntil = 0;
+      // 開放辦公區（預設場地）這一排沒有隔間桌擋著
+      s.x = 660; s.y = 600; t.x = 780; t.y = 600; t.hp = 10; t.protectUntil = 0; s.protectUntil = 0;
     });
     await a.keyboard.down('ArrowRight');
     await host.waitForFunction(() => window.__host.match.players.find((x) => x.name === '小櫻').ko >= 1, null, { timeout: 4000 });

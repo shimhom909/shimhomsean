@@ -34,6 +34,7 @@ export const SOC = {
 // ── 球場 ─────────────────────────────────────────────
 // ballDrag：球的滾動阻力  grip：球員抓地（越低越滑）  speedMul：跑速倍率  bounce：球撞牆反彈
 export const PITCHES = [
+  { id: 'roof', name: '頂樓天台', desc: '午休偷溜上屋頂踢人工草皮，四周有鐵絲網，球滾起來跟草地一樣', ballDrag: 0.95, grip: 11, speedMul: 1, bounce: 0.72, theme: 'roof' },
   { id: 'grass', name: '標準草地', desc: '一般草地球場，球滾得剛剛好', ballDrag: 0.95, grip: 11, speedMul: 1, bounce: 0.72, theme: 'grass' },
   { id: 'beach', name: '沙灘球場', desc: '沙子讓球滾不遠、人跑得比較慢，要多帶球', ballDrag: 1.75, grip: 9, speedMul: 0.9, bounce: 0.55, theme: 'beach' },
   { id: 'ice', name: '冰上球場', desc: '球一踢滑好遠，人也煞不住車', ballDrag: 0.42, grip: 2.8, speedMul: 1.05, bounce: 0.88, theme: 'ice' },
@@ -194,11 +195,12 @@ export class SoccerMatch {
     let mx = inp.mx, my = inp.my;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
+    if (p.frozen) mx = my = 0;   // 老闆回頭看：電腦玩家乖乖站好（frozen 由主機設定）
     if (p.stunT > 0) {
       p.stunT -= dt;
       mx = my = 0;
-    } else if (ml > 0.2) p.face = Math.atan2(my, mx);
-    if (live && p.stunT <= 0) {
+    } else if (ml > 0.2 && !p.frozen) p.face = Math.atan2(my, mx);
+    if (live && p.stunT <= 0 && !p.frozen) {
       // 衝刺（兼鏟球）
       if (inp.d && !p.dashHeld && p.dashCd <= 0) {
         const a = ml > 0.2 ? Math.atan2(my, mx) : p.face;

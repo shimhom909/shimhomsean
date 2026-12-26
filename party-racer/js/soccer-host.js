@@ -1,6 +1,7 @@
 // 三對三足球的主機畫面：等候室（分隊預覽）、比賽畫面（比分、時間）、結果。
 
 import { WORLD_W, WORLD_H, SOC, TEAMS, TIME_OPTIONS, PITCHES, FIELD, GOAL, SoccerMatch, assignTeams, pitchById } from './soccer.js';
+import { savedOk } from './office.js';
 import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip } from './soccer-render.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
@@ -11,6 +12,7 @@ import { sfx } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti, fmtClock } from './hud.js';
 import { chipRow, markChips, cardList, markCards, runLoop, fitWorld } from './host-kit.js';
+import { bossHost } from './boss-view.js';
 
 const $ = (id) => document.getElementById(id);
 const G = { minutes: 3, pitch: PITCHES[0].id };
@@ -34,9 +36,10 @@ const room = createRoom({
   minPlayers: 2,
   loadSettings(saved) {
     if (TIME_OPTIONS.includes(saved.minutes)) G.minutes = saved.minutes;
-    if (PITCHES.some((p) => p.id === saved.pitch)) G.pitch = saved.pitch;
+    if (savedOk(saved) && PITCHES.some((p) => p.id === saved.pitch)) G.pitch = saved.pitch;
   },
   saveSettings: () => ({ minutes: G.minutes, pitch: G.pitch }),
+  venue: () => (G.pitch === 'roof' ? 'rooftop' : G.pitch),
   lobbyInfo: () => ({ minutes: G.minutes, pitch: G.pitch, teams: Object.fromEntries(lobbyTeams()) }),
   slotSub: (p) => { const t = lobbyTeams().get(p.id); return t ? TEAMS[t].name : ''; },
   slotArt(el, p) {
@@ -60,7 +63,7 @@ const room = createRoom({
       if (f) pickTeam(f.dataset.id, lobbyTeams().get(f.dataset.id) === 'red' ? 'blue' : 'red');
     };
     $('again-btn').onclick = startMatch;
-    $('lobby-btn').onclick = () => { S.match = null; resetHud(); room.backToLobby(); };
+    $('lobby-btn').onclick = () => { S.match = null; boss.stop(); resetHud(); room.backToLobby(); };
     $('end-btn').onclick = () => { if (S.match) S.match.finish(); };
   },
   afterRefresh() {
@@ -79,6 +82,16 @@ const room = createRoom({
 });
 const S = room.S;
 S.match = null;
+// 老闆巡視（頂樓才有）：腳步聲 → 老闆從圍欄後面回頭看，這時還在動的人被抓到、罰站 2 秒（一二三木頭人）
+const playerOf = (id) => S.match && S.match.players.find((p) => p.id === id);
+const boss = bossHost(room, {
+  mode: 'freeze', side: 'top',
+  onCaught(ids) {
+    for (const id of ids) { const p = playerOf(id); if (p) p.stunT = Math.max(p.stunT, 2); }
+    return '罰站 2 秒';
+  },
+  freezeBot(id, on) { const p = playerOf(id); if (p) p.frozen = on; },
+});
 
 // ── 比賽 ─────────────────────────────────────────────
 
@@ -88,13 +101,14 @@ let ambient = null;
 let net = null;                 // 進球時被撐開的網子 { side, y, t }
 const flashes = [];             // 觀眾席的相機閃光
 let ftime = 0;
-const DUST = { grass: '#d9e8b0', beach: '#efd9a2', ice: '#f4fbff' };
+const DUST = { roof: '#d0e8bc', grass: '#d9e8b0', beach: '#efd9a2', ice: '#f4fbff' };
 
 function startMatch() {
   room.keepAwake();
   const entries = room.entries();
   if (entries.length < 2) return;
   S.match = new SoccerMatch(entries, G.minutes, { pitch: pitchById(G.pitch), teams: assignTeams(entries, PICKS) });
+  if (G.pitch === 'roof') boss.start(S.match.players); else boss.stop();
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
@@ -223,6 +237,7 @@ function handleEvents() {
 function showResults() {
   if (!S.match || S.phase !== 'play') return;
   S.phase = 'results';
+  boss.stop();
   const m = S.match;
   const list = giveAwards('soccer', m.results());
   S.results = list;
@@ -272,7 +287,7 @@ function updateFx(dt) {
   // 火焰球的火星、跑步揚起的沙／冰屑
   const b = m.ball;
   if (b.fire > 0 && Math.random() < dt * 40) fx.sparks(b.x, b.y, { n: 1, color: Math.random() < 0.5 ? '#f5891f' : '#ffcf33', speed: 60, life: 0.3 });
-  if (m.pitch.theme !== 'grass') {
+  if (m.pitch.theme !== 'grass' && m.pitch.theme !== 'roof') {
     for (const p of m.players) {
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 200 && Math.random() < dt * 5) fx.dust(p.x - (p.vx / sp) * 14, p.y + 14, { n: 1, color: DUST[m.pitch.theme], size: 6, speed: 20, life: 0.45 });
@@ -341,6 +356,7 @@ runLoop({
   active: () => (S.phase === 'play' || S.phase === 'results') && S.match && view,
   step: (dt) => { if (S.phase === 'play') S.match.step(dt); },
   frame: (dt, now) => {
+    if (S.phase === 'play') boss.tick(dt, { paused: S.match.state !== 'play', speedOf: (id) => { const p = playerOf(id); return p ? Math.hypot(p.vx, p.vy) : 0; } });
     if (S.phase === 'play') { handleEvents(); sendStatus(now); }
     render(now, dt);
     updateHud(now);

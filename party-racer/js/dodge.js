@@ -313,8 +313,9 @@ export class DodgeMatch {
     let mx = inp.mx, my = inp.my;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
+    if (p.frozen) mx = my = 0;   // 老闆回頭看：電腦玩家乖乖站好（frozen 由主機設定）
     if (p.stunT > 0) { p.stunT -= dt; mx = my = 0; }
-    else if (ml > 0.2) p.face = Math.atan2(my, mx);
+    else if (ml > 0.2 && !p.frozen) p.face = Math.atan2(my, mx);
     if (live && p.stunT <= 0) {
       // 接球：按下的瞬間擺出架式（手上有球時不用接）
       if (inp.d && !p.dHeld && p.catchCd <= 0 && !p.ball) {

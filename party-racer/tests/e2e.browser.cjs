@@ -6,6 +6,12 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
+// 按開始：第一次會先演開場漫畫（在等候室上面），點一下跳過才開賽
+async function pressStart(host) {
+  await host.click('#start-btn');
+  if (await host.$('.office-intro:not(.out)')) await host.click('.office-intro');
+}
+
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
@@ -96,7 +102,10 @@ function check(cond, msg) {
     check(await host.evaluate(() => JSON.parse(localStorage.getItem('pr-host')).bots === 1), '主機會記住電腦玩家數量');
 
     await host.click('#start-btn');
+    check(await host.evaluate(() => !!document.querySelector('.office-intro') && !window.__host.race), '按開始先演開場漫畫（B1 停車場），比賽還沒開始、不會蓋住賽道');
+    await host.click('.office-intro');
     for (const p of phones) await p.waitForSelector('#c-pad:not(.hidden)', { timeout: 3000 });
+    check(await host.evaluate(() => !!window.__host.race), '點一下跳過開場漫畫才開賽');
     check(true, '開始比賽後手機切換成搖桿');
 
     await host.waitForFunction(() => window.__host.race && window.__host.race.state === 'running', null, { timeout: 6000 });

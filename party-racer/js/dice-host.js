@@ -5,48 +5,66 @@ import { charaImg } from './characters.js';
 import { sfx, tone } from './audio.js';
 import { createRoom, esc, show } from './room.js';
 import { toast, bigText, banner, resetHud, startConfetti } from './hud.js';
+import { TABLE_VENUES, venueBackdrop } from './office-rooms.js';
+import { savedOk } from './office.js';
 import { chipRow, markChips, showPodium, runLoop } from './host-kit.js';
+import { bossHost } from './boss-view.js';
 
 const $ = (id) => document.getElementById(id);
-const G = { rounds: 8, turnTime: 30 };
+const G = { venue: 'pantry', rounds: 8, turnTime: 30 };
 
 const room = createRoom({
   game: 'dice',
   storageKey: 'pr-dice',
   minPlayers: 2,
   loadSettings(saved) {
+    if (savedOk(saved) && TABLE_VENUES.dice.some((v) => v.id === saved.venue)) G.venue = saved.venue;
     if (ROUND_OPTIONS.includes(saved.rounds)) G.rounds = saved.rounds;
     if (TURN_OPTIONS.includes(saved.turn)) G.turnTime = saved.turn;
   },
-  saveSettings: () => ({ rounds: G.rounds, turn: G.turnTime }),
-  lobbyInfo: () => ({ rounds: G.rounds, turn: G.turnTime }),
+  saveSettings: () => ({ venue: G.venue, rounds: G.rounds, turn: G.turnTime }),
+  lobbyInfo: () => ({ venue: G.venue, rounds: G.rounds, turn: G.turnTime }),
   slotSub: () => '',
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
   },
   onInput(p, m) {
-    if (!S.game || S.phase !== 'play' || (m.a !== 'bid' && m.a !== 'call')) return;
+    if (boss.input(p, m)) return;
+    if (!S.game || S.phase !== 'play' || boss.busy || (m.a !== 'bid' && m.a !== 'call')) return;
     const err = S.game.act(p.id, m);
     if (err) room.sendTo(p.id, { t: 'fx', k: 'err', msg: err });
     else dirty = true;
   },
+  venue: () => G.venue,
   onReady() {
+    chipRow('venue-chips', TABLE_VENUES.dice.map((v) => v.id), (id) => TABLE_VENUES.dice.find((v) => v.id === id).name, (v) => { G.venue = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('round-chips', ROUND_OPTIONS, (v) => `${v} 局`, (v) => { G.rounds = v; room.saveSettings(); room.refreshLobby(); });
     chipRow('turn-chips', TURN_OPTIONS, (v) => `${v} 秒`, (v) => { G.turnTime = v; room.saveSettings(); room.refreshLobby(); });
     $('again-btn').onclick = startGame;
-    $('lobby-btn').onclick = () => { S.game = null; resetHud(); room.backToLobby(); };
+    $('lobby-btn').onclick = () => { S.game = null; boss.stop(); resetHud(); room.backToLobby(); };
     $('end-btn').onclick = () => { if (S.game) S.game.finish(); };
   },
   afterRefresh() {
     markChips('round-chips', G.rounds);
     markChips('turn-chips', G.turnTime);
+    markChips('venue-chips', G.venue);
     $('track-info').innerHTML = '每人 5 顆骰子只有自己看得到。輪流喊「全場至少幾個幾點」，下一家要喊更大或<b>抓！</b>開骰，輸的罰一杯。<b>1 點萬用</b>（有人喊過 1 點就不算）。';
   },
   start: startGame,
 });
 const S = room.S;
+const backdrop = venueBackdrop($('dice-stage'), { table: 'full', clock: [15, 30] });
 S.game = null;
 let dirty = true;
+// 老闆巡視（茶水間才有）：大家在手機狂按「藏！」，沒藏好或最慢的罰一杯
+const boss = bossHost(room, {
+  mode: 'hide',
+  onCaught(ids) {
+    for (const id of ids) { const p = S.game && byId(id); if (p) p.pen++; }
+    dirty = true;
+    return '罰一杯 🍺';
+  },
+});
 
 function startGame() {
   room.keepAwake();
@@ -63,6 +81,8 @@ function startGame() {
   buildSeats();
   dirty = true;
   show('h-race');
+  backdrop.set(G.venue);
+  if (G.venue === 'pantry') boss.start(S.game.players); else boss.stop();
   room.refreshLobby();
 }
 
@@ -177,6 +197,7 @@ function showReveal(rv) {
 function showResults() {
   if (!S.game || S.phase !== 'play') return;
   S.phase = 'results';
+  boss.stop();
   const list = S.game.results();
   S.results = list;
   room.broadcast({ t: 'res', list });
@@ -185,7 +206,7 @@ function showResults() {
   showPodium(list, {
     sub: (r) => `罰 ${r.pen} 杯・被抓包 ${r.caught} 次`,
     tail: (r) => `🍺 × ${r.pen}`,
-    note: (r) => `抓人 ${r.calls} 次・被抓包 ${r.caught} 次`,
+    note: (r) => `抓人 ${r.calls} 次・被抓包 ${r.caught} 次` + (boss.countOf(r.id) ? `・被老闆抓到 ${boss.countOf(r.id)} 次` : ''),
   });
   $('results').classList.remove('hidden');
   requestAnimationFrame(startConfetti);
@@ -262,8 +283,9 @@ function sendStatus(now, force) {
 
 runLoop({
   active: () => S.phase === 'play' && S.game,
-  step: (dt) => S.game.step(dt),
+  step: (dt) => { if (!boss.busy) S.game.step(dt); },   // 老闆在旁邊時大家都停手（不會因此超時）
   frame: (dt, now) => {
+    boss.tick(dt, { paused: S.game.state !== 'bid' });
     handleEvents();
     if (dirty) { render(); sendStatus(now, true); dirty = false; }
     else sendStatus(now, false);

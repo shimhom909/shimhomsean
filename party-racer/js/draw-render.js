@@ -10,6 +10,128 @@ export const GROUND_Y = 690;
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
 const COMIC = '"Bangers", ' + FONT;
 
+// 辦公室場景（摸魚股份有限公司 1F 大廳）：夕陽的大窗戶、17:59 的大時鐘、打卡機、電梯、櫃台、EXIT
+export function drawOfficeLobby(ctx) {
+  const rand = seeded(91);
+  ctx.save();
+  // 牆
+  const wall = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  wall.addColorStop(0, '#e9dcc3'); wall.addColorStop(1, '#d8c7a6');
+  ctx.fillStyle = wall; ctx.fillRect(-200, -200, SCENE_W + 400, GROUND_Y + 200);
+  // 大窗戶：外面是夕陽和大樓
+  const win = (x, w) => {
+    const y = 40, h = 400;
+    const sky = ctx.createLinearGradient(0, y, 0, y + h);
+    sky.addColorStop(0, '#6b4fa0'); sky.addColorStop(0.45, '#f2763a'); sky.addColorStop(1, '#ffd27a');
+    ctx.fillStyle = sky; ctx.fillRect(x, y, w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = 'rgba(255,236,170,0.9)'; ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.82, 60, 0, Math.PI * 2); ctx.fill();
+    for (let bx = x - 20; bx < x + w + 20;) {
+      const bw = 40 + rand() * 60, bh = 120 + rand() * 220;
+      ctx.fillStyle = '#4b3a6a'; ctx.fillRect(bx, y + h - bh, bw, bh);
+      ctx.fillStyle = 'rgba(255,214,120,0.75)';
+      for (let wy = y + h - bh + 10; wy < y + h - 6; wy += 16) for (let wx = bx + 6; wx < bx + bw - 6; wx += 12) if (rand() < 0.45) ctx.fillRect(wx, wy, 5, 7);
+      bx += bw + 4;
+    }
+    ctx.restore();
+    ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.strokeRect(x, y, w, h);
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h); ctx.stroke();
+  };
+  win(60, 420); win(1120, 420);
+  // 天花板的燈條
+  ctx.fillStyle = '#fffbe8'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  for (const x of [200, 800, 1400]) { ctx.fillRect(x - 120, -4, 240, 16); ctx.strokeRect(x - 120, -4, 240, 16); }
+  // 中間：公司招牌＋大時鐘＋打卡機
+  ctx.fillStyle = '#2f3440'; ctx.fillRect(560, 36, 480, 70); ctx.strokeRect(560, 36, 480, 70);
+  ctx.fillStyle = '#ffcf33'; ctx.font = `900 40px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('摸魚股份有限公司', 800, 72);
+  const cx = 800, cy = 220, cr = 86;
+  ctx.fillStyle = '#fff'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 3;
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * cr * 0.8, cy + Math.sin(a) * cr * 0.8); ctx.lineTo(cx + Math.cos(a) * cr * 0.92, cy + Math.sin(a) * cr * 0.92); ctx.stroke(); }
+  ctx.lineCap = 'round';
+  const ha = ((5 + 59 / 60) / 12) * Math.PI * 2 - Math.PI / 2, ma = (59 / 60) * Math.PI * 2 - Math.PI / 2;
+  ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ha) * cr * 0.5, cy + Math.sin(ha) * cr * 0.5); ctx.stroke();
+  ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ma) * cr * 0.78, cy + Math.sin(ma) * cr * 0.78); ctx.stroke();
+  ctx.fillStyle = '#e23a2c'; ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fill();
+  // 打卡機＋卡架
+  ctx.fillStyle = '#c9ced8'; ctx.lineWidth = 5; ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.roundRect(730, 340, 140, 170, 10); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#20232b'; ctx.fillRect(748, 358, 104, 40); ctx.strokeRect(748, 358, 104, 40);
+  ctx.fillStyle = '#7dff8a'; ctx.font = '26px monospace'; ctx.fillText('17:59', 800, 379);
+  ctx.fillStyle = '#20232b'; ctx.fillRect(770, 420, 60, 10);
+  ctx.fillStyle = '#e23a2c'; ctx.beginPath(); ctx.arc(800, 470, 18, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 4; ctx.stroke();
+  for (const side of [-1, 1]) {
+    const rx = side < 0 ? 640 : 890;
+    ctx.fillStyle = '#9a7a52'; ctx.fillRect(rx, 330, 70, 200); ctx.strokeRect(rx, 330, 70, 200);
+    for (let k = 0; k < 6; k++) {
+      ctx.fillStyle = k % 3 === 1 ? '#ffe7a3' : '#fbf8ef';
+      ctx.fillRect(rx + 10, 340 + k * 31, 50, 26); ctx.lineWidth = 2; ctx.strokeRect(rx + 10, 340 + k * 31, 50, 26);
+      ctx.fillStyle = 'rgba(27,26,31,0.4)'; ctx.fillRect(rx + 16, 348 + k * 31, 30, 3); ctx.lineWidth = 4;
+    }
+  }
+  // 左邊：電梯
+  ctx.fillStyle = '#b9c0cc'; ctx.fillRect(250, 300, 240, GROUND_Y - 300); ctx.strokeRect(250, 300, 240, GROUND_Y - 300);
+  ctx.fillStyle = '#d9dee6';
+  ctx.fillRect(266, 330, 102, GROUND_Y - 330); ctx.strokeRect(266, 330, 102, GROUND_Y - 330);
+  ctx.fillRect(372, 330, 102, GROUND_Y - 330); ctx.strokeRect(372, 330, 102, GROUND_Y - 330);
+  ctx.fillStyle = '#20232b'; ctx.fillRect(330, 270, 80, 26); ctx.strokeRect(330, 270, 80, 26);
+  ctx.fillStyle = '#ff9f43'; ctx.font = '20px monospace'; ctx.fillText('1F ▼', 370, 284);
+  // 右邊：櫃台＋EXIT
+  ctx.fillStyle = '#1f7a45'; ctx.fillRect(1330, 470, 150, 44); ctx.strokeRect(1330, 470, 150, 44);
+  ctx.fillStyle = '#fff'; ctx.font = `900 26px ${FONT}`; ctx.fillText('EXIT 出口', 1405, 493);
+  ctx.fillStyle = '#7a4a2a'; ctx.fillRect(1080, 540, 220, GROUND_Y - 540); ctx.strokeRect(1080, 540, 220, GROUND_Y - 540);
+  ctx.fillStyle = '#9a6a3a'; ctx.fillRect(1070, 528, 240, 18); ctx.strokeRect(1070, 528, 240, 18);
+  ctx.fillStyle = '#ffcf33'; ctx.font = `900 22px ${FONT}`; ctx.fillText('RECEPTION', 1190, 600);
+  // 盆栽
+  for (const px of [140, 1530]) {
+    ctx.fillStyle = '#c0583a'; ctx.beginPath(); ctx.moveTo(px - 34, GROUND_Y - 80); ctx.lineTo(px + 34, GROUND_Y - 80); ctx.lineTo(px + 26, GROUND_Y); ctx.lineTo(px - 26, GROUND_Y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3fa34d'; ctx.lineWidth = 3;
+    for (const [ox, oy, r] of [[0, -150, 34], [-30, -118, 26], [30, -112, 28], [0, -200, 24]]) { ctx.beginPath(); ctx.ellipse(px + ox, GROUND_Y + oy, r * 0.7, r, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.lineWidth = 5;
+  }
+  // 地板：亮面磁磚＋倒影
+  const gr = ctx.createLinearGradient(0, GROUND_Y, 0, SCENE_H);
+  gr.addColorStop(0, '#b8b2a6'); gr.addColorStop(1, '#8f897e');
+  ctx.fillStyle = gr; ctx.fillRect(-200, GROUND_Y, SCENE_W + 400, SCENE_H - GROUND_Y + 200);
+  ctx.strokeStyle = 'rgba(27,26,31,0.25)'; ctx.lineWidth = 2;
+  for (let x = -200; x < SCENE_W + 200; x += 120) { ctx.beginPath(); ctx.moveTo(x, GROUND_Y); ctx.lineTo(SCENE_W / 2 + (x - SCENE_W / 2) * 1.6, SCENE_H + 40); ctx.stroke(); }
+  for (const y of [GROUND_Y + 50, GROUND_Y + 120]) { ctx.beginPath(); ctx.moveTo(-200, y); ctx.lineTo(SCENE_W + 200, y); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,220,150,0.18)';
+  ctx.fillRect(60, GROUND_Y + 4, 420, 60); ctx.fillRect(1120, GROUND_Y + 4, 420, 60);
+  ctx.strokeStyle = INK; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(-200, GROUND_Y); ctx.lineTo(SCENE_W + 200, GROUND_Y); ctx.stroke();
+  ctx.restore();
+}
+
+// 滾過地上的紙團（辦公室版的滾草）
+export function drawPaperBall(ctx, x, y, r, rot) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#f6f4ee'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2, rr = r * (k % 2 ? 0.82 : 1); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(27,26,31,0.4)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.2); ctx.lineTo(r * 0.1, r * 0.1); ctx.lineTo(r * 0.4, -r * 0.4); ctx.moveTo(-r * 0.2, r * 0.5); ctx.lineTo(r * 0.3, r * 0.3); ctx.stroke();
+  ctx.restore();
+}
+
+// 員工識別證（辦公室版的左輪槍）：掛在脖子上，「下班！」時抓起來刷卡
+function drawBadge(ctx, x, y, dir, s, raised, color) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(dir * s, s); ctx.rotate(-raised * 0.7);
+  ctx.strokeStyle = color; ctx.lineWidth = 4;
+  if (!raised) { ctx.beginPath(); ctx.moveTo(-14, -60); ctx.lineTo(4, -4); ctx.moveTo(22, -60); ctx.lineTo(4, -4); ctx.stroke(); }
+  ctx.fillStyle = '#fbf8ef'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(-14 + raised * 30, -4, 36, 48, 4); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color; ctx.fillRect(-14 + raised * 30, -4, 36, 12); ctx.strokeRect(-14 + raised * 30, -4, 36, 12);
+  ctx.fillStyle = '#c9ced8'; ctx.fillRect(-6 + raised * 30, 12, 20, 16);
+  ctx.restore();
+}
+
 // 背景（不會變，畫一次）
 export function drawTown(ctx) {
   const rand = seeded(77);
@@ -140,23 +262,41 @@ export function drawGunslinger(ctx, o, time) {
   if (fallen) ctx.rotate(-o.dir * fallen * 1.35);
   if (o.state === 'foul') ctx.translate(Math.sin(time * 40) * 3, 0);
   drawChibi(ctx, { x: 0, y: -bob, chara: o.chara, color: o.color, scale: 0.5 * s, faceLeft: o.dir < 0, ring: null, ringW: 0 });
-  // 帽子（中彈時飛走）
-  const hatY = -H * 0.93;
-  if (o.state !== 'hit') drawHat(ctx, 0, hatY - bob, s, o.color);
-  // 槍：待命在腰間，開槍時舉起來
   const raised = o.state === 'shot' || o.state === 'win' ? 1 : o.state === 'foul' ? 0.6 : 0;
-  drawRevolver(ctx, o.dir * 30 * s, -H * 0.38 - raised * H * 0.12, o.dir, s, raised);
+  if (o.office) {
+    // 辦公室：脖子上的識別證，下班時抓起來刷
+    drawBadge(ctx, o.dir * 10 * s, -H * 0.42 - raised * H * 0.14, o.dir, s, raised, o.color);
+  } else {
+    // 帽子（中彈時飛走）
+    const hatY = -H * 0.93;
+    if (o.state !== 'hit') drawHat(ctx, 0, hatY - bob, s, o.color);
+    // 槍：待命在腰間，開槍時舉起來
+    drawRevolver(ctx, o.dir * 30 * s, -H * 0.38 - raised * H * 0.12, o.dir, s, raised);
+  }
   ctx.restore();
-  if (o.state === 'hit') {
+  if (o.state === 'hit' && o.office) {
+    // 辦公室：手上的文件散一地
+    const k = Math.min(1, o.t * 1.6);
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.translate(o.x - o.dir * (40 + i * 34) * k * s, y - H * 0.7 - Math.sin(k * Math.PI) * (90 + i * 20) * s + k * H * 0.6);
+      ctx.rotate((i - 1.5) * k * 1.4);
+      ctx.fillStyle = '#fbf8ef'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      ctx.fillRect(-16 * s, -20 * s, 32 * s, 40 * s); ctx.strokeRect(-16 * s, -20 * s, 32 * s, 40 * s);
+      ctx.fillStyle = 'rgba(27,26,31,0.35)';
+      for (let l = 0; l < 4; l++) ctx.fillRect(-10 * s, (-12 + l * 8) * s, 20 * s, 2 * s);
+      ctx.restore();
+    }
+  } else if (o.state === 'hit') {
     const k = Math.min(1, o.t * 1.6);
     drawHat(ctx, o.x - o.dir * 120 * k * s, y - H * 0.93 - Math.sin(k * Math.PI) * 140 * s - k * 0 + k * H * 0.85, s, o.color, -o.dir * k * 5);
   }
   // 槍口火光
   if (o.state === 'shot' && o.t < 0.35) {
     const mx = o.x + o.dir * 110 * s, my = y - H * 0.55;
-    drawBurst(ctx, mx, my, 46 * s * (1 - o.t), 'BANG!', { fill: '#ffcf33', textColor: '#e23a2c', rot: o.dir * 0.2, seed: 3 });
+    drawBurst(ctx, mx, my, 46 * s * (1 - o.t), o.office ? '嗶！' : 'BANG!', { fill: '#ffcf33', textColor: '#e23a2c', rot: o.dir * 0.2, seed: 3 });
   }
-  if (o.state === 'shot' && o.t >= 0.25 && o.t < 1.6) {
+  if (o.state === 'shot' && o.t >= 0.25 && o.t < 1.6 && !o.office) {
     // 煙
     ctx.save();
     ctx.globalAlpha = Math.max(0, 0.8 - (o.t - 0.25));
@@ -195,7 +335,7 @@ export function drawShotLabel(ctx, x, y, text, { fill = '#fbf1d8', color = INK, 
   ctx.restore();
 }
 
-export function drawDrawThumb(canvas, { chibis = [] } = {}) {
+export function drawDrawThumb(canvas, { chibis = [], scene = 'office' } = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return false;
@@ -205,9 +345,10 @@ export function drawDrawThumb(canvas, { chibis = [] } = {}) {
   // 以街道高度為準：很扁的預覽框（等候室）也看得到兩個槍手
   const s = Math.max(w / SCENE_W, Math.min(h / 430, h / SCENE_H * 1.6));
   ctx.setTransform(s * dpr, 0, 0, s * dpr, (w / 2 - 800 * s) * dpr, (h * 0.8 - GROUND_Y * s) * dpr);
-  drawTown(ctx);
+  const office = scene === 'office';
+  if (office) drawOfficeLobby(ctx); else drawTown(ctx);
   const [a = 'cat', b = 'dog'] = chibis;
-  drawGunslinger(ctx, { x: 560, chara: a, color: '#e23a2c', dir: 1, scale: 1.25, state: 'shot', t: 0.1 }, 0);
-  drawGunslinger(ctx, { x: 1040, chara: b, color: '#2a5db0', dir: -1, scale: 1.25, state: 'hit', t: 0.5 }, 0);
+  drawGunslinger(ctx, { x: 560, chara: a, color: '#e23a2c', dir: 1, scale: 1.25, state: 'shot', t: 0.1, office }, 0);
+  drawGunslinger(ctx, { x: 1040, chara: b, color: '#2a5db0', dir: -1, scale: 1.25, state: 'hit', t: 0.5, office }, 0);
   return true;
 }

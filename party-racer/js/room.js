@@ -7,6 +7,7 @@ import { createHost, passthroughQuery } from './net.js';
 import { CHARACTERS, isChara, randomChara, charaImg } from './characters.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { BOT_LEVELS, DEFAULT_LV } from './botlevel.js';
+import { showOpening, OFFICE_V } from './office.js';
 
 const $ = (id) => document.getElementById(id);
 const HEARTBEAT_TIMEOUT = 7000;   // 這麼久沒收到手機訊息就當斷線
@@ -60,7 +61,7 @@ export function createRoom(opts) {
   room.sendTo = (id, msg) => { const p = S.players.get(id); if (p && p.link) p.link.send(msg); };
 
   room.saveSettings = () => {
-    try { localStorage.setItem(opts.storageKey, JSON.stringify({ ...(opts.saveSettings ? opts.saveSettings() : {}), bots: S.botWanted, lv: S.botLevel })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(opts.storageKey, JSON.stringify({ ...(opts.saveSettings ? opts.saveSettings() : {}), bots: S.botWanted, lv: S.botLevel, officeV: OFFICE_V })); } catch (e) { /* ignore */ }
   };
 
   // ── 連線 ──
@@ -268,7 +269,20 @@ export function createRoom(opts) {
       if (e.target.closest('.slot.empty')) room.setBots(S.botCount + 1);
       else if (e.target.closest('.slot-badge.bot')) room.setBots(S.botCount - 1);
     });
-    $('start-btn').onclick = () => { unlockAudio(); keepAwake(); opts.start(); };
+    // 開場漫畫：這一場在公司的哪個角落、為什麼翹班。在等候室上面演完（或點一下跳過）才開賽，不會蓋住場地
+    let intro = false;
+    $('start-btn').onclick = () => {
+      unlockAudio(); keepAwake();
+      if (intro || S.phase !== 'lobby') return;
+      const go = () => { intro = false; if (S.phase === 'lobby') opts.start(); };
+      intro = !!showOpening(opts.game, {
+        venue: opts.venue ? opts.venue() : null,
+        charas: [...room.humans(), ...S.bots].map((p) => p.chara),
+        img: (id) => charaImg(id, 'sprite'),
+        onDone: go,
+      });
+      if (!intro) go();
+    };
 
     const fs = $('fs-btn');
     if (!document.documentElement.requestFullscreen) fs.classList.add('hidden');

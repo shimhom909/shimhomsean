@@ -5,8 +5,9 @@ import { WORLD_W, WORLD_H, FIELD, GOAL, MID, SOC, TEAMS, PITCHES } from './socce
 import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea } from './sprites.js';
 import { attacking } from './moves.js';
 
-// 三種球場的配色
+// 球場的配色（頂樓天台是辦公室場地，排第一個、預設）
 const PAL = {
+  roof: { stands: '#9a9894', track: '#6d7178', a: '#58a95b', b: '#4d9b51', line: '#fbf1d8', tuft: 'rgba(27,26,31,0.14)', net: '#e9e2cc', crowd: 0 },
   grass: { stands: '#2b2a30', track: '#c8955c', a: '#5caa4c', b: '#4f9a43', line: '#fbf1d8', tuft: 'rgba(27,26,31,0.16)', net: '#e9e2cc', crowd: 1 },
   beach: { stands: '#e3c88c', track: '#d4b16c', a: '#f0dba6', b: '#e8cf92', line: '#2a5db0', tuft: 'rgba(120,80,30,0.3)', net: '#f6efdc', crowd: 0.35 },
   ice: { stands: '#22324a', track: '#eef6fb', a: '#e2f3fa', b: '#d4ebf5', line: '#2a5db0', tuft: 'rgba(42,93,176,0.25)', net: '#eef3f6', crowd: 1 },
@@ -37,6 +38,7 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
   ctx.fillStyle = P.stands;
   ctx.fillRect(-300, -300, WORLD_W + 600, WORLD_H + 600);
   if (theme === 'beach') drawBeachSurround(ctx, rand);
+  if (theme === 'roof') drawRoofSurround(ctx);
   const crowd = ['#e23a2c', '#2a5db0', '#ffcf33', '#fbf1d8', '#3fa34d', '#f5891f'];
   for (let y = -280; y < WORLD_H + 280; y += 15) {
     for (let x = -280 + ((y / 15) % 2) * 7; x < WORLD_W + 280; x += 15) {
@@ -60,6 +62,7 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
   ctx.fillStyle = P.track;
   ctx.strokeStyle = INK; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.roundRect(FIELD.l - 44, FIELD.t - 34, FIELD.r - FIELD.l + 88, FIELD.b - FIELD.t + 68, FIELD.corner + 30); ctx.fill(); ctx.stroke();
+  if (theme === 'roof') drawRoofFence(ctx);
   if (theme === 'ice') {
     // 雪堆的鼓起
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(27,26,31,0.45)'; ctx.lineWidth = 2;
@@ -74,7 +77,14 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
     ctx.fillStyle = i % 2 ? P.b : P.a;
     ctx.fillRect(x, FIELD.t, 104, FIELD.b - FIELD.t);
   }
-  if (theme === 'grass') {
+  if (theme === 'roof') {
+    // 人工草皮：細細的草＋黑色橡膠粒、幾塊磨禿的地方
+    ctx.fillStyle = 'rgba(27,26,31,0.22)';
+    for (let i = 0; i < 900; i++) ctx.fillRect(FIELD.l + rand() * (FIELD.r - FIELD.l), FIELD.t + rand() * (FIELD.b - FIELD.t), 2, 2);
+    ctx.fillStyle = 'rgba(200,230,160,0.35)';
+    for (const [x, y, r] of [[MID.x, MID.y, 60], [FIELD.l + 120, MID.y, 50], [FIELD.r - 120, MID.y, 50]]) { ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.7, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (theme === 'grass' || theme === 'roof') {
     ctx.strokeStyle = P.tuft; ctx.lineWidth = 1.3;
     for (let i = 0; i < 260; i++) {
       const x = FIELD.l + rand() * (FIELD.r - FIELD.l), y = FIELD.t + rand() * (FIELD.b - FIELD.t);
@@ -165,6 +175,72 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
     }
   }
   ctx.restore();
+}
+
+// 頂樓天台外圍（從上往下看）：水泥地磚、排水溝、四個角落的冷氣室外機、水塔
+function drawRoofSurround(ctx) {
+  ctx.strokeStyle = 'rgba(60,60,60,0.25)'; ctx.lineWidth = 2;
+  for (let x = -300; x < WORLD_W + 300; x += 80) { ctx.beginPath(); ctx.moveTo(x, -300); ctx.lineTo(x, WORLD_H + 300); ctx.stroke(); }
+  for (let y = -300; y < WORLD_H + 300; y += 80) { ctx.beginPath(); ctx.moveTo(-300, y); ctx.lineTo(WORLD_W + 300, y); ctx.stroke(); }
+  // 水漬
+  ctx.fillStyle = 'rgba(70,70,80,0.12)';
+  for (const [x, y, r] of [[-60, 120, 90], [WORLD_W + 50, 760, 110], [400, WORLD_H + 60, 80], [1250, -50, 90]]) { ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0.3, 0, Math.PI * 2); ctx.fill(); }
+  // 冷氣室外機（上視：方塊＋風扇）
+  const ac = (x, y) => {
+    ctx.fillStyle = '#d5d8dc'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(x - 46, y - 34, 92, 68, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3a3f47';
+    ctx.beginPath(); ctx.arc(x - 12, y, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#8a9099'; ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.lineTo(x - 12 + Math.cos(a) * 20, y + Math.sin(a) * 20); ctx.stroke(); }
+    ctx.fillStyle = '#b9bec5'; ctx.fillRect(x + 18, y - 24, 20, 48);
+  };
+  ac(-8, -10); ac(WORLD_W + 8, -10); ac(-8, WORLD_H + 10); ac(WORLD_W + 8, WORLD_H + 10);
+  // 水塔（上視：圓形）
+  for (const [x, y] of [[-120, WORLD_H / 2], [WORLD_W + 120, WORLD_H / 2]]) {
+    ctx.fillStyle = '#4f8fc0'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x, y, 70, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y, 46, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+// 頂樓的鐵絲網＋場邊（長椅上的便當、毛巾、地上漆的 RF）
+function drawRoofFence(ctx) {
+  const x0 = FIELD.l - 44, y0 = FIELD.t - 34, w = FIELD.r - FIELD.l + 88, h = FIELD.b - FIELD.t + 68, r = FIELD.corner + 30;
+  // 地上漆的字
+  ctx.save();
+  ctx.fillStyle = 'rgba(251,241,216,0.55)'; ctx.font = '900 22px system-ui, "PingFang TC", "Noto Sans TC", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('RF 頂樓天台・午休 12:00–13:00', MID.x, FIELD.t - 17);
+  ctx.restore();
+  // 長椅＋便當、水壺、毛巾（下方場邊）
+  const bench = (bx, by) => {
+    ctx.fillStyle = '#9a6a3a'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.fillRect(bx - 110, by - 10, 220, 20); ctx.strokeRect(bx - 110, by - 10, 220, 20);
+    ctx.strokeStyle = 'rgba(27,26,31,0.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(bx - 110, by); ctx.lineTo(bx + 110, by); ctx.stroke();
+    const items = [['#e23a2c', 26, 16], ['#ffcf33', 26, 16], ['#2fb3d9', 10, 10], ['#fbf1d8', 34, 12]];
+    items.forEach(([c, iw, ih], i) => { ctx.fillStyle = c; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.fillRect(bx - 80 + i * 48, by - ih / 2, iw, ih); ctx.strokeRect(bx - 80 + i * 48, by - ih / 2, iw, ih); });
+  };
+  bench(MID.x - 380, FIELD.b + 18);
+  bench(MID.x + 380, FIELD.b + 18);
+  // 鐵絲網：外緣一圈菱形網＋柱子
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x0 - 10, y0 - 10, w + 20, h + 20, r + 10); ctx.roundRect(x0 + 4, y0 + 4, w - 8, h - 8, r - 4); ctx.clip('evenodd');
+  ctx.strokeStyle = 'rgba(200,205,212,0.9)'; ctx.lineWidth = 1.5;
+  for (let k = -WORLD_H; k < WORLD_W + WORLD_H; k += 12) {
+    ctx.beginPath(); ctx.moveTo(k, -60); ctx.lineTo(k + WORLD_H + 120, WORLD_H + 60); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(k, WORLD_H + 60); ctx.lineTo(k + WORLD_H + 120, -60); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(x0 - 10, y0 - 10, w + 20, h + 20, r + 10); ctx.stroke();
+  ctx.fillStyle = '#c9ced8';
+  const posts = [];
+  for (let x = x0 + r; x <= x0 + w - r; x += 140) posts.push([x, y0 - 3], [x, y0 + h + 3]);
+  for (let y = y0 + r; y <= y0 + h - r; y += 140) posts.push([x0 - 3, y], [x0 + w + 3, y]);
+  for (const [px, py] of posts) { ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
 }
 
 // 沙灘球場外圍：上方是海、四周有遮陽傘和浴巾
