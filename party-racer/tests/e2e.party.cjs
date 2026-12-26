@@ -92,6 +92,23 @@ function check(cond, msg) {
       check(true, '摔角：手機按衝撞，主機收到');
       await phone.waitForFunction(() => /ROUND/.test(document.getElementById('k-stat').textContent));
       check(true, '摔角：手機顯示回合數');
+      // 被逼到繩邊：手機提醒「搖桿往中間推＝撐住」，推了就撐住，提示換成「對方衝過來按衝撞＝反摔」
+      const pin = () => host.evaluate(() => {
+        const m = window.__host.match, me = m.players.find((p) => !p.bot);
+        m.players.forEach((p, i) => { if (p.bot) { p.x = 800 - 150 + i * 60; p.y = 445 + 200; p.vx = p.vy = 0; p.brain = null; p.dashCd = 9; } });
+        me.x = 800 + 290 - 34 - 2; me.y = 445; me.vx = me.vy = 0;
+        return me.alive && !me.falling;
+      });
+      if (await pin()) {
+        await phone.waitForFunction(() => /背靠繩子/.test(document.getElementById('k-score').textContent), null, { timeout: 3000 });
+        check(true, '摔角：背靠繩子時手機提醒「搖桿往台中間推＝撐住」');
+        await phone.keyboard.down('KeyA');
+        await host.waitForFunction(() => { const m = window.__host.match, me = m.players.find((p) => !p.bot); me.x = 800 + 290 - 34 - 2; me.vx = 0; return me.brace; }, null, { timeout: 3000 });
+        check(true, '摔角：搖桿往台中間推，主機上變成撐住');
+        await phone.waitForFunction(() => /撐住中/.test(document.getElementById('k-score').textContent), null, { timeout: 3000 });
+        await phone.keyboard.up('KeyA');
+        check(true, '摔角：撐住時手機提示換成「對方衝過來按衝撞＝反摔」');
+      } else check(true, '摔角：（這回合已經被丟出去，略過繩邊提示檢查）');
       await finish('摔角', host, phone, async () => {
         check(/回合/.test(await phone.textContent('#r-sub')), '摔角：手機結果顯示拿下幾回合');
       });

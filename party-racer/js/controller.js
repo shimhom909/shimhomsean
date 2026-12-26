@@ -1409,11 +1409,13 @@ function onStickStatus(m) {
     push.style.setProperty('--charge', 1 - m.dash);
     push.classList.toggle('full', m.dash <= 0);
     $('k-stat').textContent = `ROUND ${m.rd}/${m.R}`;
-    const pw = { giant: '💪 變大中', energy: '⚡ 連續衝撞', chair: '🪑 拿著鐵椅', banana: '🍌 滑倒了' }[m.pw];
+    const pw = { giant: '💪 變大中', energy: '⚡ 連續衝撞', chair: '🪑 拿著鐵椅', banana: '🍌 滑倒了', stun: '😵 被反摔了' }[m.pw];
     const held = { giant: '💪', energy: '⚡', chair: '🪑' }[m.pw];
     padFace($('k-face'), !!held && !!m.up, held || '');
     $('k-score').innerHTML = `<span class="ks-pts">★ ${m.pts}</span><span>丟出 ${m.ko} 人</span><span>台上 ${m.left} 人</span>` +
-      (pw ? `<span class="ks-pw ${m.pw}">${pw}</span>` : '') + (m.wd ? `<span class="ks-wind">強風 ${m.wd}</span>` : '');
+      (pw ? `<span class="ks-pw ${m.pw}">${pw}</span>` : '') + (m.wd ? `<span class="ks-wind">強風 ${m.wd}</span>` : '') +
+      // 被逼到繩邊時提醒反制：搖桿往中間推＝撐住；對方衝過來按衝撞＝反摔
+      (m.up && m.nr && m.ph === 'run' ? `<span class="ks-tip rope${m.br ? ' on' : ''}">${m.br ? '🛡️ 撐住中！對方衝過來時按「衝撞」＝反摔' : '⚠️ 背靠繩子！搖桿往台中間推＝撐住'}</span>` : '');
     const out = $('k-out');
     $('k-out-title').textContent = '被丟出場外了！';
     out.classList.toggle('hidden', !!m.up || m.ph === 'count');
@@ -2058,6 +2060,10 @@ function onFx(m) {
       if (inPad()) flashMsg(game === 'racer' ? 'GO!' : game === 'soccer' ? '開球！' : game === 'raft' ? '出發！' : '開打！', msgId);
       break;
     case 'bump': vibrate(Math.min(80, 15 + (m.p || 0) / 4)); break;
+    // 摔角：撐住、反摔、被反摔
+    case 'brace': vibrate([20, 20, 40]); if (current === 'c-stick') flashMsg('撐住！', 'k-msg'); break;
+    case 'counter': vibrate([40, 30, 80]); if (current === 'c-stick') flashMsg(`反摔 ${m.name}！`, 'k-msg'); break;
+    case 'reversed': vibrate([80, 40, 80]); if (current === 'c-stick') flashMsg('😵 被反摔了！', 'k-msg'); break;
     case 'lap':
       vibrate([40, 40, 40]);
       if (current === 'c-pad' && !$('pad-msg').classList.contains('warn')) flashMsg(m.final ? '最後一圈！' : `LAP ${m.lap}`);

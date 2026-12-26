@@ -78,6 +78,99 @@ test('摔角：慢慢撞上圍繩會被彈回來，撞得快一點會「彈繩�
   assert.ok(rope && rope.side === 'n' && rope.run, '回報撞到哪一邊的繩子');
 });
 
+// 擺好兩個人：B 背靠右邊的繩子，A 在 B 左邊 gap 的地方往右衝撞（貼身 gap 小、助跑 gap 大）
+function ropeHit(m, { gap, brace }) {
+  const [a, b] = m.players;
+  const lim = RING.half - SUMO.radius;
+  b.x = CENTER.x + lim - 1; b.y = CENTER.y; b.vx = b.vy = 0;
+  a.x = b.x - SUMO.radius * 2 - gap; a.y = CENTER.y; a.vx = a.vy = 0;
+  a.dashCd = 0; a.dashHeld = false; b.dashCd = 0; b.dashHeld = false;
+  m.setInput('p1', brace ? { mx: -1, my: 0 } : { mx: 0, my: 0 });
+  m.setInput('p0', { mx: 1, my: 0, d: 1 });
+  m.drainEvents();
+  const evs = [];
+  for (let i = 0; i < 90; i++) {
+    m.step(1 / 60);
+    if (i === 1) m.setInput('p0', { mx: 0, my: 0, d: 0 });
+    evs.push(...m.drainEvents());
+    if (evs.some((e) => e.type === 'out')) break;
+  }
+  return evs;
+}
+
+test('摔角：被逼到繩邊時把搖桿往中間推＝撐住，貼身衝撞撞不出去，還會彈繩衝撞撞回去', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(11), items: false });
+  steps(m, SUMO.countdown + 0.05);
+  const [, b] = m.players;
+  // 沒撐：貼身衝撞也會被撞出去
+  const loose = ropeHit(m, { gap: 2, brace: false });
+  assert.ok(loose.some((e) => e.type === 'out' && e.id === 'p1'), '沒撐住會被撞出場外');
+  // 新的一回合、繩子還很緊：撐住就撐得住
+  steps(m, SUMO.fallTime + SUMO.roundEnd + SUMO.countdown + 0.2);
+  assert.equal(m.state, 'fight');
+  m.setInput('p1', { mx: -1, my: 0 });
+  b.x = CENTER.x + RING.half - SUMO.radius - 1; b.y = CENTER.y;
+  m.step(1 / 60);
+  assert.ok(b.brace, '背靠繩子、搖桿往中間推＝撐住');
+  const held = ropeHit(m, { gap: 2, brace: true });
+  assert.ok(!held.some((e) => e.type === 'out'), '撐住了，貼身衝撞撞不出去');
+  assert.ok(held.some((e) => e.type === 'brace' && e.id === 'p1'), '有「撐住」事件');
+  assert.ok(held.some((e) => e.type === 'rope' && e.id === 'p1' && e.run), '撐住後彈繩衝撞撞回去');
+  assert.ok(b.alive && !b.falling);
+  assert.ok(b.braces >= 1);
+});
+
+test('摔角：撞撐住的人要助跑才有全力，貼身原地衝撞力道比較小；沒撐住就是全力', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(12), items: false });
+  steps(m, SUMO.countdown + 0.05);
+  const [a, b] = m.players;
+  const lim = RING.half - SUMO.radius;
+  let braced = true;
+  const push = (age, bx = CENTER.x + lim - 5) => {
+    a.x = bx - 60; a.y = CENTER.y; b.x = bx; b.y = CENTER.y;
+    a.vx = SUMO.dashSpeed; a.vy = 0; b.vx = b.vy = 0; a.dashT = 0.1; b.dashT = 0; a.dashAge = age; a.fromRope = false;
+    b.brace = braced; a.chairUntil = -99;
+    m.collide();
+    return b.vx;
+  };
+  const near = push(0), far = push(SUMO.runUp);
+  assert.ok(far > near + 100, `助跑撞得比較遠（${near.toFixed(0)} → ${far.toFixed(0)}）`);
+  braced = false;
+  const farLoose = push(SUMO.runUp), nearLoose = push(0);
+  assert.ok(Math.abs(nearLoose - farLoose) < 1, `沒撐住：貼身衝撞一樣是全力（${nearLoose.toFixed(0)}）`);
+  assert.ok(nearLoose > far, '沒撐住比撐住飛得遠');
+  assert.equal(m.dashPower({ dashAge: 0 }), SUMO.pointBlank);
+  assert.equal(m.dashPower({ dashAge: 1 }), 1);
+});
+
+test('摔角：背靠繩子時對方衝過來，你也衝撞迎上去＝反摔，把他摔回去暈一下', () => {
+  const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(13), items: false });
+  steps(m, SUMO.countdown + 0.05);
+  const [a, b] = m.players;
+  const lim = RING.half - SUMO.radius;
+  b.x = CENTER.x + lim - 10; b.y = CENTER.y; b.vx = b.vy = 0;
+  a.x = b.x - 190; a.y = CENTER.y; a.vx = a.vy = 0;
+  a.dashCd = b.dashCd = 0;
+  m.setInput('p0', { mx: 1, my: 0, d: 1 });       // A 衝過去
+  m.step(1 / 60);
+  m.setInput('p0', { mx: 0, my: 0, d: 0 });
+  m.setInput('p1', { mx: -1, my: 0, d: 1 });      // B 從繩邊迎上去
+  const evs = [];
+  for (let i = 0; i < 20; i++) { m.step(1 / 60); evs.push(...m.drainEvents()); if (i === 1) m.setInput('p1', { mx: 0, my: 0, d: 0 }); }
+  const c = evs.find((e) => e.type === 'counter');
+  assert.ok(c && c.id === 'p1' && c.v === 'p0', '反摔成功');
+  assert.ok(a.stunT > 0, 'A 被摔得暈頭轉向');
+  assert.ok(a.vx < -200, `A 往回飛（${a.vx.toFixed(0)}）`);
+  assert.ok(b.alive && !b.falling, 'B 沒被撞出去');
+  assert.ok(b.dashCd <= SUMO.counterCd, 'B 的衝撞馬上可以再用');
+  assert.equal(b.counters, 1);
+  // 暈的時候推搖桿、按衝撞都沒用
+  m.setInput('p0', { mx: 1, my: 0, d: 1 });
+  const before = a.dashT;
+  m.step(1 / 60);
+  assert.equal(a.dashT, before, '暈的時候不能衝撞');
+});
+
 test('摔角：打越久繩子越鬆，翻出去需要的速度越低，但永遠比走路快', () => {
   const m = new SumoMatch(STAGES[0], people(2), 3, { rand: rng(3) });
   assert.equal(m.ejectSpeed(0), SUMO.eject0);

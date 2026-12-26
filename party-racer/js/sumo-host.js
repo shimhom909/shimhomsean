@@ -175,6 +175,35 @@ function handleEvents() {
         fx.shake(10, 0.3);
         sfx.bump();
         break;
+      case 'brace': {
+        // 背靠繩子撐住了：繩子大力晃一下、跳「撐住！」
+        fx.float(e.x, e.y - 120, '撐住！', { size: 24, color: '#ffcf33', life: 0.8, rise: 36 });
+        fx.ring(e.x, e.y + 8, { r0: 20, r1: 64, life: 0.3, w: 4, flat: 0.45, color: '#ffcf33' });
+        const p = byId(e.id);
+        if (p) quips.say(p.id, p.chara, 'special', { chance: 0.25 });
+        room.sendTo(e.id, { t: 'fx', k: 'brace' });
+        break;
+      }
+      case 'counter': {
+        // 反摔：從繩邊迎上去把衝過來的人摔回去
+        const w = byId(e.id), l = byId(e.v);
+        if (w && l) {
+          const a = Math.atan2(l.y - w.y, l.x - w.x);
+          const g = wrestlerGrip(w, a);
+          markAttack('sumo' + w.id);
+          playMove(fx, w.chara, g.x, g.y, a, { scale: 1.3, big: true });
+          quips.say(w.id, w.chara, 'special', { chance: 0.7 });
+          if (!w.bot || !l.bot) toast(`${w.name} 反摔 ${l.name}！`, w.color);
+        }
+        fx.pop(e.x, e.y - 30, 'REVERSAL!', { r: 56, fill: '#7ef0ff', color: '#1b1a1f', life: 0.9, dy: -70 });
+        fx.float(e.x, e.y - 150, '反摔！', { size: 30, color: '#ffcf33', life: 1.1 });
+        fx.sparks(e.x, e.y - 40, { n: 16, speed: 460, color: '#7ef0ff' });
+        fx.shake(9, 0.28);
+        sfx.bump();
+        room.sendTo(e.id, { t: 'fx', k: 'counter', name: l ? l.name : '' });
+        room.sendTo(e.v, { t: 'fx', k: 'reversed', name: w ? w.name : '' });
+        break;
+      }
       case 'loose':
         banner('繩子變鬆了！撞得夠快就會翻出場外');
         break;
@@ -401,7 +430,9 @@ function sendStatus(now) {
       rd: m.round, R: m.rounds, pts: p.pts, ko: p.ko, rk: i + 1, n: order.length,
       up: p.alive && !p.falling ? 1 : 0, left,
       dash: Math.round((p.dashCd / SUMO.dashCd) * 100) / 100,
-      pw: m.time < p.giantUntil ? 'giant' : m.time < p.chairUntil ? 'chair' : m.time < p.energyUntil ? 'energy' : p.slipT > 0 ? 'banana' : '',
+      pw: p.stunT > 0 ? 'stun' : m.time < p.giantUntil ? 'giant' : m.time < p.chairUntil ? 'chair' : m.time < p.energyUntil ? 'energy' : p.slipT > 0 ? 'banana' : '',
+      // 靠繩提示：nr 背靠繩子、br 撐住中
+      nr: p.alive && !p.falling && m.ropeNear(p, SUMO.counterZone).length ? 1 : 0, br: p.brace ? 1 : 0,
       wd: m.wind && m.wind.phase !== 'calm' ? arrowOf(m.wind.a) : '',
     });
   });

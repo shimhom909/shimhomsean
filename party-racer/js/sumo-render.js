@@ -1262,7 +1262,12 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
     drawSpeedLines(ctx, p.x, p.y - 30 - z, p.vx, p.vy, 60, 3, 22);
   } else if (p.slipT > 0) {
     rot = Math.sin(time * 26) * 0.5;               // 踩到香蕉皮：手腳亂揮
+  } else if (p.stunT > 0) {
+    rot = Math.sin(time * 18) * 0.28;              // 被反摔：暈頭轉向
+  } else if (p.brace) {
+    rot = -p.braceNx * 0.16;                       // 撐繩：身體往台中間壓
   }
+  if (p.brace && !p.falling) braceMarks(ctx, p, time, big);
   if (p.dashT > 0 && !p.falling) drawSpeedLines(ctx, p.x, p.y - 30 * big, p.vx, p.vy, 54 * big, 3, 20 * big);
   // 蛋白粉快結束時閃一閃
   const blink = fx.giant > 0 && fx.giant < 1.2 && Math.sin(time * 30) > 0;
@@ -1278,13 +1283,36 @@ export function drawSumoFighter(ctx, p, time, fx = {}) {
     pose: holding ? 'hold' : 'sprite', key: 'sumo' + p.id,
   });
   if (!p.falling && fx.chair > 0) heldChair(ctx, p.x, p.y - H * 0.98 - 6, time, Math.cos(p.face) < -0.1);
-  if (!p.falling && p.slipT > 0) {
+  if (!p.falling && (p.slipT > 0 || p.stunT > 0)) {
     for (let k = 0; k < 3; k++) {
       const a = time * 7 + (k / 3) * Math.PI * 2;
       star(ctx, p.x + Math.cos(a) * 26, p.y - H * 0.95 + Math.sin(a) * 7, 7, '#ffcf33');
     }
   }
   return H;
+}
+
+// 撐繩：背後（繩子那一側）兩道黃色的用力弧線＋腳邊的小煙塵，表示抓著繩子撐住
+function braceMarks(ctx, p, time, big) {
+  const nx = p.braceNx, ny = p.braceNy;
+  const cx = p.x + nx * 30 * big, cy = p.y - 22 * big + ny * 14 * big;
+  const a = Math.atan2(ny * 0.5, nx);
+  const w = 1 + Math.sin(time * 20) * 0.08;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 2; k++) {
+    const r = (20 + k * 13) * big * w;
+    ctx.strokeStyle = '#1b1a1f'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(cx, cy, r, a - 0.8, a + 0.8); ctx.stroke();
+    ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(cx, cy, r, a - 0.8, a + 0.8); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(200,190,170,.55)';
+  for (let k = 0; k < 3; k++) {
+    const t = (time * 3 + k / 3) % 1;
+    ctx.beginPath(); ctx.arc(p.x - nx * (10 + t * 26) + (k - 1) * 9, p.y + 12 - t * 6, 4 + t * 4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // 被丟出場外：躺在場邊，頭上小鳥轉圈、腳邊插一支投降白旗（泡泡池裡套著救生圈、只露出上半身）

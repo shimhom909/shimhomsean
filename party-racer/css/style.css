@@ -1713,6 +1713,8 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .k-score .ks-sp.full { background: var(--red) !important; color: var(--yellow); animation: boost-ready .7s ease-in-out infinite; }
 .k-score .ks-sp.full i { display: none; }
 .k-score .ks-tip.zz { background: #c9a6ff !important; }
+.k-score .ks-tip.rope { background: #ffd0c4 !important; animation: pulse .8s infinite; }
+.k-score .ks-tip.rope.on { background: var(--yellow) !important; animation: none; }
 #c-stick.dodge.holding .pbtn.kick.sp { box-shadow: 0 0 0 4px var(--yellow), 0 0 18px 6px rgba(255, 207, 51, .8), 3px 5px 0 var(--ink); }
 #c-stick.dodge.holding .pbtn.kick.sp.max { background: linear-gradient(135deg, #ffcf33, #f5891f 50%, #e23a2c); }
 
