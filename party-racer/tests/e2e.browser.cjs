@@ -148,7 +148,7 @@ function check(cond, msg) {
       return n > 200;
     }, null, { timeout: 4000 });
     check(true, '手機小地圖畫出賽道（向主機要了賽道形狀）');
-    // 方向盤：碰左邊轉左、越靠中間轉越少
+    // 搖桿（預設）：推到左邊打滿、靠中間轉一點、放開回正
     const st = await (await a.$('#steer')).boundingBox();
     await a.mouse.move(st.x + st.width * 0.08, st.y + st.height / 2);
     await a.mouse.down();
@@ -160,7 +160,28 @@ function check(cond, msg) {
     await a.mouse.up();
     await host.waitForTimeout(250);
     const sZero = await host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
-    check(sFull === -1 && sPart < 0 && sPart > -1 && sZero === 0, `方向盤：最左打滿、靠中間轉一點、放開回正（${sFull}, ${sPart}, ${sZero}）`);
+    check(sFull === -1 && sPart < 0 && sPart > -1 && sZero === 0, `搖桿：最左打滿、靠中間轉一點、放開回正（${sFull}, ${sPart}, ${sZero}）`);
+    check(await a.evaluate(() => /倒車/.test(document.getElementById('btn-brake').textContent)), '煞車鍵改成「倒車」');
+    // 方向盤模式：按右上角切換，抓著方向盤繞圈轉（順時針＝右轉），放開自己回正
+    await a.click('#steer-btn');
+    check(await a.evaluate(() => document.getElementById('steer').classList.contains('mode-wheel') && /方向盤/.test(document.getElementById('steer-btn').textContent)), '按右上角切換成方向盤模式');
+    const sOf = () => host.evaluate(() => window.__host.race.cars.find((x) => x.name === '阿明').input.s);
+    const wcx = st.x + st.width / 2, wcy = st.y + st.height / 2, wr = Math.min(st.width, st.height) * 0.32;
+    const turnTo = async (from, to) => { for (let k = 1; k <= 8; k++) { const t = from + (to - from) * k / 8; await a.mouse.move(wcx + wr * Math.cos(t), wcy + wr * Math.sin(t)); } };
+    await a.mouse.move(wcx, wcy - wr);
+    await a.mouse.down();
+    await turnTo(-Math.PI / 2, 0);              // 12 點 → 3 點：順時針 90°
+    await host.waitForTimeout(250);
+    const wRight = await sOf();
+    await turnTo(0, -Math.PI);                  // 3 點 → 經過 12 點 → 9 點：逆時針 180°
+    await host.waitForTimeout(250);
+    const wLeft = await sOf();
+    await a.mouse.up();
+    await host.waitForTimeout(250);
+    const wZero = await sOf();
+    check(wRight > 0.6 && wRight < 0.9 && wLeft < -0.6 && wLeft > -0.9 && wZero === 0, `方向盤：順時針轉 90° 右轉、再逆時針轉到左邊左轉、放開回正（${wRight}, ${wLeft}, ${wZero}）`);
+    for (let k = 0; k < 3 && !(await a.evaluate(() => document.getElementById('steer').classList.contains('mode-stick'))); k++) { await a.click('#steer-btn'); await a.waitForTimeout(300); }
+    check(await a.evaluate(() => document.getElementById('steer').classList.contains('mode-stick')), '再按幾下切回搖桿');
     check(await a.evaluate(() => document.body.classList.contains('land') && !document.body.classList.contains('rot')), '橫拿：搖桿畫面直接是橫向，不用轉');
 
     // 直拿（或手機鎖定直向）：整個搖桿畫面轉 90°，轉過來橫著拿剛好是正的；手指座標要換算回來

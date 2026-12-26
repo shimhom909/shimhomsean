@@ -814,6 +814,7 @@ function enterPad() {
     $('pad-best').textContent = '–';
     $('pad-name').textContent = name;
     $('wheel-face').innerHTML = charaImg(profile.chara, 'face');
+    $('stick-face').innerHTML = charaImg(profile.chara, 'face');
     setGauge(0);
     showWheel(0);
     $('pad-msg').textContent = '準備…';
@@ -837,7 +838,8 @@ setInterval(() => {
 
 function releaseAll() {
   steerTouches.clear();
-  for (const h of steerEl.children) h.classList.remove('active');
+  wheelGrip.clear();
+  steerEl.classList.remove('held');
   for (const b of holdButtons) { b.touches.clear(); b.el.classList.remove('active'); }
   for (const s of sticks) s.reset();
   for (const id of ['btn-dash', 'btn-push', 'btn-kick']) $(id).classList.remove('active');
@@ -885,67 +887,123 @@ function flushInput() {
   send({ t: 'in', s: input.s, g: input.g, b: input.b, n: input.n, it: input.it });
 }
 
-// 方向區：手指離中間越遠轉越多（到半邊的一半就打滿），可以直接滑過去換邊；
-// 開了「體感」時沒碰方向區就用手機的傾斜角度。
+// 方向操作有三種（儀表板右上角的按鈕切換，記在這支手機上）：
+//   stick 搖桿：搖桿頭跟著手指左右走，離中間越遠轉越多（推到半邊的一半就打滿），可以直接滑過去換邊
+//   wheel 方向盤：抓著方向盤轉，轉 120° 打滿；放開自己回正
+//   tilt  體感：傾斜手機轉彎（這時碰方向區就照搖桿算）
+const STEER_MODES = ['stick', 'wheel', 'tilt'];
+const STEER_LABEL = { stick: '🕹️ 搖桿', wheel: '🎡 方向盤', tilt: '📱 體感' };
+const STEER_HINT = { stick: '左右推搖桿轉彎', wheel: '抓著方向盤轉', tilt: '傾斜手機轉彎' };
+const WHEEL_LOCK = 120;                 // 方向盤轉幾度算打滿
 const steerEl = $('steer');
-const steerHalves = [...steerEl.querySelectorAll('.steer-half')];
-const steerTouches = new Map();
-function steerVal(e) {
+const steerTouches = new Map();         // pointerId → 方向值（-1~1）
+const wheelGrip = new Map();            // 方向盤模式：pointerId → { a: 上一次的角度, w: 目前方向盤角度 }
+let steerMode = 'stick';
+try { const m = localStorage.getItem('pr-steer'); if (m === 'wheel') steerMode = m; } catch (e) { /* ignore */ }
+const q05 = (v) => (Math.abs(v) < 0.06 ? 0 : Math.round(Math.max(-1, Math.min(1, v)) * 20) / 20);
+// 搖桿：手指離方向區中間多遠
+function stickVal(e) {
   const r = padRect(steerEl), x = padXY(e).x;
   const off = (x - (r.left + r.width / 2)) / (r.width / 2 || 1);
   const v = Math.max(-1, Math.min(1, off / 0.5));
   return Math.abs(v) < 0.1 ? 0 : Math.round(v * 20) / 20;
 }
+// 方向盤：手指繞著方向盤中心轉了多少（一點一點累加，可以超過半圈；太靠近中心時角度不準就不算）
+function wheelAngle(e) {
+  const r = padRect(steerEl), p = padXY(e);
+  const w = $('wheel').getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const dx = p.x - cx, dy = p.y - cy;
+  if (Math.hypot(dx, dy) < Math.max(14, (Math.min(w.width, w.height) || 100) * 0.12)) return null;
+  return Math.atan2(dy, dx) * 180 / Math.PI;
+}
 function showWheel(v) {
-  $('wheel').style.transform = `rotate(${(v * 120).toFixed(1)}deg)`;
-  const d = v < -0.05 ? -1 : v > 0.05 ? 1 : 0;
-  for (const h of steerHalves) h.classList.toggle('active', +h.dataset.dir === d);
+  $('wheel').style.transform = `rotate(${(v * WHEEL_LOCK).toFixed(1)}deg)`;
+  $('stick-knob').style.setProperty('--sx', v.toFixed(3));
+  steerEl.classList.toggle('turning', v !== 0);
 }
 function updateSteer() {
   const vals = [...steerTouches.values()];
   let s = vals.length ? vals[vals.length - 1] : 0;
-  if (!vals.length && tilt.on) s = Math.round(tilt.v * 20) / 20;
+  if (!vals.length && steerMode === 'tilt' && tilt.on) s = Math.round(tilt.v * 20) / 20;
   showWheel(s);
   if (Math.sign(s) !== Math.sign(input.s) && s !== 0 && vals.length) vibrate(8);
   setInput('s', s);
+}
+function steerRelease(id) {
+  wheelGrip.delete(id);
+  if (steerTouches.delete(id)) { steerEl.classList.toggle('held', steerTouches.size > 0); updateSteer(); }
 }
 steerEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try { steerEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   steerTouches.delete(e.pointerId);
-  steerTouches.set(e.pointerId, steerVal(e));
+  if (steerMode === 'wheel') {
+    // 從方向盤現在的角度接著轉（兩隻手輪流抓也不會跳）
+    const cur = steerTouches.size ? [...steerTouches.values()].pop() : 0;
+    wheelGrip.set(e.pointerId, { a: wheelAngle(e), w: cur * WHEEL_LOCK });
+    steerTouches.set(e.pointerId, cur);
+  } else steerTouches.set(e.pointerId, stickVal(e));
+  steerEl.classList.add('held');
   updateSteer();
 });
 steerEl.addEventListener('pointermove', (e) => {
   if (!steerTouches.has(e.pointerId)) return;
-  const d = steerVal(e);
+  let d;
+  const g = wheelGrip.get(e.pointerId);
+  if (g) {
+    const a = wheelAngle(e);
+    if (a === null) return;
+    if (g.a !== null) {
+      let da = a - g.a;
+      if (da > 180) da -= 360; else if (da < -180) da += 360;
+      g.w = Math.max(-WHEEL_LOCK, Math.min(WHEEL_LOCK, g.w + da));
+    }
+    g.a = a;
+    d = q05(g.w / WHEEL_LOCK);
+  } else d = stickVal(e);
   if (steerTouches.get(e.pointerId) !== d) { steerTouches.set(e.pointerId, d); updateSteer(); }
 });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  steerEl.addEventListener(ev, (e) => steerRelease(e.pointerId));
+}
 
 // 體感方向盤：傾斜手機轉彎。感測器很密，最多每 50ms 送一次
 let tiltSentAt = 0, tiltTimer = null;
 const tilt = new Tilt(() => {
-  if (steerTouches.size || current !== 'c-pad') return;
+  if (steerTouches.size || current !== 'c-pad' || steerMode !== 'tilt') return;
   const now = performance.now();
   if (now - tiltSentAt >= 50) { tiltSentAt = now; updateSteer(); }
   else if (!tiltTimer) tiltTimer = setTimeout(() => { tiltTimer = null; tiltSentAt = performance.now(); if (!steerTouches.size) updateSteer(); }, 50);
 }, () => (rot ? (flip ? 270 : 90) : 0));
-function markTilt() {
-  $('tilt-btn').classList.toggle('on', tilt.on);
-  $('tilt-btn').setAttribute('aria-pressed', tilt.on ? 'true' : 'false');
-  $('tilt-hint').classList.toggle('hidden', !tilt.on);
-  $('c-pad').classList.toggle('tilting', tilt.on);
+function markSteer() {
+  const btn = $('steer-btn');
+  btn.textContent = STEER_LABEL[steerMode];
+  btn.classList.toggle('on', steerMode !== 'stick');
+  for (const m of STEER_MODES) steerEl.classList.toggle('mode-' + m, m === steerMode);
+  $('steer-hint').textContent = STEER_HINT[steerMode];
+  $('c-pad').classList.toggle('tilting', steerMode === 'tilt');
 }
-$('tilt-btn').addEventListener('click', async () => {
-  if (tilt.on) { tilt.disable(); markTilt(); flashMsg('觸控方向盤'); return; }
-  const r = await tilt.enable();
-  markTilt();
-  if (r === 'ok') flashMsg('📱 傾斜手機轉彎！');
-  else flashMsg(r === 'denied' ? '沒有感測器權限' : '這支手機不支援');
-});
-for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  steerEl.addEventListener(ev, (e) => { if (steerTouches.delete(e.pointerId)) updateSteer(); });
+let steerSwitching = false;            // 等感測器權限時不要重複切換
+async function setSteerMode(m) {
+  if (steerSwitching) return;
+  steerSwitching = true;
+  try { await applySteerMode(m); } finally { steerSwitching = false; }
 }
+async function applySteerMode(m) {
+  if (m === 'tilt') {
+    const r = await tilt.enable();
+    if (r !== 'ok') { flashMsg(r === 'denied' ? '沒有感測器權限' : '這支手機不支援體感'); m = 'stick'; }
+  } else if (tilt.on) tilt.disable();
+  steerMode = m;
+  for (const id of [...steerTouches.keys()]) steerRelease(id);
+  try { localStorage.setItem('pr-steer', m === 'tilt' ? 'stick' : m); } catch (e) { /* ignore */ }
+  markSteer();
+  updateSteer();
+  flashMsg({ stick: '🕹️ 搖桿', wheel: '🎡 方向盤', tilt: '📱 傾斜手機轉彎！' }[m]);
+}
+$('steer-btn').addEventListener('click', () => setSteerMode(STEER_MODES[(STEER_MODES.indexOf(steerMode) + 1) % STEER_MODES.length]));
+markSteer();
 
 const holdButtons = [];
 function bindHold(el, onChange) {

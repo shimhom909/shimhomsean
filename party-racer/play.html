@@ -119,10 +119,12 @@
 
 <section id="c-pad" class="screen hidden">
   <div class="pad">
-    <!-- 方向盤：手指離中間越遠轉越多，可以直接滑過去換邊；也能切成「體感」傾斜手機轉彎 -->
-    <div id="steer" class="steer">
-      <div class="steer-half" data-dir="-1"><span class="arrow">◀</span></div>
-      <div class="steer-half" data-dir="1"><span class="arrow">▶</span></div>
+    <!-- 方向操作（右上角按鈕切換）：搖桿＝左右推、方向盤＝抓著轉、體感＝傾斜手機 -->
+    <div id="steer" class="steer mode-stick">
+      <div class="stick-rail" aria-hidden="true">
+        <span class="sr-arrow l">◀</span><span class="sr-arrow r">▶</span>
+        <div id="stick-knob" class="stick-knob"><span id="stick-face" class="stick-face"></span></div>
+      </div>
       <div class="wheel-wrap"><div id="wheel" class="wheel">
         <svg viewBox="-60 -60 120 120" aria-hidden="true">
           <circle class="w-rim-ink" r="49"/>
@@ -134,13 +136,13 @@
         </svg>
         <span id="wheel-face" class="wheel-face"></span>
       </div></div>
-      <div id="tilt-hint" class="tilt-hint hidden">傾斜手機轉彎</div>
+      <div id="steer-hint" class="tilt-hint">左右推搖桿轉彎</div>
     </div>
     <!-- 中間的儀表板：名次、圈數、時間、小地圖、轉速表 -->
     <div class="pad-info dash">
       <div class="dash-top">
         <div id="pad-name" class="pad-name"></div>
-        <button id="tilt-btn" class="tilt-btn" type="button" aria-pressed="false">📱 體感</button>
+        <button id="steer-btn" class="tilt-btn" type="button" aria-label="切換方向操作">🕹️ 搖桿</button>
       </div>
       <div class="dash-boxes">
         <div class="dbox"><small>POS</small><b id="pad-pos" class="pad-pos">–</b></div>
@@ -164,7 +166,7 @@
     <div class="pedals">
       <button id="btn-item" class="pbtn item empty" data-sfx="ZAP!"><b id="item-icon" class="it-icon">？</b><span id="item-name">道具</span></button>
       <button id="btn-nitro" class="pbtn nitro" data-sfx="WHOOSH!"><i class="charge"></i><span>氮氣</span></button>
-      <button id="btn-brake" class="pbtn brake" data-sfx="SKREECH!"><span>煞車</span><small>停下後按住＝倒車</small></button>
+      <button id="btn-brake" class="pbtn brake" data-sfx="BEEP!"><span>倒車</span><small>往前開時會先煞住</small></button>
       <button id="btn-gas" class="pbtn gas" data-sfx="VROOM!"><span>油門</span></button>
     </div>
   </div>
