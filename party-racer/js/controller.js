@@ -66,17 +66,17 @@ const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-pok
 const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-raft'];      // 即時操作（一直送搖桿狀態）
 const inPad = () => PADS.includes(current);
 const GAMES = {
-  racer: { name: '派對賽車', flag: 'flag', gear: '車庫' },
-  brawl: { name: '彩彈大亂鬥', flag: 'flag paint', gear: '武器庫' },
-  sumo: { name: '摔角擂台', flag: 'flag sumo' },
-  soccer: { name: '三對三足球', flag: 'flag ball' },
-  dice: { name: '吹牛骰', flag: 'flag die' },
-  spy: { name: '找臥底', flag: 'flag spy' },
-  dodge: { name: '躲避球', flag: 'flag dodge' },
-  draw: { name: '快槍手對決', flag: 'flag draw' },
-  poker: { name: '德州撲克', flag: 'flag poker' },
-  raft: { name: '激流泛舟', flag: 'flag raft' },
-  blackjack: { name: '21 點', flag: 'flag bj' },
+  racer: { name: '下班衝刺賽車', flag: 'flag', gear: '車庫' },
+  brawl: { name: '辦公室彩彈戰', flag: 'flag paint', gear: '武器庫' },
+  sumo: { name: '尾牙摔角大賽', flag: 'flag sumo' },
+  soccer: { name: '頂樓翹班足球', flag: 'flag ball' },
+  dice: { name: '茶水間吹牛骰', flag: 'flag die' },
+  spy: { name: '誰是抓耙子', flag: 'flag spy' },
+  dodge: { name: '甩鍋躲避球', flag: 'flag dodge' },
+  draw: { name: '打卡快槍手', flag: 'flag draw' },
+  poker: { name: '年終德州撲克', flag: 'flag poker' },
+  raft: { name: '員工旅遊泛舟', flag: 'flag raft' },
+  blackjack: { name: '午休 21 點', flag: 'flag bj' },
 };
 
 // 等待、搖桿、結果畫面一律橫向：手機直拿（或鎖定直向）時整個 #stage 轉 90°（CSS 的 body.land.rot），
@@ -2038,12 +2038,12 @@ function waitInfo() {
   if (!lobby) return '';
   if (game === 'sumo' && lobby.stage) return `下一場　<b>${escapeHtml(stageById(lobby.stage).name)}</b>・${lobby.rounds} 回合${lobby.items ? '・有道具' : ''}`;
   if (game === 'soccer' && lobby.minutes) return `下一場　<b>${escapeHtml(pitchById(lobby.pitch).name)}</b>・${lobby.minutes} 分鐘`;
-  if (game === 'dice' && lobby.rounds) return `下一場　<b>吹牛骰</b>・${lobby.rounds} 局`;
-  if (game === 'dodge' && lobby.rounds) return `下一場　<b>躲避球</b>・搶 ${Math.floor(lobby.rounds / 2) + 1} 勝・${lobby.balls} 顆球`;
+  if (game === 'dice' && lobby.rounds) return `下一場　<b>茶水間吹牛骰</b>・${lobby.rounds} 局`;
+  if (game === 'dodge' && lobby.rounds) return `下一場　<b>甩鍋躲避球</b>・搶 ${Math.floor(lobby.rounds / 2) + 1} 勝・${lobby.balls} 顆球`;
   if (game === 'draw' && lobby.mode) return `下一場　<b>${lobby.mode === 'duel' ? '淘汰賽' : '大亂鬥'}</b>${lobby.mode === 'all' ? `・${lobby.rounds} 回合` : ''}${lobby.fakes ? '・有假口令' : ''}`;
-  if (game === 'poker' && lobby.hands) return `下一場　<b>德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
-  if (game === 'raft' && lobby.levelName) return `下一場　<b>激流泛舟</b>・${escapeHtml(lobby.levelName)}`;
-  if (game === 'blackjack' && lobby.rounds) return `下一場　<b>21 點</b>・${lobby.rounds} 局・思考 ${lobby.turn} 秒`;
+  if (game === 'poker' && lobby.hands) return `下一場　<b>年終德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
+  if (game === 'raft' && lobby.levelName) return `下一場　<b>員工旅遊泛舟</b>・${escapeHtml(lobby.levelName)}`;
+  if (game === 'blackjack' && lobby.rounds) return `下一場　<b>午休 21 點</b>・${lobby.rounds} 局・思考 ${lobby.turn} 秒`;
   if (game === 'spy' && lobby.talk) return `下一場　<b>${lobby.deck === 'office' ? '誰是抓耙子' : '找臥底'}</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? (lobby.deck === 'office' ? '・有新人' : '・有白板') : ''}`;
   return '';
 }
