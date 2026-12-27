@@ -325,6 +325,55 @@ test('足球：球整顆過球門線才算進球，進球後重新開球', () =>
   assert.equal(m.state, 'play');
 });
 
+// 擺好一個射門：shooter 站在球後面往 dir 踢；回傳進球事件（沒進回傳 null）
+function soccerShot(m, shooter, x, y, dir) {
+  shooter.x = x; shooter.y = y; shooter.vx = shooter.vy = 0; shooter.kickCd = 0;
+  Object.assign(m.ball, { x: x + dir * (SOC.pr + SOC.br + 4), y, vx: 0, vy: 0 });
+  m.setInput(shooter.id, { mx: dir, my: 0, k: 1 });
+  m.step(1 / 60);
+  m.setInput(shooter.id, { mx: 0, my: 0, k: 0 });
+  let goal = null;
+  for (let i = 0; i < 180 && !goal; i++) { m.step(1 / 60); for (const e of m.drainEvents()) if (e.type === 'goal') goal = e; }
+  return goal;
+}
+
+test('足球：對方射門擦到防守球員身體才進，算射門的人進球（不算烏龍）', () => {
+  const m = new SoccerMatch(people(2), 3, { rand: rng(11), botInput: null });
+  steps(m, SOC.countdown + 0.05);
+  const red = m.players.find((p) => p.team === 'red');
+  const blue = m.players.find((p) => p.team === 'blue');
+  // 藍隊往左（紅隊球門）射，紅隊球員站在球路上偏一點：球擦到他身上還是進了
+  red.x = FIELD.l + 120; red.y = MID.y + 30; red.vx = red.vy = 0;
+  const goal = soccerShot(m, blue, FIELD.l + 380, MID.y, -1);
+  assert.ok(goal, '要進球');
+  assert.equal(goal.team, 'blue');
+  assert.equal(goal.by, blue.id, '算射門的藍隊球員進球');
+  assert.equal(goal.own, false);
+  assert.equal(goal.via, red.id, '記下擦到誰');
+  assert.equal(blue.goals, 1);
+  assert.equal(red.own, 0);
+});
+
+test('足球：自己踢進自家球門、或自己把球帶進自家球門，還是烏龍球', () => {
+  const m = new SoccerMatch(people(2), 3, { rand: rng(12), botInput: null });
+  steps(m, SOC.countdown + 0.05);
+  const red = m.players.find((p) => p.team === 'red');
+  const blue = m.players.find((p) => p.team === 'blue');
+  blue.x = FIELD.r - 100; blue.y = 150;
+  // 紅隊球員往左踢進自家（左邊）球門
+  const g1 = soccerShot(m, red, FIELD.l + 300, MID.y, -1);
+  assert.ok(g1 && g1.team === 'blue' && g1.own && g1.by === red.id, '自己踢進去＝烏龍');
+  assert.equal(red.own, 1);
+  steps(m, SOC.goalPause + SOC.kickoff + 0.2);
+  // 藍隊很久以前踢過球，紅隊球員自己用身體把球帶進自家球門：也是烏龍
+  m.ball.lastKick = { id: blue.id, team: 'blue', t: m.clock - SOC.deflectTime - 1 };
+  red.x = FIELD.l + 60; red.y = MID.y; red.vx = -200; red.vy = 0;
+  Object.assign(m.ball, { x: FIELD.l + 60 - SOC.pr - SOC.br + 2, y: MID.y, vx: -150, vy: 0, lastTouch: red.id, lastTeam: 'red' });
+  let g2 = null;
+  for (let i = 0; i < 120 && !g2; i++) { m.setInput(red.id, { mx: -1, my: 0 }); m.step(1 / 60); for (const e of m.drainEvents()) if (e.type === 'goal') g2 = e; }
+  assert.ok(g2 && g2.own && g2.by === red.id, '自己帶進去＝烏龍');
+});
+
 test('足球：球打在門柱外側不算進球，會彈回場內', () => {
   const m = new SoccerMatch(people(2), 3, { rand: rng(4), botInput: null });
   steps(m, SOC.countdown + 0.05);

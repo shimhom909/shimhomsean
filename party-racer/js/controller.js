@@ -1381,6 +1381,11 @@ function onStickStatus(m) {
   if (current !== 'c-stick') return;
   const push = $('btn-push');
   const msg = $('k-msg');
+  // 分隊的遊戲：搖桿的球換成自己隊伍的顏色
+  const zone = $('stick-solo');
+  const tm = m.g === 'soccer' || m.g === 'dodge' ? m.tm : '';
+  zone.classList.toggle('team-red', tm === 'red');
+  zone.classList.toggle('team-blue', tm === 'blue');
   if (m.g === 'dodge') {
     // 躲避球：按住「丟球」蓄力、放開丟；「接球」在球飛來前一瞬間按
     push.style.setProperty('--charge', 1 - m.cc);
@@ -1424,7 +1429,9 @@ function onStickStatus(m) {
     push.style.setProperty('--charge', 1 - m.dash);
     push.classList.toggle('full', m.dash <= 0);
     const mine = TEAMS[m.tm];
-    $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${mine.name}</b>・進球 ${m.gl}`;
+    // 自己的隊＋往哪邊踢（電視上紅隊在左、往右攻；藍隊在右、往左攻），免得踢烏龍球
+    const atk = m.tm === 'red' ? '往右踢 ➜' : '⬅ 往左踢';
+    $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${mine.name}</b><b class="atk-dir ${m.tm}">${atk}</b>・進球 ${m.gl}`;
     $('k-score').innerHTML = `<span class="sc red${m.tm === 'red' ? ' me' : ''}">紅 ${m.r}</span><b>:</b><span class="sc blue${m.tm === 'blue' ? ' me' : ''}">${m.b} 藍</span><span class="ks-time${m.tl <= 10 && m.ph === 'run' ? ' urgent' : ''}">${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}</span>`;
     $('btn-kick').classList.toggle('ready', !!m.has);
     $('k-out').classList.toggle('hidden', !m.stun);

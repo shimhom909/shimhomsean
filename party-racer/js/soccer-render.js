@@ -1,19 +1,111 @@
 // 三對三足球的繪圖（美漫線稿風）：條紋草皮（冰面）＋場線、斜線網子的球門、網點觀眾席、
-// 黑白足球（火焰射門會著火）、Q 版球員（腳下是隊伍顏色的圈）。
+// 黑白足球（火焰射門會著火）、Q 版球員（腳下是隊伍顏色的圓盤）。
+// 分得清楚哪隊是哪隊、哪個門是誰的（免得一直踢烏龍球）：
+//   左邊是紅隊的半場／紅隊的球門（紅隊往右攻），右邊是藍隊的半場／藍隊的球門（藍隊往左攻）
+//   球門的網子、門柱、門線都是那一隊的顏色，網子上寫「紅隊球門」；自家半場淡淡染色，禁區再深一點
+//   草皮上漆著兩隊的進攻箭頭；每個球員腳下的圓盤、頭上的名牌是隊伍顏色，還有一個指向進攻方向的小箭頭
 
 import { WORLD_W, WORLD_H, FIELD, GOAL, MID, SOC, TEAMS, PITCHES } from './soccer.js';
-import { INK, drawChibi, chibiGrip, drawNameTag, drawSpeedLines, seeded, hatchArea, walkAnim, hurtAnim } from './sprites.js';
+import { INK, FONT, drawChibi, chibiGrip, drawSpeedLines, seeded, hatchArea, walkAnim, hurtAnim } from './sprites.js';
 import { attacking } from './moves.js';
 
 // 球場的配色（頂樓天台是辦公室場地，排第一個、預設）
 const PAL = {
   roof: { stands: '#9a9894', track: '#6d7178', a: '#58a95b', b: '#4d9b51', line: '#fbf1d8', tuft: 'rgba(27,26,31,0.14)', net: '#e9e2cc', crowd: 0 },
   grass: { stands: '#2b2a30', track: '#c8955c', a: '#5caa4c', b: '#4f9a43', line: '#fbf1d8', tuft: 'rgba(27,26,31,0.16)', net: '#e9e2cc', crowd: 1 },
-  ice: { stands: '#22324a', track: '#eef6fb', a: '#e2f3fa', b: '#d4ebf5', line: '#2a5db0', tuft: 'rgba(42,93,176,0.25)', net: '#eef3f6', crowd: 1 },
+  ice: { stands: '#22324a', track: '#eef6fb', a: '#e2f3fa', b: '#d4ebf5', line: '#6f7f90', tuft: 'rgba(80,100,120,0.22)', net: '#eef3f6', crowd: 1 },
 };
 const palOf = (pitch) => PAL[(pitch && pitch.theme) || 'grass'] || PAL.grass;
 
 const SCALE = 0.25;
+
+// 隊伍：守哪個門、往哪邊攻（1＝往右）
+export const HOME_SIDE = { red: -1, blue: 1 };
+export const attackDir = (team) => (team === 'red' ? 1 : -1);
+// 隊伍顏色加透明度
+function tint(team, a) {
+  const c = TEAMS[team].color;
+  const n = parseInt(c.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+// 箭頭（中心 cx,cy；dir 1＝往右；len 全長；w 箭頭頭部的寬）
+function arrowPath(ctx, cx, cy, dir, len, w) {
+  const x0 = cx - (dir * len) / 2, x1 = cx + (dir * len) / 2, xh = x1 - dir * w * 0.9;
+  ctx.beginPath();
+  ctx.moveTo(x0, cy - w * 0.26);
+  ctx.lineTo(xh, cy - w * 0.26);
+  ctx.lineTo(xh, cy - w * 0.62);
+  ctx.lineTo(x1, cy);
+  ctx.lineTo(xh, cy + w * 0.62);
+  ctx.lineTo(xh, cy + w * 0.26);
+  ctx.lineTo(x0, cy + w * 0.26);
+  ctx.closePath();
+}
+
+// 兩隊的半場：自家半場淡淡染色、禁區更深一點，草皮上漆著「紅隊進攻 →」的大箭頭
+function drawHalves(ctx, theme) {
+  const light = theme === 'ice';
+  for (const team of ['red', 'blue']) {
+    const side = HOME_SIDE[team], dir = attackDir(team);
+    const x0 = side < 0 ? FIELD.l : MID.x;
+    ctx.fillStyle = tint(team, light ? 0.07 : 0.06);
+    ctx.fillRect(x0, FIELD.t, MID.x - FIELD.l, FIELD.b - FIELD.t);
+    // 禁區
+    const gx = side < 0 ? FIELD.l + 12 : FIELD.r - 12;
+    ctx.fillStyle = tint(team, light ? 0.12 : 0.13);
+    ctx.fillRect(side < 0 ? gx : gx - 190, MID.y - 210, 190, 420);
+    ctx.fillStyle = tint(team, light ? 0.16 : 0.18);
+    ctx.fillRect(side < 0 ? gx : gx - 80, MID.y - 140, 80, 280);
+    // 進攻箭頭（漆在草皮上）
+    const cx = side < 0 ? (FIELD.l + 272 + MID.x - 110) / 2 : (FIELD.r - 272 + MID.x + 110) / 2;
+    ctx.save();
+    ctx.globalAlpha = light ? 0.5 : 0.42;
+    arrowPath(ctx, cx, MID.y - 18, dir, 230, 96);
+    ctx.fillStyle = TEAMS[team].color; ctx.fill();
+    ctx.strokeStyle = '#fbf1d8'; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.font = `900 30px ${FONT}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#fbf1d8';
+    const label = dir > 0 ? `${TEAMS[team].name}進攻 →` : `← ${TEAMS[team].name}進攻`;
+    ctx.strokeText(label, cx, MID.y + 62);
+    ctx.fillStyle = TEAMS[team].color;
+    ctx.fillText(label, cx, MID.y + 62);
+    // 靠邊線的小箭頭（››› 往進攻方向）
+    for (const y of [FIELD.t + 70, FIELD.b - 70]) {
+      for (let k = 0; k < 3; k++) {
+        const x = cx + dir * (k - 1) * 46;
+        ctx.beginPath(); ctx.moveTo(x - dir * 12, y - 16); ctx.lineTo(x + dir * 12, y); ctx.lineTo(x - dir * 12, y + 16);
+        ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.strokeStyle = TEAMS[team].color; ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// 開球前（倒數、進球後重新開球）：兩邊半場閃一下大大的進攻方向，提醒大家往哪邊踢
+export function drawAttackHint(ctx, time) {
+  const a = 0.55 + Math.sin(time * 7) * 0.2;
+  for (const team of ['red', 'blue']) {
+    const side = HOME_SIDE[team], dir = attackDir(team);
+    const cx = side < 0 ? (FIELD.l + MID.x) / 2 : (FIELD.r + MID.x) / 2;
+    const cy = FIELD.t + 150;
+    const nudge = Math.sin(time * 7) * 10 * dir;
+    ctx.save();
+    ctx.globalAlpha = a;
+    arrowPath(ctx, cx + nudge, cy, dir, 260, 84);
+    ctx.fillStyle = TEAMS[team].color; ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.font = `900 26px ${FONT}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5; ctx.strokeStyle = INK;
+    const label = `${TEAMS[team].name}往${dir > 0 ? '右' : '左'}踢`;
+    ctx.strokeText(label, cx + nudge - dir * 18, cy + 1);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, cx + nudge - dir * 18, cy + 1);
+    ctx.restore();
+  }
+}
 
 function fieldPath(ctx, inset = 0) {
   const { l, r, t, b } = FIELD;
@@ -103,12 +195,11 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
       ctx.beginPath(); ctx.moveTo(x + 10, y + 10); ctx.lineTo(x + 26, y + 4); ctx.stroke();
     }
   }
-  // 場線（冰面是藍線＋紅色中線）
+  drawHalves(ctx, theme);
+  // 場線（冰面用灰藍色，不跟隊伍顏色搞混）
   ctx.strokeStyle = P.line; ctx.lineWidth = 6;
   fieldPath(ctx, 12); ctx.stroke();
-  if (theme === 'ice') ctx.strokeStyle = '#e23a2c';
   ctx.beginPath(); ctx.moveTo(MID.x, FIELD.t + 12); ctx.lineTo(MID.x, FIELD.b - 12); ctx.stroke();
-  ctx.strokeStyle = P.line;
   ctx.beginPath(); ctx.arc(MID.x, MID.y, 110, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = P.line;
@@ -122,10 +213,14 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
   ctx.restore();
   ctx.strokeStyle = INK; ctx.lineWidth = 5;
   fieldPath(ctx); ctx.stroke();
-  // 球門：網子（斜線交叉）＋白色門柱
+  // 球門：隊伍顏色的網子（斜線交叉）、門框、門柱、門線，網子上寫「紅隊球門」
   for (const side of [-1, 1]) {
     const x0 = side < 0 ? FIELD.l - GOAL.depth : FIELD.r;
+    const tm = side < 0 ? 'red' : 'blue';
+    const team = TEAMS[tm];
     ctx.fillStyle = P.net;
+    ctx.fillRect(x0, GOAL.t, GOAL.depth, GOAL.b - GOAL.t);
+    ctx.fillStyle = tint(tm, 0.5);
     ctx.fillRect(x0, GOAL.t, GOAL.depth, GOAL.b - GOAL.t);
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, GOAL.t, GOAL.depth, GOAL.b - GOAL.t); ctx.clip();
@@ -133,15 +228,39 @@ export function drawPitch(ctx, pitch = PITCHES[0]) {
     ctx.translate(x0 * 2 + GOAL.depth, 0); ctx.scale(-1, 1);
     hatchArea(ctx, x0 - 10, GOAL.t, GOAL.depth + 20, GOAL.b - GOAL.t, { color: 'rgba(27,26,31,0.55)', gap: 11, width: 1.5 });
     ctx.restore();
-    ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    // 門框：墨線＋隊伍顏色
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK; ctx.lineWidth = 10;
+    ctx.strokeRect(x0, GOAL.t, GOAL.depth, GOAL.b - GOAL.t);
+    ctx.strokeStyle = team.color; ctx.lineWidth = 5;
     ctx.strokeRect(x0, GOAL.t, GOAL.depth, GOAL.b - GOAL.t);
     const px = side < 0 ? FIELD.l : FIELD.r;
+    // 門線（兩根門柱之間）
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = INK; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(px, GOAL.t); ctx.lineTo(px, GOAL.b); ctx.stroke();
+    ctx.strokeStyle = team.color; ctx.lineWidth = 6;
+    ctx.stroke();
+    // 網子上直寫「紅隊球門」
+    ctx.save();
+    ctx.font = `900 22px ${FONT}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const word = team.name + '球門';
+    const cx = x0 + GOAL.depth / 2;
+    [...word].forEach((ch, i) => {
+      const cy = MID.y + (i - (word.length - 1) / 2) * 26;
+      ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.strokeText(ch, cx, cy);
+      ctx.fillStyle = '#fff'; ctx.fillText(ch, cx, cy);
+    });
+    ctx.restore();
+    ctx.strokeStyle = INK; ctx.lineWidth = 4;
     for (const py of [GOAL.t, GOAL.b]) {
+      ctx.fillStyle = team.color;
+      ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fbf1d8';
-      ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px - 3, py - 3, 3, 0, Math.PI * 2); ctx.fill();
     }
     // 隊伍顏色的旗子
-    const team = side < 0 ? TEAMS.red : TEAMS.blue;
     for (const fy of [FIELD.t - 18, FIELD.b + 18]) {
       ctx.fillStyle = team.color;
       ctx.beginPath(); ctx.moveTo(px, fy); ctx.lineTo(px + side * -34, fy - 12); ctx.lineTo(px, fy - 24); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -361,9 +480,10 @@ export function drawPlayer(ctx, p, time) {
     bob += Math.sin(kick.u * Math.PI) * (kick.fire ? 9 : 5);
     squash = kick.u < 0.28 ? (kick.u / 0.28) * 0.08 : -Math.sin(((kick.u - 0.28) / 0.72) * Math.PI) * 0.08;
   }
+  drawTeamBase(ctx, p.x, p.y + 10, p.team);
   const H = drawChibi(ctx, {
     x: p.x, y: p.y + 10, chara: p.chara, color: team.color, scale: SCALE, faceLeft,
-    ring: team.color, ringW: 28, bob, rot: anim ? rot * 0.4 : rot, squash, pose, key: 'soccer' + p.id, anim,
+    ring: null, ringW: 28, bob, rot: anim ? rot * 0.4 : rot, squash, pose, key: 'soccer' + p.id, anim,
   });
   if (kick) drawKickLeg(ctx, { ...p, y: p.y - bob }, kick, H, team);
   if (p.stunT > 0) {
@@ -379,8 +499,41 @@ export function drawPlayer(ctx, p, time) {
   }
 }
 
+// 腳下的隊伍圓盤：半透明的隊伍顏色＋粗框，前面有一個指向進攻方向的小三角
+function drawTeamBase(ctx, x, y, tm) {
+  const team = TEAMS[tm], dir = attackDir(tm);
+  const rx = 31, ry = 12;
+  ctx.save();
+  ctx.fillStyle = tint(tm, 0.5);
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 7.5; ctx.stroke();
+  ctx.strokeStyle = team.color; ctx.lineWidth = 4.5; ctx.stroke();
+  const tx = x + dir * (rx + 3);
+  ctx.beginPath(); ctx.moveTo(tx, y - 8); ctx.lineTo(tx + dir * 13, y); ctx.lineTo(tx, y + 8); ctx.closePath();
+  ctx.fillStyle = team.color; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+}
+
+// 名牌：隊伍顏色的底＋白字，進攻那一邊有個小箭頭；有進球就多一個 ⚽ 數字
 export function drawPlayerTag(ctx, p) {
-  drawNameTag(ctx, p.x, p.y - 92, p.name, p.color, p.goals > 0 ? '⚽' + p.goals : '');
+  const team = TEAMS[p.team], dir = attackDir(p.team);
+  const text = p.goals > 0 ? `${p.name} ⚽${p.goals}` : p.name;
+  const y = p.y - 92;
+  ctx.save();
+  ctx.font = `900 14px ${FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 14, h = 20;
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = team.color; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  rrectPath(ctx, p.x - w / 2, y - h / 2, w, h, 5); ctx.fill(); ctx.stroke();
+  const tx = p.x + dir * (w / 2 + 2);
+  ctx.beginPath(); ctx.moveTo(tx, y - 7); ctx.lineTo(tx + dir * 10, y); ctx.lineTo(tx, y + 7); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, p.x, y + 1);
+  ctx.restore();
 }
 
 // 進球時球網被撐出去（k：0→1 動畫進度）

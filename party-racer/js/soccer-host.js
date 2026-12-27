@@ -2,7 +2,7 @@
 
 import { WORLD_W, WORLD_H, SOC, TEAMS, TIME_OPTIONS, PITCHES, FIELD, GOAL, SoccerMatch, assignTeams, pitchById } from './soccer.js';
 import { savedOk } from './office.js';
-import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip } from './soccer-render.js';
+import { drawPitch, drawBall, drawPlayer, drawPlayerTag, drawSoccerThumb, drawNetBulge, drawCrowdFlashes, crowdSpot, playerGrip, drawAttackHint } from './soccer-render.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
 import { giveAwards, awardHTML } from './awards.js';
@@ -210,7 +210,9 @@ function handleEvents() {
         bigText('GOAL!', 'go goal-' + e.team);
         sfx.finish();
         banner(e.own ? `烏龍球！${team.name}得分` : by ? `${by.name} 進球！` : `${team.name}得分！`, e.team === 'blue' ? 'finish' : '');
-        if (by) toast(e.own ? `${by.name} 踢進自家球門…` : `${by.name} 幫${team.name}進球！`, by.color);
+        // 對方射門擦到防守球員才進：算射門的人進球（不算烏龍），順便講一下擦到誰
+        const via = e.via && byId(e.via);
+        if (by) toast(e.own ? `${by.name} 踢進自家${TEAMS[by.team].name}球門…` : via ? `${by.name} 射門，擦到 ${via.name} 進球！` : `${by.name} 幫${team.name}進球！`, team.color);
         if (by) quips.say(by.id, by.chara, e.own ? 'out' : 'goal', { force: true });
         { // 被進球那隊的守門員（離球門最近的人）崩潰一下
           const sad = m.players.filter((p) => p.team !== e.team && p.id !== e.by).sort((a, b) => Math.abs(a.x - gx) - Math.abs(b.x - gx))[0];
@@ -312,6 +314,8 @@ function render(now, dt) {
   drawCrowdFlashes(ctx, flashes, ftime);
   if (net) drawNetBulge(ctx, net.side, net.y, (ftime - net.t) / 1.2);
   fx.drawGround(ctx);
+  // 開球前提醒兩隊往哪邊踢
+  if (m.state === 'countdown' || m.state === 'kickoff') drawAttackHint(ctx, t);
   const items = [...m.players.map((p) => ({ y: p.y, p })), { y: m.ball.y, ball: true }].sort((a, b) => a.y - b.y);
   for (const it of items) {
     if (it.ball) drawBall(ctx, m.ball);
