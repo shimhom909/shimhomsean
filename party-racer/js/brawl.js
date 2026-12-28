@@ -1,5 +1,11 @@
 // 彩彈大亂鬥：俯視射擊的完整規則（移動、射擊、衝刺、道具、必殺技、場地機關、擊倒與復活、計分）。
 // 純計算、不碰 DOM，主機畫面與 Node 測試共用。
+// 兩種模式：
+//   ffa  混戰：各自為戰，擊倒一人 1 分；領先的人會被「懸賞」，打倒他多拿分
+//   turf 塗地：紅藍兩隊，比誰把地板塗得多；自己隊的漆上跑得快、對方的漆上變慢；隊友打不到隊友
+//        領先那隊塗最多的人會被懸賞，打倒他就在那裡潑一大灘自己隊的漆
+
+import { assignTeams, TEAMS } from './teams.js';
 
 export const ARENA_W = 1600;
 export const ARENA_H = 900;
@@ -60,7 +66,26 @@ export const BRAWL = {
   bananaR: 22,
   slipTime: 0.9,        // 踩到香蕉皮滑多久（不能控制、不能開槍）
   slipSpeed: 330,
+  // 塗地模式
+  turfCell: 16,         // 地板切成幾 px 一格來算塗了多少
+  turfOwn: 1.18,        // 走在自己隊的漆上：速度倍率
+  turfFoe: 0.74,        // 走在對方的漆上
+  turfKo: 64,           // 擊倒對手：倒下的地方潑一灘自己隊的漆（半徑）
+  turfBounty: 150,      // 打倒懸賞目標：潑一大灘
+  turfBountyLead: 0.04, // 領先幾成（4%）才開始懸賞
+  // 懸賞（混戰）：領先的人頭上有懸賞，打倒他多拿分
+  bountyMin: 3,         // 至少拿到幾分才會被懸賞
+  bountyMax: 3,         // 懸賞最多加幾分（領先越多加越多）
 };
+// 每種子彈塗地的大小：[落點半徑, 飛多遠在路上滴一次（0＝不滴）, 路上那滴的半徑]
+export const INK = {
+  blaster: [30, 80, 14], shotgun: [22, 0, 0], sniper: [28, 40, 15],
+  homing: [28, 90, 13], barrage: [20, 80, 12], pierce: [44, 34, 24], nova: [24, 0, 0],
+};
+export const MODES = [
+  { id: 'ffa', name: '混戰', desc: '各自為戰，擊倒最多人的贏；領先的人會被懸賞，打倒他多拿分' },
+  { id: 'turf', name: '塗地', desc: '紅藍兩隊比誰把地板塗得多；自己隊的漆上跑得快、對方的漆上變慢' },
+];
 const between = (rand, [a, b]) => a + rand() * (b - a);
 
 // ── 武器 ─────────────────────────────────────────────
@@ -296,8 +321,13 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Match {
   // entries: [{ id, name, color, chara, weapon, bot, lv }]   chara：角色 id（characters.js）
-  constructor(arena, entries, duration, { rand = Math.random, botInput = null, gags = false } = {}) {
+  // mode：'ffa' 混戰｜'turf' 塗地；teams：Map(id → 'red' | 'blue')（塗地才用，沒給就自動平均分）
+  constructor(arena, entries, duration, { rand = Math.random, botInput = null, gags = false, mode = 'ffa', teams = null } = {}) {
     this.arena = arena;
+    this.mode = mode === 'turf' ? 'turf' : 'ffa';
+    this.teamMode = this.mode === 'turf';
+    this.bounty = null;          // 懸賞目標 { id, bonus }（塗地：bonus 0，改成潑大漆）
+    this.bountyAt = 0;
     this.duration = duration;
     this.rand = rand;
     this.botInput = botInput;
@@ -323,10 +353,18 @@ export class Match {
     this.nextBoss = this.gags ? between(rand, BRAWL.bossFirst) : Infinity;
     this.nextChicken = this.gags ? between(rand, BRAWL.chickenFirst) : Infinity;
     this.nextBanana = this.gags ? between(rand, BRAWL.bananaEvery) * 0.6 : Infinity;
+    const tm = this.teamMode ? teams || assignTeams(entries) : null;
+    const nth = { red: 0, blue: 0 };
     this.players = entries.map((e, i) => {
-      const [x, y] = arena.spawns[i % arena.spawns.length];
+      const team = tm ? tm.get(e.id) || 'red' : null;
+      // 塗地：紅隊從左半邊出發、藍隊從右半邊
+      const spots = team ? this.teamSpawns(team) : arena.spawns;
+      const [x, y] = spots[(team ? nth[team]++ : i) % spots.length];
       return {
-        id: e.id, name: e.name, color: e.color, chara: e.chara, bot: !!e.bot, lv: e.lv,
+        id: e.id, name: e.name, chara: e.chara, bot: !!e.bot, lv: e.lv, team,
+        // 塗地模式：顏色（名牌、腳下的圈、子彈、漆）都用隊伍顏色
+        color: team ? TEAMS[team].color : e.color, ownColor: e.color,
+        pts: 0, painted: 0, bounties: 0,
         weapon: weaponById(e.weapon), brain: null,
         x, y, vx: 0, vy: 0, z: 0, aim: Math.atan2(ARENA_H / 2 - y, ARENA_W / 2 - x),
         hp: BRAWL.hp, shield: 0, alive: true, respawnAt: 0, protectUntil: 0,
@@ -340,6 +378,117 @@ export class Match {
         input: { ...NO_INPUT },
       };
     });
+    this.turf = this.teamMode ? this.makeTurf() : null;
+  }
+
+  teamSpawns(team) {
+    const list = this.arena.spawns.filter(([x]) => (team === 'red' ? x < ARENA_W / 2 : x >= ARENA_W / 2));
+    return list.length ? list : this.arena.spawns;
+  }
+
+  // 兩個人是不是敵人（塗地模式隊友不算）
+  foe(a, b) {
+    return !!a && !!b && a !== b && !(this.teamMode && a.team === b.team);
+  }
+
+  // ── 塗地 ──
+
+  // 地板格子：0 沒塗、1 紅、2 藍、255 不能塗（障礙物、油漆池底下）
+  makeTurf() {
+    const cs = BRAWL.turfCell;
+    const cols = Math.ceil(ARENA_W / cs), rows = Math.ceil(ARENA_H / cs);
+    const cells = new Uint8Array(cols * rows);
+    let open = 0;
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const x = (i + 0.5) * cs, y = (j + 0.5) * cs;
+        const blocked = this.obstacles.some((o) => (o.r ? Math.hypot(x - o.x, y - o.y) < o.r : x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h)) ||
+          this.pools.some((q) => Math.hypot(x - q.x, y - q.y) < q.r);
+        if (blocked) cells[j * cols + i] = 255;
+        else open++;
+      }
+    }
+    // owner：這一格現在的漆是誰塗的（players 的索引＋1；0＝沒人／不知道），被蓋掉就不算他的了
+    return { cs, cols, rows, cells, owner: new Uint8Array(cols * rows), open, n: { red: 0, blue: 0 } };
+  }
+
+  // 在 (x, y) 塗一圈半徑 r 的漆（team 隊的顏色）；by：誰塗的
+  // 每個人的 painted＝地上現在還是他塗的格子數（被對方蓋掉就扣回去），所以同一隊加起來＝這隊塗了多少
+  ink(x, y, r, team, by = null) {
+    const t = this.turf;
+    if (!t || !team || r <= 0) return;
+    const v = team === 'red' ? 1 : 2, old = team === 'red' ? 'blue' : 'red';
+    const cs = t.cs;
+    const i0 = Math.max(0, Math.floor((x - r) / cs)), i1 = Math.min(t.cols - 1, Math.floor((x + r) / cs));
+    const j0 = Math.max(0, Math.floor((y - r) / cs)), j1 = Math.min(t.rows - 1, Math.floor((y + r) / cs));
+    const who = by ? this.players.findIndex((q) => q.id === by) + 1 : 0;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * t.cols + i, c = t.cells[k];
+        if (c === 255 || c === v) continue;
+        if (Math.hypot((i + 0.5) * cs - x, (j + 0.5) * cs - y) > r) continue;
+        if (c) t.n[old]--;
+        const o = t.owner[k];
+        if (o) this.players[o - 1].painted--;
+        t.cells[k] = v;
+        t.owner[k] = who;
+        if (who) this.players[who - 1].painted++;
+        t.n[team]++;
+      }
+    }
+    this.events.push({ type: 'ink', x, y, r, team });
+  }
+
+  // 這個點的地板是誰的漆：'red'｜'blue'｜null
+  turfAt(x, y) {
+    const t = this.turf;
+    if (!t) return null;
+    const i = Math.floor(x / t.cs), j = Math.floor(y / t.cs);
+    if (i < 0 || j < 0 || i >= t.cols || j >= t.rows) return null;
+    const c = t.cells[j * t.cols + i];
+    return c === 1 ? 'red' : c === 2 ? 'blue' : null;
+  }
+
+  // 兩隊各塗了幾成（0～1）
+  coverage() {
+    const t = this.turf;
+    if (!t) return { red: 0, blue: 0 };
+    return { red: t.n.red / t.open, blue: t.n.blue / t.open };
+  }
+
+  // 塗地：塗比較多的那隊；一樣多＝平手（null）
+  winner() {
+    if (!this.turf) return null;
+    const { red, blue } = this.turf.n;
+    return red === blue ? null : red > blue ? 'red' : 'blue';
+  }
+
+  // ── 懸賞 ──
+
+  // 混戰：唯一領先、至少 bountyMin 分的人；領先越多懸賞越高（+1～+3）
+  // 塗地：領先那隊（至少領先 4%）裡塗最多的人
+  // 被打倒躺在地上的人不掛懸賞（復活後再掛回去）
+  updateBounty() {
+    let next = null;
+    if (this.teamMode) {
+      const c = this.coverage();
+      const lead = c.red - c.blue;
+      if (Math.abs(lead) >= BRAWL.turfBountyLead) {
+        const team = lead > 0 ? 'red' : 'blue';
+        const mvp = this.players.filter((p) => p.team === team && p.alive).sort((a, b) => b.painted - a.painted)[0];
+        if (mvp) next = { id: mvp.id, bonus: 0 };
+      }
+    } else {
+      const [a, b] = this.standings();
+      if (a && a.alive && a.pts >= BRAWL.bountyMin && (!b || a.pts > b.pts)) {
+        const lead = a.pts - (b ? b.pts : 0);
+        next = { id: a.id, bonus: clamp(1 + Math.floor((lead - 1) / 2), 1, BRAWL.bountyMax) };
+      }
+    }
+    const cur = this.bounty;
+    if (!next) { if (cur) this.events.push({ type: 'bounty', id: null, prev: cur.id }); this.bounty = null; return; }
+    if (!cur || cur.id !== next.id || next.bonus > cur.bonus) this.events.push({ type: 'bounty', id: next.id, bonus: next.bonus, prev: cur ? cur.id : null, up: !!cur && cur.id === next.id });
+    this.bounty = next;
   }
 
   setInput(id, inp) {
@@ -400,6 +549,7 @@ export class Match {
     this.updateCrates();
     this.updatePowers(dt);
     if (this.gags) this.updateGags(dt);
+    if (this.time >= this.bountyAt) { this.bountyAt = this.time + 0.5; this.updateBounty(); }
 
     if (this.time >= this.duration) {
       this.state = 'done';
@@ -550,7 +700,11 @@ export class Match {
     let k = p.weapon.moveMul * (this.time < p.speedUntil ? 1.32 : 1);
     if (this.inPool(p)) k *= BRAWL.poolSlow;
     if (this.time < p.caughtUntil) k *= BRAWL.bossSlow;       // 摸魚被老闆抓到
-    if (this.players.some((q) => q !== p && q.alive && this.time < q.zenUntil && Math.hypot(q.x - p.x, q.y - p.y) < SP.zen.r)) k *= SP.zen.slow;
+    if (this.players.some((q) => this.foe(q, p) && q.alive && this.time < q.zenUntil && Math.hypot(q.x - p.x, q.y - p.y) < SP.zen.r)) k *= SP.zen.slow;
+    if (this.turf) {
+      const t = this.turfAt(p.x, p.y);
+      if (t) k *= t === p.team ? BRAWL.turfOwn : BRAWL.turfFoe;
+    }
     return k;
   }
 
@@ -622,9 +776,10 @@ export class Match {
     p.padCd = this.time + BRAWL.padCd;
     this.keepOut(p);
     this.events.push({ type: 'land', id: p.id, x: p.x, y: p.y, color: p.color });
-    // 落地踩踏：旁邊的對手受一點傷、被彈開
+    // 落地踩踏：旁邊的對手受一點傷、被彈開（塗地：落地的地方塗一圈）
+    this.ink(p.x, p.y, BRAWL.stompR, p.team, p.id);
     for (const q of this.players) {
-      if (q === p || !q.alive || q.jump) continue;
+      if (!this.foe(p, q) || !q.alive || q.jump) continue;
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (d < BRAWL.stompR + BRAWL.radius) this.damage(q, BRAWL.stompDmg, p.id, q.x - p.x || 1, q.y - p.y);
     }
@@ -664,8 +819,10 @@ export class Match {
     const b = {
       x: p.x + Math.cos(a) * muzzle, y: p.y + Math.sin(a) * muzzle,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      owner: p.id, color: p.color, dmg, r, left: range, weapon, ...extra,
+      owner: p.id, team: p.team, color: p.color, dmg, r, left: range, weapon, ...extra,
     };
+    const ink = this.turf && INK[weapon];
+    if (ink && ink[1]) b.drip = ink[1] * 0.6;
     this.bullets.push(b);
     return b;
   }
@@ -682,7 +839,7 @@ export class Match {
     this.events.push({ type: 'special', id: p.id, chara: p.chara, kind: sp.kind, name: sp.name, x: p.x, y: p.y, a: p.aim, color: p.color });
     if (sp.kind === 'homing') {
       const c = SP.homing;
-      const foes = this.players.filter((q) => q !== p && q.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+      const foes = this.players.filter((q) => this.foe(p, q) && q.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
       for (let k = 0; k < c.n; k++) {
         const a = p.aim + (k / (c.n - 1) - 0.5) * c.fan;
         this.shoot(p, a, { speed: c.speed, dmg: c.dmg, r: c.r, range: c.range, weapon: 'homing', homing: true, target: foes.length ? foes[k % Math.min(foes.length, 3)].id : null });
@@ -739,8 +896,10 @@ export class Match {
   sleepBomb(l) {
     const c = SP.sleep;
     this.events.push({ type: 'sleepBomb', id: l.owner, x: l.x1, y: l.y1, r: c.r, color: l.color });
+    const owner = this.players.find((q) => q.id === l.owner);
+    if (owner) this.ink(l.x1, l.y1, c.r * 0.75, owner.team, owner.id);
     for (const q of this.players) {
-      if (q.id === l.owner || !q.alive || q.jump) continue;
+      if (q.id === l.owner || !q.alive || q.jump || (owner && !this.foe(owner, q))) continue;
       const d = Math.hypot(q.x - l.x1, q.y - l.y1);
       if (d > c.r + BRAWL.radius) continue;
       const prot = this.isProtected(q);
@@ -778,11 +937,17 @@ export class Match {
     for (const b of this.bullets) {
       if (b.homing) this.steerHoming(b, dt);
       const steps = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 12));
+      const ink = this.turf && INK[b.weapon];
       let dead = false;
       for (let s = 0; s < steps && !dead; s++) {
         const sx = (b.vx * dt) / steps, sy = (b.vy * dt) / steps;
         b.x += sx; b.y += sy;
         b.left -= Math.hypot(sx, sy);
+        // 塗地：飛的路上滴漆
+        if (ink && ink[1]) {
+          b.drip -= Math.hypot(sx, sy);
+          if (b.drip <= 0) { b.drip += ink[1]; this.ink(b.x, b.y, ink[2], b.team, b.owner); }
+        }
         const a = Math.atan2(b.vy, b.vx);
         if (b.left <= 0) { dead = true; this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: b.pierce ? 2 : 0.6, a }); break; }
         if (b.x < 0 || b.y < 0 || b.x > ARENA_W || b.y > ARENA_H) {
@@ -797,14 +962,15 @@ export class Match {
           if (o.breakable) this.hitCrate(o, b.pierce ? BRAWL.crateHp : b.dmg, b.owner);
           break;
         }
-        // 佛系結界：別人的子彈進來就停住
-        if (zens.some((z) => z.id !== b.owner && Math.hypot(z.x - b.x, z.y - b.y) < SP.zen.r)) {
+        // 佛系結界：別人（塗地：敵隊）的子彈進來就停住
+        if (zens.some((z) => z.id !== b.owner && !(this.teamMode && z.team === b.team) && Math.hypot(z.x - b.x, z.y - b.y) < SP.zen.r)) {
           dead = true;
           this.events.push({ type: 'splat', x: b.x, y: b.y, color: b.color, size: 0.4, zen: true, a });
           break;
         }
         for (const p of this.players) {
           if (!p.alive || p.jump || p.id === b.owner) continue;
+          if (this.teamMode && p.team === b.team) continue;          // 隊友打不到隊友（子彈直接穿過去）
           if (b.pierce && b.hitIds.includes(p.id)) continue;
           if (Math.hypot(p.x - b.x, p.y - b.y) > BRAWL.radius + b.r) continue;
           this.hit(p, b);
@@ -814,6 +980,7 @@ export class Match {
         }
       }
       if (!dead) keep.push(b);
+      else if (ink) this.ink(clamp(b.x, 0, ARENA_W), clamp(b.y, 0, ARENA_H), ink[0], b.team, b.owner);   // 落點潑一灘
     }
     this.bullets = keep;
   }
@@ -825,7 +992,7 @@ export class Match {
       let best = 700;
       t = null;
       for (const q of this.players) {
-        if (q.id === b.owner || !q.alive || q.jump) continue;
+        if (q.id === b.owner || !q.alive || q.jump || (this.teamMode && q.team === b.team)) continue;
         const d = Math.hypot(q.x - b.x, q.y - b.y);
         if (d < best) { best = d; t = q; }
       }
@@ -877,8 +1044,9 @@ export class Match {
   // 彩漆炸彈：撿到的人身邊炸開，範圍內的對手受傷（越靠近越痛）
   explode(p) {
     this.events.push({ type: 'bomb', id: p.id, x: p.x, y: p.y, color: p.color, r: BRAWL.bombRadius });
+    this.ink(p.x, p.y, BRAWL.bombRadius * 0.85, p.team, p.id);
     for (const q of this.players) {
-      if (q === p || !q.alive) continue;
+      if (!this.foe(p, q) || !q.alive) continue;
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (d > BRAWL.bombRadius + BRAWL.radius) continue;
       const k = 1 - 0.5 * Math.min(1, d / BRAWL.bombRadius);
@@ -937,25 +1105,36 @@ export class Match {
     const ended = p.streak;
     p.streak = 0;
     const killer = this.players.find((q) => q.id === killerId);
-    if (killer && killer !== p) {
+    const byFoe = this.foe(killer, p);
+    // 懸賞目標被打倒：混戰多拿分，塗地在倒下的地方潑一大灘
+    const bounty = byFoe && this.bounty && this.bounty.id === p.id ? this.bounty : null;
+    if (byFoe) {
       killer.ko += 1;
+      killer.pts += 1 + (bounty && !this.teamMode ? bounty.bonus : 0);
       killer.sp = Math.min(BRAWL.spMax, killer.sp + BRAWL.spKo);
+      this.ink(p.x, p.y, bounty ? BRAWL.turfBounty : BRAWL.turfKo, killer.team, killer.id);
     }
-    this.events.push({ type: 'ko', id: p.id, by: killerId, x: p.x, y: p.y, color: killer ? killer.color : p.color, a, weapon, chara: p.chara });
-    if (killer && killer !== p) {
+    this.events.push({ type: 'ko', id: p.id, by: killerId, x: p.x, y: p.y, color: killer ? killer.color : p.color, a, weapon, chara: p.chara, bounty: bounty ? bounty.bonus || 1 : 0 });
+    if (bounty) {
+      killer.bounties += 1;
+      this.events.push({ type: 'bountyKo', id: killer.id, victim: p.id, bonus: bounty.bonus, x: p.x, y: p.y, paint: this.teamMode });
+      this.bounty = null;
+    }
+    if (byFoe) {
       killer.streak += 1;
       killer.best = Math.max(killer.best, killer.streak);
       if (ended >= 3) this.events.push({ type: 'shutdown', id: killer.id, victim: p.id, n: ended });
       if (STREAKS[killer.streak]) this.events.push({ type: 'streak', id: killer.id, n: killer.streak, text: STREAKS[killer.streak] });
     }
+    this.updateBounty();
   }
 
   // 復活點：選離所有對手最遠的
   respawn(p) {
     let best = null, bestD = -1;
-    for (const [x, y] of this.arena.spawns) {
+    for (const [x, y] of p.team ? this.teamSpawns(p.team) : this.arena.spawns) {
       let d = Infinity;
-      for (const q of this.players) if (q !== p && q.alive) d = Math.min(d, Math.hypot(q.x - x, q.y - y));
+      for (const q of this.players) if (this.foe(q, p) && q.alive) d = Math.min(d, Math.hypot(q.x - x, q.y - y));
       if (d > bestD) { bestD = d; best = [x, y]; }
     }
     p.x = best[0]; p.y = best[1];
@@ -1003,17 +1182,33 @@ export class Match {
     this.powers = this.powers.filter((q) => !q.taken);
   }
 
-  // 名次：擊倒數多的在前；一樣的話被擊倒少的在前
+  // 名次：混戰看分數（擊倒＋懸賞），一樣的話被擊倒少的在前；塗地看個人塗了多少
   standings() {
-    return [...this.players].sort((a, b) => b.ko - a.ko || a.deaths - b.deaths);
+    if (this.teamMode) return [...this.players].sort((a, b) => b.painted - a.painted || b.ko - a.ko);
+    return [...this.players].sort((a, b) => b.pts - a.pts || a.deaths - b.deaths);
+  }
+
+  // 地上現在有全場的幾 % 是他塗的（一位小數；同一隊加起來＝這隊塗了幾 %）
+  paintPct(p) {
+    return this.turf ? Math.round((p.painted / this.turf.open) * 1000) / 10 : 0;
   }
 
   results() {
     let place = 0, prev = null;
+    const base = (p) => ({
+      id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, pts: p.pts, deaths: p.deaths,
+      best: p.best, specials: p.specials, caught: p.caught, slips: p.slips, chickens: p.chickens, bounties: p.bounties,
+    });
+    if (this.teamMode) {
+      // 塗地：贏的那隊都是第 1 名（平手大家都第 1），附上兩隊塗了幾 %
+      const w = this.winner(), c = this.coverage();
+      const red = Math.round(c.red * 1000) / 10, blue = Math.round(c.blue * 1000) / 10;
+      return this.standings().map((p) => ({ ...base(p), team: p.team, paint: this.paintPct(p), red, blue, win: w, place: !w || p.team === w ? 1 : 2 }));
+    }
     return this.standings().map((p, i) => {
-      if (!prev || p.ko !== prev.ko || p.deaths !== prev.deaths) place = i + 1;
+      if (!prev || p.pts !== prev.pts || p.deaths !== prev.deaths) place = i + 1;
       prev = p;
-      return { id: p.id, name: p.name, color: p.color, chara: p.chara, weapon: p.weapon.id, bot: p.bot, ko: p.ko, deaths: p.deaths, best: p.best, specials: p.specials, caught: p.caught, slips: p.slips, chickens: p.chickens, place };
+      return { ...base(p), place };
     });
   }
 

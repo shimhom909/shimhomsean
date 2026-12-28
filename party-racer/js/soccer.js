@@ -41,15 +41,12 @@ export const PITCHES = [
 ];
 export function pitchById(id) { return PITCHES.find((p) => p.id === id) || PITCHES[0]; }
 export const TIME_OPTIONS = [2, 3, 5];
-export const TEAMS = {
-  red: { name: '紅隊', color: '#e23a2c' },
-  blue: { name: '藍隊', color: '#2a5db0' },
-};
+export { TEAMS };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // 分隊：真人照加入順序輪流分，電腦補到兩隊人數平均
-import { assignTeams } from './teams.js';
+import { assignTeams, TEAMS } from './teams.js';
 import { lvRange } from './botlevel.js';
 export { assignTeams };
 

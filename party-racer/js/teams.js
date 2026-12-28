@@ -1,8 +1,12 @@
-// 紅藍分隊（足球、躲避球共用）。
+// 紅藍分隊（足球、躲避球、彩彈戰的塗地模式共用）。
 // picks：主機點頭像或玩家在手機上選的隊（Map 或物件：id → 'red' | 'blue'），選了就照選的；
 // 其餘的真人照加入順序、電腦最後補，讓兩隊人數盡量一樣。
 // 兩隊都至少要有一個人：大家都選同一隊時，把最後一個（優先電腦）換到另一隊。
 export const TEAM_IDS = ['red', 'blue'];
+export const TEAMS = {
+  red: { name: '紅隊', color: '#e23a2c' },
+  blue: { name: '藍隊', color: '#2a5db0' },
+};
 export const otherTeam = (t) => (t === 'red' ? 'blue' : 'red');
 
 export function assignTeams(entries, picks = null) {

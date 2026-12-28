@@ -141,15 +141,39 @@ function check(cond, msg) {
       // 開放辦公區（預設場地）這一排沒有隔間桌擋著
       s.x = 660; s.y = 600; t.x = 780; t.y = 600; t.hp = 10; t.protectUntil = 0; s.protectUntil = 0;
     });
+    // 被打的方向：阿翔被左邊的小櫻打到，阿翔手機的左邊閃紅光
+    const hitSeen = b.waitForFunction(() => [...document.querySelectorAll('.hitdir')].some((el) => el.style.getPropertyValue('--hx') === '0%'), null, { timeout: 4000, polling: 'raf' });
     await a.keyboard.down('ArrowRight');
     await host.waitForFunction(() => window.__host.match.players.find((x) => x.name === '小櫻').ko >= 1, null, { timeout: 4000 });
     await a.keyboard.up('ArrowRight');
     check(true, '打倒對手會加分');
+    await hitSeen;
+    check(true, '被打的手機在子彈飛來的那一邊（左邊）閃紅光');
     await b.waitForSelector('#b-dead:not(.hidden)', { timeout: 3000 });
     check(true, '被擊倒的手機顯示復活倒數');
+    await b.waitForSelector('#b-dead.hidden', { state: 'attached', timeout: 6000 });
 
-    await host.click('#end-btn');
-    await host.waitForSelector('#results:not(.hidden)', { timeout: 6000 });
+    // 懸賞：小櫻領先 5 分 → 頭上掛懸賞，兩支手機都看得到
+    // （先讓小櫻暫時無敵：被電腦打倒的話懸賞會先撤掉）
+    await host.evaluate(() => { const m = window.__host.match; const s = m.players.find((x) => x.name === '小櫻'); s.protectUntil = m.time + 30; s.pts = 5; m.updateBounty(); });
+    await a.waitForSelector('#b-buffs .bounty-chip.me', { timeout: 4000 });
+    check(true, '被懸賞的人手機上寫「你被懸賞了」');
+    await b.waitForFunction(() => /打倒 小櫻/.test(document.getElementById('b-buffs').textContent), null, { timeout: 3000 });
+    check(true, '其他人手機上寫「打倒 小櫻 多拿分」');
+    // 最後一擊：剩不到 3 秒時阿翔打倒懸賞的小櫻 → 慢動作特寫、FINAL K.O.、擊倒訊息有懸賞標籤
+    await host.evaluate(() => {
+      const m = window.__host.match;
+      const s = m.players.find((x) => x.name === '小櫻'), t = m.players.find((x) => x.name === '阿翔');
+      m.duration = m.time + 2.5;
+      s.protectUntil = 0; s.hp = 5;
+      m.damage(s, 30, t.id);
+    });
+    await host.waitForFunction(() => document.getElementById('hud-count').textContent === 'FINAL K.O.!', null, { timeout: 2000 });
+    check(true, '最後 3 秒的擊倒跳出 FINAL K.O.!');
+    check(await host.$('#hud-feed .feed-tag') !== null, '擊倒訊息標出「懸賞」');
+    check((await host.evaluate(() => window.__host.match.players.find((x) => x.name === '阿翔').pts)) >= 3, '打倒懸賞目標多拿分');
+
+    await host.waitForSelector('#results:not(.hidden)', { timeout: 8000 });
     for (const p of phones) await p.waitForSelector('#c-result:not(.hidden)', { timeout: 6000 });
     check((await host.$$('.pod .pod-art .ccard img')).length >= 2, '結果頒獎台顯示角色卡');
     check((await a.textContent('#r-sub')).includes('擊倒'), '手機結果顯示擊倒數');
@@ -157,6 +181,36 @@ function check(cond, msg) {
     await host.click('#lobby-btn');
     for (const p of phones) await p.waitForSelector('#c-setup:not(.hidden)', { timeout: 4000 });
     check(true, '回等候室後手機回到設定畫面');
+
+    // ── 塗地模式：紅藍兩隊比塗地 ──
+    await host.click('#mode-chips .chip[data-mode="turf"]');
+    check(await host.$eval('#team-preview', (el) => !el.classList.contains('hidden') && /紅隊/.test(el.textContent) && /藍隊/.test(el.textContent)), '選「塗地」等候室出現兩隊預覽');
+    for (const p of phones) await p.click('#ready-btn');
+    await a.waitForSelector('#wait-car-name .team-swap', { timeout: 3000 });
+    check(true, '塗地：手機等待畫面顯示自己在哪一隊、可以換隊');
+    const tA = await a.$eval('#wait-car-name .team-tag', (el) => (el.classList.contains('red') ? 'red' : 'blue'));
+    await a.click('#wait-car-name .team-swap');
+    await a.waitForFunction((t) => !document.querySelector(`#wait-car-name .team-tag.${t}`), tA, { timeout: 3000 });
+    check(true, '塗地：手機按「換隊」換到另一隊');
+    await pressStart(host);
+    for (const p of phones) await p.waitForSelector('#c-brawl:not(.hidden)', { timeout: 4000 });
+    await host.waitForFunction(() => window.__host.match && window.__host.match.state === 'running', null, { timeout: 6000 });
+    const teamsOk = await host.evaluate((t) => { const m = window.__host.match; const s = m.players.find((x) => x.name === '小櫻'); return m.mode === 'turf' && s.team !== t; }, tA);
+    check(teamsOk, '塗地：比賽照手機選的隊');
+    check(await host.$eval('#hud-turf', (el) => !el.classList.contains('hidden')), '塗地：主畫面顯示兩隊塗了幾 %');
+    await a.keyboard.down('ArrowRight');
+    await host.waitForFunction(() => { const c = window.__host.match.coverage(); return c.red + c.blue > 0.01; }, null, { timeout: 5000 });
+    await a.keyboard.up('ArrowRight');
+    check(true, '塗地：開槍會把地板塗上隊伍顏色');
+    await a.waitForSelector('#b-buffs .turf-chip', { timeout: 3000 });
+    check(true, '塗地：手機顯示自己的隊和兩隊的 %');
+    await host.click('#end-btn');
+    await host.waitForSelector('#results:not(.hidden) .teams-result', { timeout: 6000 });
+    check(/獲勝|平手/.test(await host.textContent('#results-title')), '塗地：結果顯示哪一隊贏');
+    await a.waitForSelector('#c-result:not(.hidden)', { timeout: 6000 });
+    check(/WIN!|LOSE|DRAW/.test(await a.textContent('#r-place')), '塗地：手機結果顯示輸贏');
+    await host.click('#lobby-btn');
+    await host.click('#mode-chips .chip[data-mode="ffa"]');
     check(errors.length === 0, '沒有 JavaScript 錯誤' + (errors.length ? '：\n' + errors.join('\n') : ''));
     console.log('\n全部通過');
   } finally {

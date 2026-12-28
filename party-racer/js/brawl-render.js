@@ -1962,3 +1962,90 @@ export function drawMoyuStamp(ctx, p, k, time) {
   ctx.fillText('摸魚中', 0, 1);
   ctx.restore();
 }
+
+// ── 塗地模式：地上的漆 ───────────────────────────────
+// 地板的漆比隊伍顏色亮一點，看起來比較像剛潑上去的
+export const INK_COLOR = { red: '#ea4636', blue: '#3a78d8' };
+
+// 一灘漆：不規則的圓＋幾滴噴出去的小點（半徑跟規則裡算塗地的半徑一樣大）
+export function drawInk(ctx, x, y, r, team, rand = Math.random) {
+  const color = INK_COLOR[team] || team;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.92;
+  ctx.beginPath();
+  const n = 10, a0 = rand() * Math.PI * 2;
+  for (let k = 0; k <= n; k++) {
+    const a = a0 + (k / n) * Math.PI * 2, rr = r * (0.9 + rand() * 0.2);
+    if (k === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  if (r > 18) {
+    for (let k = 0; k < 3; k++) {
+      const a = rand() * Math.PI * 2, d = r * (1.05 + rand() * 0.35), s = r * (0.08 + rand() * 0.1);
+      ctx.moveTo(x + Math.cos(a) * d + s, y + Math.sin(a) * d);
+      ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, s, 0, Math.PI * 2);
+    }
+  }
+  ctx.fill();
+  // 大灘的漆中間有一點濕亮的反光
+  if (r > 40) {
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(x - r * 0.2, y - r * 0.25, r * 0.4, r * 0.18, -0.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ── 懸賞：頭上一張「懸賞」牌子、腳下金色的圈 ─────────
+// bonus：混戰打倒他多拿幾分；塗地是 0（打倒他會潑一大灘漆）
+export function drawBounty(ctx, p, bonus, time) {
+  const pulse = 0.5 + Math.sin(time * 6) * 0.5;
+  ctx.save();
+  // 腳下的金圈
+  ctx.globalAlpha = 0.55 + pulse * 0.35;
+  ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 4 + pulse * 2;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 34 + pulse * 4, 13 + pulse * 1.5, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1;
+  // 頭上的牌子
+  const y = (p._tagY != null ? p._tagY : p.y - 96) - 34 - pulse * 3;
+  const text = bonus ? `懸賞 +${bonus}` : '懸賞';
+  ctx.font = '900 15px system-ui, "PingFang TC", "Noto Sans TC", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 30, h = 22;
+  ctx.translate(p.x, y);
+  ctx.rotate(Math.sin(time * 3) * 0.05);
+  ctx.fillStyle = '#ffcf33'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  rrect(ctx, -w / 2, -h / 2, w, h, 4); ctx.fill(); ctx.stroke();
+  // 錢袋
+  ctx.fillStyle = '#c8892a';
+  ctx.beginPath(); ctx.arc(-w / 2 + 12, 1, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-w / 2 + 9, -5); ctx.lineTo(-w / 2 + 15, -5); ctx.lineTo(-w / 2 + 12, -9); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.fillText(text, 8, 1);
+  ctx.restore();
+}
+
+// ── 被打的方向：受害者腳下一道紅色弧線（白邊），指向子彈飛來的那一邊 ─
+// from：從哪個方向打過來（弧度，畫面座標）；k：0→1 淡出
+export function drawHitArc(ctx, p, from, k) {
+  if (k >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = (1 - k * k) * 0.95;
+  ctx.translate(p.x, p.y + 8);
+  ctx.scale(1, 0.6);
+  const r = 46 + k * 12;
+  const cx = Math.cos(from) * (r + 10), cy = Math.sin(from) * (r + 10);
+  const ix = Math.cos(from) * (r - 8), iy = Math.sin(from) * (r - 8);
+  const side = (d) => [cx + Math.cos(from + d) * 11, cy + Math.sin(from + d) * 11];
+  const stroke = (w, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, r, from - 0.6, from + 0.6); ctx.stroke();
+    // 中間一個箭頭尖（指向角色）
+    ctx.beginPath(); ctx.moveTo(...side(1.57)); ctx.lineTo(ix, iy); ctx.lineTo(...side(-1.57)); ctx.stroke();
+  };
+  stroke(12, '#fbf1d8');
+  stroke(7, '#ff2f3d');
+  ctx.restore();
+}
