@@ -1,59 +1,59 @@
 {
- "generated_at": "2026-12-22T10:55:47+00:00",
+ "generated_at": "2026-12-28T18:01:03+00:00",
  "insider_window_days": 90,
  "themes": {
   "光通訊矽光子": {
-   "insider_net": -42,
+   "insider_net": -28,
    "insider_buy_usd": 52072867,
-   "insider_sell_usd": 126097116,
+   "insider_sell_usd": 93009138,
    "insider_n_buy": 34,
-   "insider_n_sell": 157,
+   "insider_n_sell": 133,
    "short_pct": 7.6,
-   "short_chg": 12.1,
+   "short_chg": 6.2,
    "short_cover": 9,
    "n": 9
   },
   "AI互連ASIC": {
-   "insider_net": -99,
+   "insider_net": -98,
    "insider_buy_usd": 9709680,
-   "insider_sell_usd": 1432388111,
+   "insider_sell_usd": 1167547347,
    "insider_n_buy": 1,
-   "insider_n_sell": 682,
-   "short_pct": 4.8,
-   "short_chg": 13.7,
+   "insider_n_sell": 664,
+   "short_pct": 5.3,
+   "short_chg": 9.9,
    "short_cover": 15,
    "n": 15
   },
   "半導體設備": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 49658183,
+   "insider_sell_usd": 47887843,
    "insider_n_buy": 0,
-   "insider_n_sell": 30,
-   "short_pct": 5.3,
-   "short_chg": 24.4,
+   "insider_n_sell": 29,
+   "short_pct": 5.4,
+   "short_chg": 26.6,
    "short_cover": 8,
    "n": 8
   },
   "HBM記憶體儲存": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 78359294,
+   "insider_sell_usd": 84524696,
    "insider_n_buy": 0,
-   "insider_n_sell": 153,
-   "short_pct": 3.6,
-   "short_chg": -3.4,
+   "insider_n_sell": 157,
+   "short_pct": 3.7,
+   "short_chg": 2.3,
    "short_cover": 5,
    "n": 5
   },
   "AI伺服器硬體": {
    "insider_net": -100,
    "insider_buy_usd": 380381,
-   "insider_sell_usd": 341931628,
+   "insider_sell_usd": 342675863,
    "insider_n_buy": 12,
    "insider_n_sell": 240,
-   "short_pct": 13.0,
-   "short_chg": 18.1,
+   "short_pct": 13.6,
+   "short_chg": 16.4,
    "short_cover": 6,
    "n": 6
   },
@@ -64,61 +64,61 @@
    "insider_n_buy": 5,
    "insider_n_sell": 46,
    "short_pct": 3.4,
-   "short_chg": 0.6,
+   "short_chg": 18.6,
    "short_cover": 7,
    "n": 7
   },
   "發電端": {
    "insider_net": -78,
    "insider_buy_usd": 2120280,
-   "insider_sell_usd": 16890214,
+   "insider_sell_usd": 16920215,
    "insider_n_buy": 22,
-   "insider_n_sell": 15,
+   "insider_n_sell": 16,
    "short_pct": 18.5,
-   "short_chg": 10.2,
+   "short_chg": 4.9,
    "short_cover": 9,
    "n": 9
   },
   "核能SMR": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 4836232,
+   "insider_sell_usd": 4838234,
    "insider_n_buy": 0,
-   "insider_n_sell": 31,
-   "short_pct": 24.5,
-   "short_chg": -0.7,
+   "insider_n_sell": 32,
+   "short_pct": 25.4,
+   "short_chg": 5.0,
    "short_cover": 5,
    "n": 5
   },
   "鈾核燃料": {
    "insider_net": 100,
-   "insider_buy_usd": 591977,
+   "insider_buy_usd": 470777,
    "insider_sell_usd": 0,
-   "insider_n_buy": 8,
+   "insider_n_buy": 6,
    "insider_n_sell": 0,
-   "short_pct": 13.9,
-   "short_chg": 13.2,
+   "short_pct": 13.5,
+   "short_chg": 13.1,
    "short_cover": 6,
    "n": 6
   },
   "太空": {
-   "insider_net": -95,
+   "insider_net": -96,
    "insider_buy_usd": 1200254,
-   "insider_sell_usd": 46503423,
+   "insider_sell_usd": 55417034,
    "insider_n_buy": 6,
-   "insider_n_sell": 73,
-   "short_pct": 16.5,
-   "short_chg": 3.4,
+   "insider_n_sell": 84,
+   "short_pct": 16.3,
+   "short_chg": 6.2,
    "short_cover": 7,
    "n": 7
   },
   "國防軍事": {
-   "insider_net": -99,
+   "insider_net": -98,
    "insider_buy_usd": 201091,
-   "insider_sell_usd": 27142873,
+   "insider_sell_usd": 24568254,
    "insider_n_buy": 1,
-   "insider_n_sell": 28,
-   "short_pct": 4.1,
+   "insider_n_sell": 24,
+   "short_pct": 4.2,
    "short_chg": 9.2,
    "short_cover": 7,
    "n": 7
@@ -129,30 +129,30 @@
    "insider_sell_usd": 3323454,
    "insider_n_buy": 0,
    "insider_n_sell": 11,
-   "short_pct": 22.1,
-   "short_chg": 7.6,
+   "short_pct": 22.4,
+   "short_chg": 7.2,
    "short_cover": 5,
    "n": 5
   },
   "網路安全": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 395576812,
+   "insider_sell_usd": 429719480,
    "insider_n_buy": 0,
-   "insider_n_sell": 869,
-   "short_pct": 5.9,
-   "short_chg": 1.8,
+   "insider_n_sell": 845,
+   "short_pct": 6.1,
+   "short_chg": 6.5,
    "short_cover": 12,
    "n": 12
   },
   "軟體SaaS": {
-   "insider_net": -63,
-   "insider_buy_usd": 143432236,
-   "insider_sell_usd": 632605928,
-   "insider_n_buy": 78,
-   "insider_n_sell": 563,
-   "short_pct": 4.5,
-   "short_chg": -3.5,
+   "insider_net": -53,
+   "insider_buy_usd": 143103878,
+   "insider_sell_usd": 462154506,
+   "insider_n_buy": 71,
+   "insider_n_sell": 512,
+   "short_pct": 4.4,
+   "short_chg": -2.0,
    "short_cover": 11,
    "n": 11
   },
@@ -162,19 +162,19 @@
    "insider_sell_usd": 66654115,
    "insider_n_buy": 2,
    "insider_n_sell": 70,
-   "short_pct": 9.7,
-   "short_chg": -1.8,
+   "short_pct": 10.6,
+   "short_chg": 11.5,
    "short_cover": 5,
    "n": 5
   },
   "電動車充電": {
    "insider_net": -100,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 13642844,
+   "insider_sell_usd": 13819558,
    "insider_n_buy": 0,
-   "insider_n_sell": 9,
-   "short_pct": 26.2,
-   "short_chg": -3.3,
+   "insider_n_sell": 13,
+   "short_pct": 24.8,
+   "short_chg": -8.1,
    "short_cover": 5,
    "n": 5
   },
@@ -184,19 +184,19 @@
    "insider_sell_usd": 653114,
    "insider_n_buy": 13,
    "insider_n_sell": 4,
-   "short_pct": 12.7,
-   "short_chg": 4.7,
+   "short_pct": 12.9,
+   "short_chg": -0.6,
    "short_cover": 6,
    "n": 6
   },
   "銅工業金屬": {
-   "insider_net": -100,
+   "insider_net": null,
    "insider_buy_usd": 0,
-   "insider_sell_usd": 20000,
+   "insider_sell_usd": 0,
    "insider_n_buy": 0,
-   "insider_n_sell": 1,
-   "short_pct": 4.6,
-   "short_chg": -9.2,
+   "insider_n_sell": 0,
+   "short_pct": 4.9,
+   "short_chg": 8.5,
    "short_cover": 5,
    "n": 5
   },
@@ -206,8 +206,8 @@
    "insider_sell_usd": 5599470,
    "insider_n_buy": 2,
    "insider_n_sell": 6,
-   "short_pct": 4.5,
-   "short_chg": 0.1,
+   "short_pct": 4.6,
+   "short_chg": -0.9,
    "short_cover": 6,
    "n": 6
   },
@@ -217,8 +217,8 @@
    "insider_sell_usd": 2920860,
    "insider_n_buy": 8,
    "insider_n_sell": 7,
-   "short_pct": 4.9,
-   "short_chg": 13.7,
+   "short_pct": 4.8,
+   "short_chg": 8.6,
    "short_cover": 6,
    "n": 6
   },
@@ -228,8 +228,8 @@
    "insider_sell_usd": 4693715,
    "insider_n_buy": 0,
    "insider_n_sell": 11,
-   "short_pct": 3.9,
-   "short_chg": 20.8,
+   "short_pct": 3.8,
+   "short_chg": 33.6,
    "short_cover": 6,
    "n": 6
   }
@@ -286,9 +286,9 @@
    },
    "ANET": {
     "buy_usd": 0,
-    "sell_usd": 457259054,
+    "sell_usd": 467505085,
     "n_buy": 0,
-    "n_sell": 133
+    "n_sell": 149
    },
    "APH": {
     "buy_usd": 0,
@@ -322,9 +322,9 @@
    },
    "AVGO": {
     "buy_usd": 0,
-    "sell_usd": 500012407,
+    "sell_usd": 276211996,
     "n_buy": 0,
-    "n_sell": 49
+    "n_sell": 38
    },
    "BE": {
     "buy_usd": 0,
@@ -340,9 +340,9 @@
    },
    "BKSY": {
     "buy_usd": 0,
-    "sell_usd": 1825088,
+    "sell_usd": 2407760,
     "n_buy": 0,
-    "n_sell": 15
+    "n_sell": 21
    },
    "BWXT": {
     "buy_usd": 0,
@@ -352,9 +352,9 @@
    },
    "CBRS": {
     "buy_usd": 0,
-    "sell_usd": 175660628,
+    "sell_usd": 150314424,
     "n_buy": 0,
-    "n_sell": 155
+    "n_sell": 145
    },
    "CCJ": {
     "buy_usd": 0,
@@ -376,15 +376,15 @@
    },
    "CHPT": {
     "buy_usd": 0,
-    "sell_usd": 0,
+    "sell_usd": 176714,
     "n_buy": 0,
-    "n_sell": 0
+    "n_sell": 4
    },
    "CIEN": {
     "buy_usd": 0,
-    "sell_usd": 10868405,
+    "sell_usd": 5596547,
     "n_buy": 0,
-    "n_sell": 18
+    "n_sell": 11
    },
    "COHR": {
     "buy_usd": 52072867,
@@ -394,33 +394,33 @@
    },
    "COHU": {
     "buy_usd": 0,
-    "sell_usd": 3486736,
+    "sell_usd": 1716396,
     "n_buy": 0,
-    "n_sell": 5
+    "n_sell": 4
    },
    "CRDO": {
     "buy_usd": 0,
-    "sell_usd": 75923808,
+    "sell_usd": 49983628,
     "n_buy": 0,
-    "n_sell": 113
+    "n_sell": 100
    },
    "CRM": {
     "buy_usd": 0,
-    "sell_usd": 25439112,
+    "sell_usd": 25509391,
     "n_buy": 0,
-    "n_sell": 7
+    "n_sell": 8
    },
    "CRWD": {
     "buy_usd": 0,
-    "sell_usd": 82842937,
+    "sell_usd": 111474069,
     "n_buy": 0,
-    "n_sell": 348
+    "n_sell": 299
    },
    "CRWV": {
     "buy_usd": 0,
-    "sell_usd": 12112664,
+    "sell_usd": 12172169,
     "n_buy": 0,
-    "n_sell": 24
+    "n_sell": 23
    },
    "D": {
     "buy_usd": 0,
@@ -430,15 +430,15 @@
    },
    "DDOG": {
     "buy_usd": 0,
-    "sell_usd": 89778285,
+    "sell_usd": 78878297,
     "n_buy": 0,
-    "n_sell": 86
+    "n_sell": 78
    },
    "DELL": {
     "buy_usd": 0,
-    "sell_usd": 146974473,
+    "sell_usd": 147659203,
     "n_buy": 0,
-    "n_sell": 145
+    "n_sell": 146
    },
    "DLR": {
     "buy_usd": 0,
@@ -514,15 +514,15 @@
    },
    "FTNT": {
     "buy_usd": 0,
-    "sell_usd": 21422644,
+    "sell_usd": 21414004,
     "n_buy": 0,
-    "n_sell": 19
+    "n_sell": 18
    },
    "GD": {
     "buy_usd": 0,
-    "sell_usd": 23808352,
+    "sell_usd": 21233733,
     "n_buy": 0,
-    "n_sell": 12
+    "n_sell": 8
    },
    "GEV": {
     "buy_usd": 1043096,
@@ -646,9 +646,9 @@
    },
    "LITE": {
     "buy_usd": 0,
-    "sell_usd": 30777753,
+    "sell_usd": 28901813,
     "n_buy": 0,
-    "n_sell": 16
+    "n_sell": 12
    },
    "LMT": {
     "buy_usd": 0,
@@ -694,9 +694,9 @@
    },
    "MU": {
     "buy_usd": 0,
-    "sell_usd": 31573676,
+    "sell_usd": 35489861,
     "n_buy": 0,
-    "n_sell": 31
+    "n_sell": 34
    },
    "MVST": {
     "buy_usd": 0,
@@ -772,15 +772,15 @@
    },
    "OKLO": {
     "buy_usd": 0,
-    "sell_usd": 4615279,
+    "sell_usd": 4617281,
     "n_buy": 0,
-    "n_sell": 29
+    "n_sell": 30
    },
    "OKTA": {
     "buy_usd": 0,
-    "sell_usd": 18316605,
+    "sell_usd": 23433591,
     "n_buy": 0,
-    "n_sell": 36
+    "n_sell": 58
    },
    "ON": {
     "buy_usd": 0,
@@ -856,9 +856,9 @@
    },
    "QLYS": {
     "buy_usd": 0,
-    "sell_usd": 4498416,
+    "sell_usd": 5003996,
     "n_buy": 0,
-    "n_sell": 52
+    "n_sell": 68
    },
    "QS": {
     "buy_usd": 0,
@@ -880,9 +880,9 @@
    },
    "RDW": {
     "buy_usd": 174853,
-    "sell_usd": 10539793,
+    "sell_usd": 0,
     "n_buy": 3,
-    "n_sell": 1
+    "n_sell": 0
    },
    "RGTI": {
     "buy_usd": 0,
@@ -922,9 +922,9 @@
    },
    "SCCO": {
     "buy_usd": 0,
-    "sell_usd": 20000,
+    "sell_usd": 0,
     "n_buy": 0,
-    "n_sell": 1
+    "n_sell": 0
    },
    "SEI": {
     "buy_usd": 812691,
@@ -964,9 +964,9 @@
    },
    "SNOW": {
     "buy_usd": 0,
-    "sell_usd": 166100690,
+    "sell_usd": 8362877,
     "n_buy": 0,
-    "n_sell": 79
+    "n_sell": 44
    },
    "SNPS": {
     "buy_usd": 0,
@@ -982,9 +982,9 @@
    },
    "SPCX": {
     "buy_usd": 0,
-    "sell_usd": 0,
+    "sell_usd": 18870732,
     "n_buy": 0,
-    "n_sell": 0
+    "n_sell": 6
    },
    "SQM": {
     "buy_usd": 0,
@@ -1000,9 +1000,9 @@
    },
    "STX": {
     "buy_usd": 0,
-    "sell_usd": 42967429,
+    "sell_usd": 45216646,
     "n_buy": 0,
-    "n_sell": 109
+    "n_sell": 110
    },
    "SYM": {
     "buy_usd": 3196452,
@@ -1011,10 +1011,10 @@
     "n_sell": 27
    },
    "TEAM": {
-    "buy_usd": 21178717,
-    "sell_usd": 13722933,
-    "n_buy": 75,
-    "n_sell": 58
+    "buy_usd": 20850359,
+    "sell_usd": 12712918,
+    "n_buy": 68,
+    "n_sell": 50
    },
    "TECK": {
     "buy_usd": 0,
@@ -1024,9 +1024,9 @@
    },
    "TEM": {
     "buy_usd": 0,
-    "sell_usd": 49955998,
+    "sell_usd": 49082113,
     "n_buy": 0,
-    "n_sell": 89
+    "n_sell": 88
    },
    "TENB": {
     "buy_usd": 0,
@@ -1053,9 +1053,9 @@
     "n_sell": 0
    },
    "URG": {
-    "buy_usd": 239600,
+    "buy_usd": 118400,
     "sell_usd": 0,
-    "n_buy": 4,
+    "n_buy": 2,
     "n_sell": 0
    },
    "UUUU": {
@@ -1078,9 +1078,9 @@
    },
    "VST": {
     "buy_usd": 0,
-    "sell_usd": 6858631,
+    "sell_usd": 6888632,
     "n_buy": 0,
-    "n_sell": 2
+    "n_sell": 3
    },
    "WDC": {
     "buy_usd": 0,
@@ -1108,595 +1108,595 @@
    },
    "ZS": {
     "buy_usd": 0,
-    "sell_usd": 9183590,
+    "sell_usd": 9081200,
     "n_buy": 0,
-    "n_sell": 43
+    "n_sell": 31
    }
   },
   "short": {
    "AAOI": {
-    "pct_float": 23.33,
-    "chg_pct": 12.0
+    "pct_float": 21.67,
+    "chg_pct": -2.8
    },
    "ACMR": {
-    "pct_float": 6.05,
-    "chg_pct": 25.9
+    "pct_float": 5.24,
+    "chg_pct": 10.2
    },
    "AEM": {
-    "pct_float": 1.72,
-    "chg_pct": 32.2
+    "pct_float": 1.6,
+    "chg_pct": 21.3
    },
    "AEP": {
-    "pct_float": 4.7,
-    "chg_pct": -6.5
+    "pct_float": 4.58,
+    "chg_pct": -4.5
    },
    "ALAB": {
-    "pct_float": 5.92,
-    "chg_pct": 17.2
+    "pct_float": 6.24,
+    "chg_pct": 10.3
    },
    "ALB": {
     "pct_float": 0.09,
-    "chg_pct": -23.2
+    "chg_pct": -44.5
    },
    "AMAT": {
-    "pct_float": 2.8,
-    "chg_pct": 51.8
+    "pct_float": 3.11,
+    "chg_pct": 45.2
    },
    "AMD": {
-    "pct_float": 2.76,
-    "chg_pct": 16.8
+    "pct_float": 2.54,
+    "chg_pct": -15.5
    },
    "ANET": {
-    "pct_float": 1.32,
-    "chg_pct": 16.3
+    "pct_float": 1.35,
+    "chg_pct": -13.0
    },
    "APH": {
-    "pct_float": 1.1,
-    "chg_pct": -3.3
+    "pct_float": 1.16,
+    "chg_pct": 7.7
    },
    "ARM": {
-    "pct_float": 13.36,
-    "chg_pct": 22.4
+    "pct_float": 15.69,
+    "chg_pct": 34.4
    },
    "ASML": {
     "pct_float": 0.01,
-    "chg_pct": 85.7
+    "chg_pct": 91.0
    },
    "ASTS": {
-    "pct_float": 28.73,
-    "chg_pct": 16.4
+    "pct_float": 26.82,
+    "chg_pct": 2.7
    },
    "AVAV": {
-    "pct_float": 15.0,
-    "chg_pct": 11.6
+    "pct_float": 15.31,
+    "chg_pct": 4.3
    },
    "AVGO": {
-    "pct_float": 1.28,
-    "chg_pct": 16.3
+    "pct_float": 1.35,
+    "chg_pct": 10.1
    },
    "BE": {
-    "pct_float": 8.53,
-    "chg_pct": 40.1
+    "pct_float": 8.21,
+    "chg_pct": 14.1
    },
    "BKR": {
-    "pct_float": 2.88,
-    "chg_pct": 17.6
+    "pct_float": 2.99,
+    "chg_pct": 8.9
    },
    "BKSY": {
-    "pct_float": 17.95,
-    "chg_pct": -4.0
-   },
-   "BWXT": {
-    "pct_float": 4.13,
-    "chg_pct": 3.0
-   },
-   "CBRS": {
-    "pct_float": 16.89,
-    "chg_pct": 16.2
-   },
-   "CCJ": {
-    "pct_float": 2.93,
-    "chg_pct": 30.9
-   },
-   "CDNS": {
-    "pct_float": 2.67,
-    "chg_pct": 32.7
-   },
-   "CHKP": {
-    "pct_float": 7.13,
-    "chg_pct": -15.0
-   },
-   "CHPT": {
-    "pct_float": 20.3,
-    "chg_pct": -8.1
-   },
-   "CIEN": {
-    "pct_float": 3.26,
-    "chg_pct": 17.9
-   },
-   "COHR": {
-    "pct_float": 5.99,
-    "chg_pct": 17.0
-   },
-   "COHU": {
-    "pct_float": 17.76,
-    "chg_pct": -6.6
-   },
-   "CRDO": {
-    "pct_float": 5.76,
-    "chg_pct": 0.8
-   },
-   "CRM": {
-    "pct_float": 2.92,
-    "chg_pct": -14.1
-   },
-   "CRWD": {
-    "pct_float": 2.93,
-    "chg_pct": 35.4
-   },
-   "CRWV": {
-    "pct_float": 28.75,
-    "chg_pct": 31.5
-   },
-   "D": {
-    "pct_float": 2.71,
+    "pct_float": 17.28,
     "chg_pct": -3.7
    },
+   "BWXT": {
+    "pct_float": 4.38,
+    "chg_pct": 11.0
+   },
+   "CBRS": {
+    "pct_float": 17.55,
+    "chg_pct": 9.2
+   },
+   "CCJ": {
+    "pct_float": 3.26,
+    "chg_pct": 47.0
+   },
+   "CDNS": {
+    "pct_float": 2.49,
+    "chg_pct": 1.8
+   },
+   "CHKP": {
+    "pct_float": 6.94,
+    "chg_pct": -5.9
+   },
+   "CHPT": {
+    "pct_float": 18.14,
+    "chg_pct": -11.0
+   },
+   "CIEN": {
+    "pct_float": 3.92,
+    "chg_pct": 19.7
+   },
+   "COHR": {
+    "pct_float": 6.45,
+    "chg_pct": 7.0
+   },
+   "COHU": {
+    "pct_float": 18.02,
+    "chg_pct": -0.4
+   },
+   "CRDO": {
+    "pct_float": 7.26,
+    "chg_pct": 41.9
+   },
+   "CRM": {
+    "pct_float": 2.66,
+    "chg_pct": -7.7
+   },
+   "CRWD": {
+    "pct_float": 3.14,
+    "chg_pct": 40.7
+   },
+   "CRWV": {
+    "pct_float": 29.9,
+    "chg_pct": 16.0
+   },
+   "D": {
+    "pct_float": 2.8,
+    "chg_pct": -2.1
+   },
    "DDOG": {
-    "pct_float": 3.49,
-    "chg_pct": 9.8
+    "pct_float": 2.99,
+    "chg_pct": -8.2
    },
    "DELL": {
-    "pct_float": 4.34,
-    "chg_pct": 17.1
+    "pct_float": 5.21,
+    "chg_pct": 43.9
    },
    "DLR": {
-    "pct_float": 0.0,
-    "chg_pct": -79.3
+    "pct_float": 0.01,
+    "chg_pct": 76.2
    },
    "DNN": {
-    "pct_float": 10.64,
-    "chg_pct": 1.5
+    "pct_float": 11.15,
+    "chg_pct": 10.0
    },
    "DUK": {
-    "pct_float": 3.07,
-    "chg_pct": 32.2
+    "pct_float": 3.28,
+    "chg_pct": 32.6
    },
    "EOSE": {
-    "pct_float": 38.95,
-    "chg_pct": 1.9
+    "pct_float": 40.89,
+    "chg_pct": 5.8
    },
    "EQIX": {
-    "pct_float": 2.0,
-    "chg_pct": 11.2
+    "pct_float": 1.77,
+    "chg_pct": 8.5
    },
    "ERO": {
-    "pct_float": 5.3,
-    "chg_pct": -17.2
+    "pct_float": 5.94,
+    "chg_pct": 21.0
    },
    "ETN": {
-    "pct_float": 2.2,
-    "chg_pct": 19.1
+    "pct_float": 2.21,
+    "chg_pct": 1.3
    },
    "EVGO": {
-    "pct_float": 22.93,
-    "chg_pct": -9.7
+    "pct_float": 22.74,
+    "chg_pct": -4.4
    },
    "FCX": {
-    "pct_float": 1.77,
-    "chg_pct": -15.1
+    "pct_float": 1.71,
+    "chg_pct": -19.8
    },
    "FLNC": {
-    "pct_float": 51.96,
-    "chg_pct": 23.6
+    "pct_float": 47.77,
+    "chg_pct": 4.5
    },
    "FN": {
-    "pct_float": 6.05,
-    "chg_pct": 31.2
+    "pct_float": 5.13,
+    "chg_pct": -10.6
    },
    "FTI": {
-    "pct_float": 3.73,
-    "chg_pct": 5.0
+    "pct_float": 3.6,
+    "chg_pct": 1.3
    },
    "FTNT": {
-    "pct_float": 2.04,
-    "chg_pct": 5.7
+    "pct_float": 1.97,
+    "chg_pct": -7.0
    },
    "GD": {
-    "pct_float": 1.03,
-    "chg_pct": 13.7
+    "pct_float": 0.98,
+    "chg_pct": 1.6
    },
    "GEV": {
-    "pct_float": 4.03,
-    "chg_pct": 42.3
+    "pct_float": 4.36,
+    "chg_pct": 20.6
    },
    "GLW": {
-    "pct_float": 2.46,
-    "chg_pct": 17.4
+    "pct_float": 2.36,
+    "chg_pct": -9.1
    },
    "GOLD": {
-    "pct_float": 20.24,
-    "chg_pct": 13.0
+    "pct_float": 19.09,
+    "chg_pct": -0.3
    },
    "GOOGL": {
     "pct_float": 0.8,
-    "chg_pct": -0.1
+    "chg_pct": 11.3
    },
    "HAL": {
-    "pct_float": 3.63,
-    "chg_pct": -9.0
+    "pct_float": 3.56,
+    "chg_pct": -5.5
    },
    "HBM": {
-    "pct_float": 2.19,
-    "chg_pct": -5.8
+    "pct_float": 2.5,
+    "chg_pct": 28.7
    },
    "HPE": {
-    "pct_float": 3.85,
-    "chg_pct": 8.5
+    "pct_float": 3.6,
+    "chg_pct": 0.4
    },
    "HUBB": {
-    "pct_float": 6.1,
-    "chg_pct": 21.4
+    "pct_float": 5.23,
+    "chg_pct": -3.9
    },
    "IFNNY": {
     "pct_float": 0.03,
     "chg_pct": 12.9
    },
    "INFQ": {
-    "pct_float": 15.74,
-    "chg_pct": 3.5
+    "pct_float": 16.42,
+    "chg_pct": 11.2
    },
    "INTC": {
-    "pct_float": 3.68,
-    "chg_pct": 17.3
+    "pct_float": 3.84,
+    "chg_pct": 10.1
    },
    "IONQ": {
-    "pct_float": 13.79,
-    "chg_pct": 17.0
-   },
-   "ISRG": {
-    "pct_float": 2.14,
-    "chg_pct": 4.3
-   },
-   "KGC": {
-    "pct_float": 1.45,
-    "chg_pct": -16.5
-   },
-   "KLAC": {
-    "pct_float": 2.01,
-    "chg_pct": 21.2
-   },
-   "KTOS": {
-    "pct_float": 5.41,
-    "chg_pct": -6.0
-   },
-   "LAC": {
-    "pct_float": 15.27,
-    "chg_pct": 23.0
-   },
-   "LCID": {
-    "pct_float": 67.55,
-    "chg_pct": 6.0
-   },
-   "LEU": {
-    "pct_float": 30.43,
-    "chg_pct": 4.2
-   },
-   "LHX": {
-    "pct_float": 2.34,
+    "pct_float": 12.76,
     "chg_pct": 3.8
    },
+   "ISRG": {
+    "pct_float": 2.28,
+    "chg_pct": 12.3
+   },
+   "KGC": {
+    "pct_float": 1.66,
+    "chg_pct": 2.4
+   },
+   "KLAC": {
+    "pct_float": 2.29,
+    "chg_pct": 27.7
+   },
+   "KTOS": {
+    "pct_float": 5.89,
+    "chg_pct": 15.6
+   },
+   "LAC": {
+    "pct_float": 18.04,
+    "chg_pct": 27.1
+   },
+   "LCID": {
+    "pct_float": 66.0,
+    "chg_pct": 2.0
+   },
+   "LEU": {
+    "pct_float": 32.62,
+    "chg_pct": 15.9
+   },
+   "LHX": {
+    "pct_float": 2.43,
+    "chg_pct": 8.9
+   },
    "LITE": {
-    "pct_float": 7.51,
-    "chg_pct": -16.5
+    "pct_float": 7.9,
+    "chg_pct": -0.3
    },
    "LMT": {
-    "pct_float": 1.62,
-    "chg_pct": 9.9
+    "pct_float": 1.58,
+    "chg_pct": 10.4
    },
    "LRCX": {
-    "pct_float": 2.59,
-    "chg_pct": 17.1
+    "pct_float": 2.85,
+    "chg_pct": 20.8
    },
    "LUNR": {
-    "pct_float": 26.62,
-    "chg_pct": -0.0
+    "pct_float": 26.77,
+    "chg_pct": -0.9
    },
    "MDB": {
-    "pct_float": 3.57,
-    "chg_pct": 0.7
+    "pct_float": 3.66,
+    "chg_pct": 7.0
    },
    "MP": {
-    "pct_float": 25.15,
-    "chg_pct": 1.5
+    "pct_float": 25.3,
+    "chg_pct": 0.2
    },
    "MRVL": {
-    "pct_float": 4.11,
-    "chg_pct": 37.9
+    "pct_float": 4.68,
+    "chg_pct": 25.0
    },
    "MTSI": {
-    "pct_float": 3.59,
-    "chg_pct": -9.7
+    "pct_float": 4.06,
+    "chg_pct": 1.2
    },
    "MU": {
-    "pct_float": 2.17,
-    "chg_pct": 4.4
+    "pct_float": 2.32,
+    "chg_pct": 9.5
    },
    "MVST": {
-    "pct_float": 12.55,
-    "chg_pct": 32.5
+    "pct_float": 9.83,
+    "chg_pct": 5.5
    },
    "NBIS": {
-    "pct_float": 22.27,
-    "chg_pct": 9.2
+    "pct_float": 23.03,
+    "chg_pct": 5.2
    },
    "NEE": {
     "pct_float": 0.0,
-    "chg_pct": 45.1
+    "chg_pct": 151.7
    },
    "NEM": {
     "pct_float": 1.92,
-    "chg_pct": 15.6
+    "chg_pct": 3.1
    },
    "NET": {
-    "pct_float": 2.75,
-    "chg_pct": 11.5
+    "pct_float": 2.43,
+    "chg_pct": -12.3
    },
    "NNE": {
-    "pct_float": 43.02,
-    "chg_pct": -6.7
-   },
-   "NOC": {
-    "pct_float": 1.52,
-    "chg_pct": 0.3
-   },
-   "NOK": {
-    "pct_float": 2.3,
-    "chg_pct": 37.8
-   },
-   "NOV": {
-    "pct_float": 7.35,
-    "chg_pct": -5.7
-   },
-   "NOW": {
-    "pct_float": 2.5,
-    "chg_pct": -4.4
-   },
-   "NVDA": {
-    "pct_float": 1.45,
-    "chg_pct": 19.4
-   },
-   "NXE": {
-    "pct_float": 9.23,
-    "chg_pct": 15.1
-   },
-   "OKLO": {
-    "pct_float": 20.77,
-    "chg_pct": -4.9
-   },
-   "OKTA": {
-    "pct_float": 4.35,
-    "chg_pct": 10.2
-   },
-   "ON": {
-    "pct_float": 7.52,
-    "chg_pct": 1.9
-   },
-   "ONTO": {
-    "pct_float": 5.91,
-    "chg_pct": 0.8
-   },
-   "PAAS": {
-    "pct_float": 2.8,
-    "chg_pct": 41.5
-   },
-   "PANW": {
-    "pct_float": 2.91,
-    "chg_pct": 14.9
-   },
-   "PATH": {
-    "pct_float": 23.9,
-    "chg_pct": -3.0
-   },
-   "PL": {
-    "pct_float": 12.21,
-    "chg_pct": 2.4
-   },
-   "PLTR": {
-    "pct_float": 2.49,
-    "chg_pct": -5.8
-   },
-   "POET": {
-    "pct_float": 12.1,
-    "chg_pct": -8.9
-   },
-   "POWL": {
-    "pct_float": 8.6,
-    "chg_pct": 4.7
-   },
-   "PWR": {
-    "pct_float": 2.66,
-    "chg_pct": 13.8
-   },
-   "QBTS": {
-    "pct_float": 25.3,
-    "chg_pct": 13.5
-   },
-   "QCOM": {
-    "pct_float": 3.27,
-    "chg_pct": 20.8
-   },
-   "QLYS": {
-    "pct_float": 9.25,
-    "chg_pct": 5.0
-   },
-   "QS": {
-    "pct_float": 20.9,
-    "chg_pct": -2.1
-   },
-   "QUBT": {
-    "pct_float": 34.46,
-    "chg_pct": 0.4
-   },
-   "RBRK": {
-    "pct_float": 7.43,
-    "chg_pct": -5.8
-   },
-   "RDW": {
-    "pct_float": 18.47,
-    "chg_pct": -7.5
-   },
-   "RGTI": {
-    "pct_float": 20.98,
-    "chg_pct": 3.5
-   },
-   "RIVN": {
-    "pct_float": 18.15,
-    "chg_pct": -0.4
-   },
-   "RKLB": {
-    "pct_float": 8.26,
-    "chg_pct": 5.0
-   },
-   "ROK": {
-    "pct_float": 3.28,
-    "chg_pct": -0.7
-   },
-   "RTX": {
-    "pct_float": 1.44,
-    "chg_pct": 30.9
-   },
-   "S": {
-    "pct_float": 8.93,
-    "chg_pct": -17.5
-   },
-   "SCCO": {
-    "pct_float": 10.95,
-    "chg_pct": -2.8
-   },
-   "SEI": {
-    "pct_float": 26.65,
-    "chg_pct": 0.8
-   },
-   "SIMO": {
-    "pct_float": 4.08,
-    "chg_pct": -24.7
-   },
-   "SLB": {
-    "pct_float": 3.62,
-    "chg_pct": -7.4
-   },
-   "SMCI": {
-    "pct_float": 14.96,
-    "chg_pct": 11.8
-   },
-   "SMR": {
-    "pct_float": 24.32,
+    "pct_float": 43.84,
     "chg_pct": 1.0
    },
-   "SNDK": {
-    "pct_float": 5.17,
-    "chg_pct": 47.9
+   "NOC": {
+    "pct_float": 1.65,
+    "chg_pct": 6.6
    },
-   "SNOW": {
-    "pct_float": 4.74,
-    "chg_pct": -5.7
+   "NOK": {
+    "pct_float": 2.29,
+    "chg_pct": 22.3
    },
-   "SNPS": {
-    "pct_float": 2.78,
-    "chg_pct": -16.7
+   "NOV": {
+    "pct_float": 8.12,
+    "chg_pct": 10.2
    },
-   "SO": {
-    "pct_float": 3.22,
-    "chg_pct": 23.0
+   "NOW": {
+    "pct_float": 2.37,
+    "chg_pct": -2.1
    },
-   "SPCX": {
-    "pct_float": 3.37,
-    "chg_pct": 11.7
+   "NVDA": {
+    "pct_float": 1.6,
+    "chg_pct": 20.6
    },
-   "SQM": {
-    "pct_float": 2.53,
-    "chg_pct": -3.5
+   "NXE": {
+    "pct_float": 10.58,
+    "chg_pct": 26.6
    },
-   "STM": {
-    "pct_float": 1.64,
-    "chg_pct": -0.3
+   "OKLO": {
+    "pct_float": 21.08,
+    "chg_pct": -9.7
    },
-   "STX": {
-    "pct_float": 3.42,
-    "chg_pct": -7.3
+   "OKTA": {
+    "pct_float": 4.42,
+    "chg_pct": 9.4
    },
-   "SYM": {
-    "pct_float": 13.86,
-    "chg_pct": -9.3
+   "ON": {
+    "pct_float": 7.35,
+    "chg_pct": -1.2
    },
-   "TEAM": {
-    "pct_float": 3.03,
-    "chg_pct": -40.5
+   "ONTO": {
+    "pct_float": 5.93,
+    "chg_pct": 1.4
    },
-   "TECK": {
-    "pct_float": 2.86,
-    "chg_pct": -5.0
+   "PAAS": {
+    "pct_float": 3.18,
+    "chg_pct": 18.4
    },
-   "TEM": {
-    "pct_float": 20.56,
-    "chg_pct": 5.7
+   "PANW": {
+    "pct_float": 2.85,
+    "chg_pct": 16.3
    },
-   "TENB": {
-    "pct_float": 14.51,
-    "chg_pct": -5.5
+   "PATH": {
+    "pct_float": 21.3,
+    "chg_pct": -12.2
    },
-   "TER": {
-    "pct_float": 5.13,
-    "chg_pct": -0.4
+   "PL": {
+    "pct_float": 13.75,
+    "chg_pct": 19.4
    },
-   "TSLA": {
-    "pct_float": 2.24,
-    "chg_pct": -4.1
+   "PLTR": {
+    "pct_float": 2.38,
+    "chg_pct": -6.5
    },
-   "UEC": {
-    "pct_float": 14.9,
-    "chg_pct": 5.2
+   "POET": {
+    "pct_float": 11.23,
+    "chg_pct": -12.5
    },
-   "URG": {
-    "pct_float": 19.87,
-    "chg_pct": 8.3
+   "POWL": {
+    "pct_float": 9.24,
+    "chg_pct": 12.8
    },
-   "UUUU": {
-    "pct_float": 26.03,
-    "chg_pct": 18.1
+   "PWR": {
+    "pct_float": 2.96,
+    "chg_pct": 30.0
    },
-   "VRNS": {
-    "pct_float": 4.91,
-    "chg_pct": 17.1
+   "QBTS": {
+    "pct_float": 26.69,
+    "chg_pct": 12.8
    },
-   "VRT": {
-    "pct_float": 3.75,
-    "chg_pct": 30.2
+   "QCOM": {
+    "pct_float": 3.78,
+    "chg_pct": 13.2
    },
-   "VST": {
-    "pct_float": 2.89,
-    "chg_pct": -11.3
+   "QLYS": {
+    "pct_float": 8.52,
+    "chg_pct": 1.7
    },
-   "WDC": {
-    "pct_float": 3.25,
-    "chg_pct": -37.5
+   "QS": {
+    "pct_float": 21.09,
+    "chg_pct": -1.8
    },
-   "WFRD": {
-    "pct_float": 5.76,
+   "QUBT": {
+    "pct_float": 33.81,
+    "chg_pct": -1.5
+   },
+   "RBRK": {
+    "pct_float": 6.93,
+    "chg_pct": -8.5
+   },
+   "RDW": {
+    "pct_float": 18.2,
     "chg_pct": -0.1
    },
+   "RGTI": {
+    "pct_float": 22.42,
+    "chg_pct": 9.5
+   },
+   "RIVN": {
+    "pct_float": 15.43,
+    "chg_pct": -17.4
+   },
+   "RKLB": {
+    "pct_float": 7.94,
+    "chg_pct": 3.1
+   },
+   "ROK": {
+    "pct_float": 2.89,
+    "chg_pct": 1.0
+   },
+   "RTX": {
+    "pct_float": 1.45,
+    "chg_pct": 17.2
+   },
+   "S": {
+    "pct_float": 8.26,
+    "chg_pct": -9.3
+   },
+   "SCCO": {
+    "pct_float": 11.33,
+    "chg_pct": 7.3
+   },
+   "SEI": {
+    "pct_float": 26.36,
+    "chg_pct": -0.1
+   },
+   "SIMO": {
+    "pct_float": 5.89,
+    "chg_pct": 45.4
+   },
+   "SLB": {
+    "pct_float": 3.57,
+    "chg_pct": -6.2
+   },
+   "SMCI": {
+    "pct_float": 15.63,
+    "chg_pct": 5.0
+   },
+   "SMR": {
+    "pct_float": 24.97,
+    "chg_pct": 6.6
+   },
+   "SNDK": {
+    "pct_float": 5.13,
+    "chg_pct": 35.3
+   },
+   "SNOW": {
+    "pct_float": 4.25,
+    "chg_pct": -16.0
+   },
+   "SNPS": {
+    "pct_float": 2.72,
+    "chg_pct": -20.7
+   },
+   "SO": {
+    "pct_float": 3.23,
+    "chg_pct": 12.7
+   },
+   "SPCX": {
+    "pct_float": 3.59,
+    "chg_pct": 22.8
+   },
+   "SQM": {
+    "pct_float": 2.84,
+    "chg_pct": 10.1
+   },
+   "STM": {
+    "pct_float": 1.61,
+    "chg_pct": -10.2
+   },
+   "STX": {
+    "pct_float": 2.49,
+    "chg_pct": -34.4
+   },
+   "SYM": {
+    "pct_float": 21.02,
+    "chg_pct": 39.1
+   },
+   "TEAM": {
+    "pct_float": 3.89,
+    "chg_pct": 10.0
+   },
+   "TECK": {
+    "pct_float": 2.93,
+    "chg_pct": 5.3
+   },
+   "TEM": {
+    "pct_float": 20.67,
+    "chg_pct": 9.0
+   },
+   "TENB": {
+    "pct_float": 15.14,
+    "chg_pct": 1.1
+   },
+   "TER": {
+    "pct_float": 5.7,
+    "chg_pct": 17.3
+   },
+   "TSLA": {
+    "pct_float": 1.77,
+    "chg_pct": -9.8
+   },
+   "UEC": {
+    "pct_float": 15.29,
+    "chg_pct": 6.2
+   },
+   "URG": {
+    "pct_float": 15.92,
+    "chg_pct": -20.7
+   },
+   "UUUU": {
+    "pct_float": 24.82,
+    "chg_pct": 9.4
+   },
+   "VRNS": {
+    "pct_float": 8.54,
+    "chg_pct": 72.3
+   },
+   "VRT": {
+    "pct_float": 4.09,
+    "chg_pct": 27.7
+   },
+   "VST": {
+    "pct_float": 2.86,
+    "chg_pct": -2.0
+   },
+   "WDC": {
+    "pct_float": 2.74,
+    "chg_pct": -44.2
+   },
+   "WFRD": {
+    "pct_float": 5.73,
+    "chg_pct": -13.9
+   },
    "WPM": {
-    "pct_float": 1.29,
-    "chg_pct": -3.5
+    "pct_float": 1.4,
+    "chg_pct": 6.8
    },
    "XEL": {
-    "pct_float": 9.68,
-    "chg_pct": 34.7
+    "pct_float": 9.18,
+    "chg_pct": 11.3
    },
    "ZS": {
-    "pct_float": 3.58,
-    "chg_pct": -34.6
+    "pct_float": 3.85,
+    "chg_pct": -20.2
    }
   }
  }
