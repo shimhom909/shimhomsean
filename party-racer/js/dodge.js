@@ -73,10 +73,7 @@ export const SPECIALS = {
 export const specialOf = (chara) => SPECIALS[chara] || SPECIALS.dog;
 export const ROUND_OPTIONS = [3, 5, 7];
 export const BALL_OPTIONS = [1, 3, 5];
-export const TEAMS = {
-  red: { name: '紅隊', color: '#e23a2c' },
-  blue: { name: '藍隊', color: '#2a5db0' },
-};
+export { TEAMS };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const other = (t) => (t === 'red' ? 'blue' : 'red');
@@ -84,7 +81,7 @@ const other = (t) => (t === 'red' ? 'blue' : 'red');
 // 分隊：真人照加入順序輪流分，電腦補到兩隊人數平均（和足球一樣）
 export const maxBalls = (n) => Math.max(1, Math.floor(n / 2));
 
-import { assignTeams } from './teams.js';
+import { assignTeams, TEAMS } from './teams.js';
 import { lvRange } from './botlevel.js';
 export { assignTeams };
 

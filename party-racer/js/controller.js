@@ -2,7 +2,7 @@
 // （賽車按鍵、射擊雙搖桿、摔角／足球的單搖桿，吹牛骰的骰盅與喊價、找臥底的看詞與投票）。
 
 import { CARS, COLORS, FUN_NAMES, STAT_LABELS, carById, trackById } from './config.js';
-import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS, specialOf as brawlSpecial } from './brawl.js';
+import { WEAPONS, WEAPON_STAT_LABELS, weaponById, arenaById, POWERS, MODES as BRAWL_MODES, specialOf as brawlSpecial } from './brawl.js';
 import { joinRoom, normalizeCode, passthroughQuery } from './net.js';
 import { drawShowcase, drawCarPreview } from './render.js';
 import { drawFighter, drawWeaponIcon } from './brawl-render.js';
@@ -730,7 +730,11 @@ function renderWait() {
   $('wait-name').textContent = name;
   if (game === 'brawl') {
     const w = weaponById(profile.weapon);
-    $('wait-car-name').textContent = `${w.name} · ${w.type}`;
+    // 塗地模式：顯示自己在哪一隊，可以換隊
+    const t = lobby && lobby.mode === 'turf' && lobby.teams && lobby.teams[cid];
+    const o = t === 'red' ? 'blue' : 'red';
+    if (t) $('wait-car-name').innerHTML = `你在 <b class="team-tag ${t}">${TEAMS[t].name}</b><button type="button" class="btn team-swap" data-to="${o}">換到${TEAMS[o].name}</button>`;
+    else $('wait-car-name').textContent = `${w.name} · ${w.type}`;
   } else if (game === 'racer') {
     const car = carById(profile.car);
     $('wait-car-name').textContent = `${car.name} · ${car.type}`;
@@ -757,7 +761,8 @@ function renderWait() {
     wt.innerHTML = next;
     wt.classList.remove('hidden');
   } else if (lobby && game === 'brawl' && lobby.arena) {
-    wt.innerHTML = `下一場　<b>${escapeHtml(arenaById(lobby.arena).name)}</b>・${lobby.minutes} 分鐘`;
+    const md = BRAWL_MODES.find((x) => x.id === lobby.mode);
+    wt.innerHTML = `下一場　<b>${escapeHtml(arenaById(lobby.arena).name)}</b>${md ? `・${md.name}` : ''}・${lobby.minutes} 分鐘`;
     wt.classList.remove('hidden');
   } else if (lobby && lobby.track) {
     wt.innerHTML = `下一場　<b>${escapeHtml(trackById(lobby.track).name)}</b>・${lobby.laps} 圈${lobby.items ? '・道具賽' : ''}`;
@@ -1263,6 +1268,18 @@ makeStick($('stick-solo'), (x, y, end) => { bin.mx = x; bin.my = y; queueBrawl(e
 bindHold($('btn-push'), (v) => { if (bin.d !== v) { bin.d = v; if (v) vibrate(12); queueBrawl(true); } });
 bindHold($('btn-kick'), (v) => { if (bin.k !== v) { bin.k = v; if (v) vibrate(12); queueBrawl(true); } });
 
+// 被打的方向：螢幕邊緣那一側閃紅光（電視和手機都是橫的，電視左邊＝手機左邊）
+function hitDir(box, from) {
+  const c = Math.cos(from), s = Math.sin(from), k = Math.max(Math.abs(c), Math.abs(s)) || 1;
+  const el = document.createElement('div');
+  el.className = 'hitdir';
+  el.style.setProperty('--hx', `${50 + (c / k) * 50}%`);
+  el.style.setProperty('--hy', `${50 + (s / k) * 50}%`);
+  box.appendChild(el);
+  while (box.querySelectorAll('.hitdir').length > 3) box.querySelector('.hitdir').remove();
+  setTimeout(() => el.remove(), 650);
+}
+
 function onBrawlStatus(m) {
   if (current !== 'c-brawl') return;
   const rk = $('b-rank');
@@ -1272,7 +1289,7 @@ function onBrawlStatus(m) {
   $('b-hp').className = m.hp > 60 ? '' : m.hp > 30 ? 'mid' : 'low';
   $('b-sh').style.width = `${Math.min(100, m.sh * 2)}%`;
   $('b-hp-num').textContent = m.hp;
-  $('b-ko').textContent = m.ko;
+  $('b-ko').textContent = m.tf ? m.ko : m.pts != null && m.pts !== m.ko ? `${m.ko}（${m.pts} 分）` : m.ko;
   $('b-de').textContent = m.de;
   $('b-time').textContent = `${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}`;
   $('b-time').classList.toggle('urgent', m.ph === 'run' && m.tl <= 10);
@@ -1284,6 +1301,10 @@ function onBrawlStatus(m) {
     (m.tri ? `<span style="--pc:${POWERS.triple.color}">三向彈</span>` : '') +
     (m.sh > 0 ? `<span style="--pc:${POWERS.shield.color}">護盾</span>` : '') + (m.stk >= 2 ? `<span style="--pc:#e23a2c">🔥 ${m.stk} 連殺</span>` : '') +
     (m.zz ? '<span style="--pc:#6b4fb0">💤 睡著了</span>' : '') + (m.zen ? '<span style="--pc:#d9a632">佛系結界</span>' : '') + (m.bar ? '<span style="--pc:#e23a2c">連發掃射</span>' : '');
+  // 塗地：自己的隊、兩隊塗了幾 %；懸賞：自己被懸賞、或懸賞的是誰
+  const extra = (m.tf ? `<span class="turf-chip"><b class="team-tag ${m.tm}">${TEAMS[m.tm].name}</b> 紅 ${m.cr}% : ${m.cb}% 藍・你塗了 ${m.pt}%</span>` : '') +
+    (m.bt ? `<span class="bounty-chip me">💰 你被懸賞了！${m.tf ? '' : `被打倒對方 +${m.bb}`}</span>` : m.bn ? `<span class="bounty-chip">💰 打倒 ${escapeHtml(m.bn)} ${m.tf ? '潑大漆' : `+${m.bb} 分`}</span>` : '');
+  if (extra) $('b-buffs').insertAdjacentHTML('afterbegin', extra);
   padFace($('b-face'), !m.dead && !!(m.rapid || m.speed || m.tri), m.tri ? '🔱' : m.rapid ? '⚡' : m.speed ? '👟' : '');
   const dead = $('b-dead');
   dead.classList.toggle('hidden', !m.dead);
@@ -1381,6 +1402,11 @@ function onStickStatus(m) {
   if (current !== 'c-stick') return;
   const push = $('btn-push');
   const msg = $('k-msg');
+  // 分隊的遊戲：搖桿的球換成自己隊伍的顏色
+  const zone = $('stick-solo');
+  const tm = m.g === 'soccer' || m.g === 'dodge' ? m.tm : '';
+  zone.classList.toggle('team-red', tm === 'red');
+  zone.classList.toggle('team-blue', tm === 'blue');
   if (m.g === 'dodge') {
     // 躲避球：按住「丟球」蓄力、放開丟；「接球」在球飛來前一瞬間按
     push.style.setProperty('--charge', 1 - m.cc);
@@ -1424,7 +1450,9 @@ function onStickStatus(m) {
     push.style.setProperty('--charge', 1 - m.dash);
     push.classList.toggle('full', m.dash <= 0);
     const mine = TEAMS[m.tm];
-    $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${mine.name}</b>・進球 ${m.gl}`;
+    // 自己的隊＋往哪邊踢（電視上紅隊在左、往右攻；藍隊在右、往左攻），免得踢烏龍球
+    const atk = m.tm === 'red' ? '往右踢 ➜' : '⬅ 往左踢';
+    $('k-stat').innerHTML = `<b class="team-tag ${m.tm}">${mine.name}</b><b class="atk-dir ${m.tm}">${atk}</b>・進球 ${m.gl}`;
     $('k-score').innerHTML = `<span class="sc red${m.tm === 'red' ? ' me' : ''}">紅 ${m.r}</span><b>:</b><span class="sc blue${m.tm === 'blue' ? ' me' : ''}">${m.b} 藍</span><span class="ks-time${m.tl <= 10 && m.ph === 'run' ? ' urgent' : ''}">${Math.floor(m.tl / 60)}:${String(m.tl % 60).padStart(2, '0')}</span>`;
     $('btn-kick').classList.toggle('ready', !!m.has);
     $('k-out').classList.toggle('hidden', !m.stun);
@@ -2083,7 +2111,19 @@ function onFx(m) {
     case 'block': vibrate(40); if (current === 'c-pad') flashMsg('🛡️ 擋下了！'); break;
     case 'hit':
       vibrate(25);
-      if (current === 'c-brawl') { const bar = $('c-brawl'); bar.classList.remove('hurt'); void bar.offsetWidth; bar.classList.add('hurt'); }
+      if (current === 'c-brawl') {
+        const bar = $('c-brawl');
+        if (m.from != null) hitDir(bar, m.from);
+        else { bar.classList.remove('hurt'); void bar.offsetWidth; bar.classList.add('hurt'); }
+      }
+      break;
+    case 'bounty':
+      vibrate([40, 40, 40]);
+      if (current === 'c-brawl') flashMsg(m.turf ? '💰 你被懸賞了！小心點' : `💰 你被懸賞了！被打倒對方多拿 ${m.bonus} 分`, 'b-msg');
+      break;
+    case 'bountyKo':
+      vibrate([40, 30, 40, 30, 120]);
+      if (current === 'c-brawl') flashMsg(m.turf ? `懸賞達成！打倒 ${m.name}，潑了一大灘` : `懸賞達成！打倒 ${m.name} +${m.bonus}`, 'b-msg');
       break;
     case 'ko':
       vibrate([30, 30, 60]);
@@ -2131,9 +2171,15 @@ function showResult() {
   if (mine) {
     rp.innerHTML = `${mine.place}<sup>${ORD(mine.place)}</sup>`;
     rp.className = 'r-place' + (mine.place <= 3 ? ' p' + mine.place : '');
-    if (game === 'brawl') $('r-sub').textContent = `擊倒 ${mine.ko}・被擊倒 ${mine.deaths}`;
+    if (game === 'brawl' && mine.team) $('r-sub').textContent = `紅隊 ${mine.red}% : ${mine.blue}% 藍隊・你塗了 ${mine.paint}%・擊倒 ${mine.ko}`;
+    else if (game === 'brawl') $('r-sub').textContent = `${mine.pts !== mine.ko ? `得分 ${mine.pts}・` : ''}擊倒 ${mine.ko}・被擊倒 ${mine.deaths}`;
     else if (game === 'racer') $('r-sub').textContent = mine.finished ? `完成時間 ${mine.time.toFixed(2)} 秒` : '沒能在時間內完成';
     else $('r-sub').innerHTML = partyResultSub(mine);
+    if (game === 'brawl' && mine.team) {
+      // 塗地：隊伍輸贏
+      rp.textContent = !mine.win ? 'DRAW' : mine.win === mine.team ? 'WIN!' : 'LOSE';
+      rp.className = 'r-place' + (mine.win === mine.team ? ' p1' : '');
+    }
     if (game === 'soccer' || game === 'spy' || game === 'dodge') {
       const team = game === 'soccer' || game === 'dodge';
       const win = team ? mine.place === 1 && mine.red !== mine.blue : mine.place === 1;
@@ -2150,7 +2196,7 @@ function showResult() {
   const aw = mine && mine.award;
   $('r-award').classList.toggle('hidden', !aw);
   if (aw) $('r-award').innerHTML = `<small>你的稱號</small><b><i>${aw.icon}</i>${escapeHtml(aw.title)}</b><span>${escapeHtml(aw.desc)}</span>`;
-  const tail = (r) => (game === 'brawl' ? `★ ${r.ko}` : game === 'racer' ? (r.finished ? r.time.toFixed(2) + 's' : '—') : partyTail(r));
+  const tail = (r) => (game === 'brawl' ? (r.team ? `${TEAMS[r.team].name}・🖌 ${r.paint}%` : `★ ${r.pts ?? r.ko}`) : game === 'racer' ? (r.finished ? r.time.toFixed(2) + 's' : '—') : partyTail(r));
   $('r-list').innerHTML = (results || []).map((r) =>
     `<div class="r-row${r.id === cid ? ' me' : ''}" style="--pc:${r.color}"><b>${r.place}</b><i></i><span>${escapeHtml(r.name)}${r.award ? ` <small class="r-aw">${r.award.icon}${escapeHtml(r.award.title)}</small>` : ''}</span><em>${tail(r)}</em></div>`).join('');
   show('c-result');

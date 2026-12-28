@@ -5,6 +5,8 @@
 // 每個稱號：val(r) 回傳分數（越大越優先），ok(r) 決定有沒有資格
 const AWARDS = {
   brawl: [
+    { icon: '🖌️', title: '油漆工獎', desc: '塗地塗最多，牆角都沒放過', val: (r) => r.paint || 0, ok: (r) => (r.paint || 0) >= 5 },
+    { icon: '💰', title: '賞金獵人', desc: '打倒最多懸賞目標', val: (r) => r.bounties || 0, ok: (r) => (r.bounties || 0) >= 1 },
     { icon: '⏰', title: '加班狂', desc: '擊倒最多人，下班了還在打', val: (r) => r.ko, ok: (r) => r.ko >= 3 },
     { icon: '🔥', title: '業績長紅獎', desc: '一口氣連續擊倒最多人', val: (r) => r.best, ok: (r) => r.best >= 3 },
     { icon: '🥊', title: '最佳沙包獎', desc: '被打倒最多次，辛苦了', val: (r) => r.deaths, ok: (r) => r.deaths >= 3 },

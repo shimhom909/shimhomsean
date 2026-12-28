@@ -48,6 +48,11 @@
       <div id="track-list" class="track-list arena-list"></div>
       <div id="track-info" class="track-info"></div>
       <div class="setting-row">
+        <span class="setting-label">玩法</span>
+        <div id="mode-chips" class="chips" role="radiogroup" aria-label="玩法"></div>
+      </div>
+      <div id="team-preview" class="team-preview hidden"></div>
+      <div class="setting-row">
         <span class="setting-label">比賽時間</span>
         <div id="time-chips" class="chips" role="radiogroup" aria-label="比賽時間"></div>
       </div>
@@ -75,6 +80,7 @@
 <section id="h-race" class="screen hidden">
   <canvas id="game"></canvas>
   <div class="hud-clock"><div id="hud-timer" class="clock">2:00</div></div>
+  <div id="hud-turf" class="hud-turf hidden"><b class="red">紅隊 <i id="turf-red">0%</i></b><span class="turf-bar"><i id="turf-red-bar"></i><i id="turf-blue-bar"></i></span><b class="blue"><i id="turf-blue">0%</i> 藍隊</b></div>
   <div id="hud-feed" class="hud-feed"></div>
   <div id="hud-standings" class="hud-rank brawl-rank"></div>
   <div id="hud-count" class="hud-count"></div>
@@ -87,7 +93,7 @@
   <div id="results" class="results hidden">
     <canvas id="confetti"></canvas>
     <div class="results-inner">
-      <div class="results-title">比賽結果</div>
+      <div id="results-title" class="results-title">比賽結果</div>
       <div id="podium" class="podium portrait-podium"></div>
       <div id="results-table" class="results-table"></div>
       <div class="results-actions">

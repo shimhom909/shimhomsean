@@ -1,7 +1,8 @@
 // 彩彈大亂鬥的電腦玩家：找目標、保持武器喜歡的距離、左右閃、預判射擊、低血量去撿補血、
 // 集滿氣看時機放必殺技、沒對手可打時順手打破木箱。
+// 塗地模式：只打敵隊；附近沒有敵人可打時，找還沒塗成自己顏色的地方（對方的漆優先）過去塗。
 
-import { BRAWL, SP, lineOfSight, pointBlocked, specialOf, obstacleCenter } from './brawl.js';
+import { BRAWL, SP, ARENA_W, ARENA_H, lineOfSight, pointBlocked, specialOf, obstacleCenter } from './brawl.js';
 import { lvRange } from './botlevel.js';
 
 const clampAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -21,6 +22,7 @@ function brainFor(match, p) {
       seen: 0,
       stuck: 0, unstickT: 0, unstickA: 0,
       lastX: p.x, lastY: p.y,
+      paint: null, paintT: 0,
     };
   }
   return p.brain;
@@ -36,12 +38,54 @@ function steer(match, p, ang) {
   return ang + Math.PI;
 }
 
+// 塗地：在附近找一個還不是自己隊顏色的地方（對方的漆、往敵方那邊的優先）
+function paintSpot(match, p, b, dt) {
+  const r = match.rand;
+  b.paintT -= dt;
+  if (b.paint && b.paintT > 0 && match.turfAt(b.paint[0], b.paint[1]) !== p.team) return b.paint;
+  b.paintT = 0.7 + r() * 0.7;
+  let best = null, bs = -1;
+  for (let k = 0; k < 18; k++) {
+    const a = r() * Math.PI * 2, d = 140 + r() * 420;
+    const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+    if (x < 30 || y < 30 || x > ARENA_W - 30 || y > ARENA_H - 30 || pointBlocked(match, x, y, 10)) continue;
+    const t = match.turfAt(x, y);
+    if (t === p.team) continue;
+    let sc = (t ? 2 : 1) + r() * 0.5;
+    if (p.team === 'red' ? x > p.x : x < p.x) sc += 0.4;
+    if (!lineOfSight(match, p.x, p.y, x, y, 2)) sc *= 0.5;
+    if (sc > bs) { bs = sc; best = [x, y]; }
+  }
+  b.paint = best;
+  return best;
+}
+
+// 塗地：一邊走一邊往要塗的地方射
+function paintInput(match, p, b, spot, dt) {
+  const r = match.rand;
+  b.strafeT -= dt;
+  if (b.strafeT <= 0) { b.strafe *= -1; b.strafeT = 0.8 + r() * 1.8; }
+  if (!spot) return { mx: 0, my: 0, ax: 0, ay: 0, d: 0, k: 0 };
+  const toS = Math.atan2(spot[1] - p.y, spot[0] - p.x);
+  const d = Math.hypot(spot[0] - p.x, spot[1] - p.y);
+  let moveA = d > 240 ? toS + b.strafe * 0.3 : toS + b.strafe * 1.2;
+  const movedSq = (p.x - b.lastX) ** 2 + (p.y - b.lastY) ** 2;
+  b.lastX = p.x; b.lastY = p.y;
+  b.stuck = movedSq < 0.6 ? b.stuck + dt : 0;
+  if (b.stuck > 0.6) { b.unstickT = 0.6; b.unstickA = r() * Math.PI * 2; b.stuck = 0; b.paint = null; }
+  if (b.unstickT > 0) { b.unstickT -= dt; moveA = b.unstickA; }
+  moveA = steer(match, p, moveA);
+  const aimA = toS + (r() - 0.5) * 0.5;
+  const fire = lineOfSight(match, p.x, p.y, spot[0], spot[1], 2);
+  return { mx: Math.cos(moveA), my: Math.sin(moveA), ax: fire ? Math.cos(aimA) : 0, ay: fire ? Math.sin(aimA) : 0, d: 0, k: 0 };
+}
+
 export function brawlBotInput(match, p, dt) {
   const b = brainFor(match, p);
   const r = match.rand;
-  const foes = match.players.filter((q) => q !== p && q.alive);
+  const foes = match.players.filter((q) => match.foe(p, q) && q.alive);
   const none = { mx: 0, my: 0, ax: 0, ay: 0, d: 0 };
-  if (!foes.length) return none;
+  if (!foes.length) return match.turf ? paintInput(match, p, b, paintSpot(match, p, b, dt), dt) : none;
 
   // 目標：近的、看得到的優先
   let target = null, best = Infinity;
@@ -56,6 +100,8 @@ export function brawlBotInput(match, p, dt) {
   const toT = Math.atan2(dy, dx);
   const los = lineOfSight(match, p.x, p.y, target.x, target.y, 4);
   b.seen = los ? b.seen + dt : 0;
+  // 塗地：敵人不在射程內、看不到，就先去塗地（必殺技集滿還是會找人放）
+  if (match.turf && !(los && dist < p.weapon.range * 1.1) && p.sp < BRAWL.spMax) return paintInput(match, p, b, paintSpot(match, p, b, dt), dt);
 
   // 移動方向
   b.strafeT -= dt;

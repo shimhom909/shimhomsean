@@ -29,6 +29,7 @@ export const SOC = {
   firePower: 1.38,     // 火焰射門的力道倍率
   fireTime: 1.1,       // 球著火幾秒
   fireStun: 0.55,      // 被火焰球打到暈幾秒
+  deflectTime: 1.5,    // 對方射門後幾秒內「擦到」防守球員身體才進：算射門的人進球，不算烏龍
 };
 
 // ── 球場 ─────────────────────────────────────────────
@@ -40,15 +41,12 @@ export const PITCHES = [
 ];
 export function pitchById(id) { return PITCHES.find((p) => p.id === id) || PITCHES[0]; }
 export const TIME_OPTIONS = [2, 3, 5];
-export const TEAMS = {
-  red: { name: '紅隊', color: '#e23a2c' },
-  blue: { name: '藍隊', color: '#2a5db0' },
-};
+export { TEAMS };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // 分隊：真人照加入順序輪流分，電腦補到兩隊人數平均
-import { assignTeams } from './teams.js';
+import { assignTeams, TEAMS } from './teams.js';
 import { lvRange } from './botlevel.js';
 export { assignTeams };
 
@@ -115,7 +113,7 @@ export class SoccerMatch {
       const list = this.players.filter((p) => p.team === team);
       list.forEach((p, i) => { p.slot = i; p.teamSize = list.length; });
     }
-    this.ball = { x: MID.x, y: MID.y, vx: 0, vy: 0, spin: 0, lastTouch: null, lastTeam: null, fire: 0 };
+    this.ball = { x: MID.x, y: MID.y, vx: 0, vy: 0, spin: 0, lastTouch: null, lastTeam: null, lastKick: null, fire: 0 };
     this.state = 'countdown';
     this.stateT = SOC.countdown;
     this.lastCount = SOC.countdown + 1;
@@ -130,7 +128,7 @@ export class SoccerMatch {
       p.dashT = 0; p.stunT = 0; p.kickHeld = false; p.dashHeld = false;
       p.brain = null;
     }
-    Object.assign(this.ball, { x: MID.x, y: MID.y, vx: 0, vy: 0, lastTouch: null, lastTeam: null, fire: 0 });
+    Object.assign(this.ball, { x: MID.x, y: MID.y, vx: 0, vy: 0, lastTouch: null, lastTeam: null, lastKick: null, fire: 0 });
   }
 
   setInput(id, inp) {
@@ -243,6 +241,7 @@ export class SoccerMatch {
     b.vy = Math.sin(a) * pow + p.vy * 0.25;
     b.fire = fire ? SOC.fireTime : 0;
     b.lastTouch = p.id; b.lastTeam = p.team;
+    b.lastKick = { id: p.id, team: p.team, t: this.clock };   // 最後一個「踢」球的人（身體碰到不算）
     p.kickCd = SOC.kickCd;
     this.events.push({ type: 'kick', id: p.id, x: b.x, y: b.y, fire, a });
     return true;
@@ -339,15 +338,23 @@ export class SoccerMatch {
 
   goal(team) {
     this.score[team]++;
-    const by = this.players.find((p) => p.id === this.ball.lastTouch);
-    let own = false;
+    const b = this.ball;
+    let by = this.players.find((p) => p.id === b.lastTouch);
+    let own = false, via = null;
+    // 最後碰到球的是防守方，但只是身體擦到（沒有踢）、球是剛剛被進球那隊踢過來的：
+    // 算射門的人進球，不算烏龍（守門員撲到但沒擋住也是這樣）
+    if (by && by.team !== team) {
+      const k = b.lastKick;
+      const shooter = k && k.team === team && this.clock - k.t < SOC.deflectTime && this.players.find((p) => p.id === k.id);
+      if (shooter) { via = by.id; by = shooter; }
+    }
     if (by) {
       if (by.team === team) by.goals++;
       else { by.own++; own = true; }
     }
     this.state = 'goal';
     this.stateT = SOC.goalPause;
-    this.events.push({ type: 'goal', team, by: by ? by.id : null, own, score: { ...this.score } });
+    this.events.push({ type: 'goal', team, by: by ? by.id : null, own, via, score: { ...this.score } });
   }
 
   winner() {

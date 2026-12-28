@@ -188,7 +188,7 @@ test('連殺：連續擊倒會播報，被擊倒就歸零；終結 3 連殺以�
   assert.equal(m.results().find((r) => r.id === 'a').best, 3);
 });
 
-test('時間到比賽結束；名次依擊倒數、同分同名次', () => {
+test('時間到比賽結束；名次依分數（擊倒＋懸賞）、同分同名次', () => {
   const m = new Match(ARENAS[1], [
     { id: 'a', name: 'A', color: '#f00', weapon: 'blaster' },
     { id: 'b', name: 'B', color: '#0f0', weapon: 'blaster' },
@@ -196,7 +196,7 @@ test('時間到比賽結束；名次依擊倒數、同分同名次', () => {
   ], 5);
   run(m, BRAWL.countdown + 5.1);
   assert.equal(m.state, 'done');
-  m.players[1].ko = 3; m.players[2].ko = 3; m.players[2].deaths = 1;
+  m.players[1].ko = m.players[1].pts = 3; m.players[2].ko = m.players[2].pts = 3; m.players[2].deaths = 1;
   const res = m.results();
   assert.deepEqual(res.map((r) => r.id), ['b', 'c', 'a']);
   m.players[2].deaths = 0;
@@ -553,4 +553,160 @@ test('搞笑事件：香蕉皮不會長在障礙物、彈跳板或人的腳下',
       assert.ok(m.pads.every((q) => Math.hypot(q.x - b.x, q.y - b.y) >= 70));
     }
   }
+});
+
+// ── 塗地模式（紅藍兩隊比塗地）────────────────────────
+
+const four = () => [
+  { id: 'r1', name: 'R1', color: '#f0f', weapon: 'blaster' },
+  { id: 'r2', name: 'R2', color: '#0ff', weapon: 'blaster' },
+  { id: 'b1', name: 'B1', color: '#ff0', weapon: 'blaster' },
+  { id: 'b2', name: 'B2', color: '#888', weapon: 'blaster' },
+];
+const TEAM4 = new Map([['r1', 'red'], ['r2', 'red'], ['b1', 'blue'], ['b2', 'blue']]);
+
+test('塗地：照分隊、紅隊從左半邊出發、藍隊從右半邊；顏色換成隊伍顏色', () => {
+  const m = new Match(OPEN, four(), 60, { mode: 'turf', teams: TEAM4 });
+  for (const p of m.players) {
+    assert.equal(p.team, TEAM4.get(p.id));
+    assert.ok(p.team === 'red' ? p.x < ARENA_W / 2 : p.x >= ARENA_W / 2, `${p.id} 在自己那半邊`);
+    assert.equal(p.color, p.team === 'red' ? '#e23a2c' : '#2a5db0');
+  }
+});
+
+test('塗地：隊友的子彈穿過隊友不會受傷，打得到敵人', () => {
+  const m = new Match(OPEN, four(), 60, { mode: 'turf', teams: TEAM4 });
+  run(m, BRAWL.countdown + 0.05);
+  const [r1, r2, b1, b2] = m.players;
+  r1.x = 400; r1.y = 450; r2.x = 480; r2.y = 450; b1.x = 620; b1.y = 450; b2.x = 1400; b2.y = 100;
+  for (const p of m.players) p.protectUntil = 0;
+  m.setInput('r1', { ax: 1, ay: 0 });
+  run(m, 0.8);
+  assert.equal(r2.hp, BRAWL.hp, '隊友沒受傷');
+  assert.ok(b1.hp < BRAWL.hp, '敵人中彈');
+});
+
+test('塗地：子彈飛過的路上和落點塗成自己隊的顏色；自己的漆上跑得快、對方的漆上變慢', () => {
+  const m = new Match(OPEN, four(), 60, { mode: 'turf', teams: TEAM4 });
+  run(m, BRAWL.countdown + 0.05);
+  const r1 = m.players[0];
+  r1.x = 300; r1.y = 200;
+  for (const p of m.players.slice(1)) { p.x = 1500; p.y = 850; }
+  m.setInput('r1', { ax: 1, ay: 0 });
+  run(m, 0.6);
+  m.setInput('r1', { ax: 0, ay: 0 });
+  run(m, 1);
+  assert.ok(m.coverage().red > 0, '有塗到');
+  assert.equal(m.coverage().blue, 0);
+  assert.ok(r1.painted > 0, '算在 R1 身上');
+  // 子彈飛過的路上（往右 100～500 的走廊）有一段一段的紅漆
+  let red = 0;
+  for (let x = r1.x + 100; x < r1.x + 500; x += 8) for (let y = r1.y - 24; y <= r1.y + 24; y += 8) if (m.turfAt(x, y) === 'red') red++;
+  assert.ok(red > 30, `子彈飛過的路上是紅的（${red}）`);
+  // 速度
+  const base = r1.weapon.moveMul;
+  m.ink(800, 600, 80, 'red');
+  r1.x = 800; r1.y = 600;
+  assert.ok(Math.abs(m.speedMul(r1) - base * BRAWL.turfOwn) < 1e-9, '自己的漆上變快');
+  const before = m.coverage().red;
+  m.ink(800, 600, 80, 'blue');
+  assert.ok(m.coverage().red < before, '被對方蓋過去');
+  assert.ok(Math.abs(m.speedMul(r1) - base * BRAWL.turfFoe) < 1e-9, '對方的漆上變慢');
+});
+
+test('塗地：時間到塗比較多的那隊贏，結果有兩隊的 %、每個人塗了多少', () => {
+  const m = new Match(OPEN, four(), 2, { mode: 'turf', teams: TEAM4 });
+  run(m, BRAWL.countdown + 0.05);
+  m.ink(1200, 450, 300, 'blue', 'b1');
+  m.ink(300, 450, 120, 'red', 'r2');
+  run(m, 2.1);
+  assert.equal(m.state, 'done');
+  assert.equal(m.winner(), 'blue');
+  const res = m.results();
+  for (const r of res) {
+    assert.equal(r.win, 'blue');
+    assert.equal(r.place, r.team === 'blue' ? 1 : 2);
+    assert.ok(r.blue > r.red && r.red > 0);
+  }
+  assert.ok(res.find((r) => r.id === 'b1').paint > res.find((r) => r.id === 'r2').paint);
+  // 每個人塗的 % 加起來＝那隊塗的 %（被蓋掉的不算）
+  const sum = (t) => res.filter((r) => r.team === t).reduce((a, r) => a + r.paint, 0);
+  assert.ok(Math.abs(sum('blue') - res[0].blue) < 0.3 && Math.abs(sum('red') - res[0].red) < 0.3, `${sum('red')} ${res[0].red}`);
+});
+
+test('塗地：被對方蓋掉的漆就不算原本那個人的', () => {
+  const m = new Match(OPEN, four(), 60, { mode: 'turf', teams: TEAM4 });
+  m.ink(400, 450, 100, 'red', 'r1');
+  const had = m.players[0].painted;
+  assert.ok(had > 0);
+  m.ink(400, 450, 100, 'blue', 'b1');
+  assert.equal(m.players[0].painted, 0);
+  assert.equal(m.players[2].painted, had);
+});
+
+test('塗地：8 台電腦打滿 2 分鐘，兩隊都有塗地、沒有打到隊友', () => {
+  const entries = Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: '#888', chara: 'cat', weapon: WEAPONS[i % 3].id, bot: true }));
+  const m = new Match(ROOF, entries, 120, { rand: rng(3), botInput: brawlBotInput, mode: 'turf' });
+  let ff = 0;
+  while (m.state !== 'done') {
+    m.step(1 / 60);
+    for (const e of m.drainEvents()) {
+      if (e.type !== 'hit') continue;
+      const a = m.players.find((q) => q.id === e.by), v = m.players.find((q) => q.id === e.id);
+      if (a && v && a.team === v.team) ff++;
+    }
+  }
+  const c = m.coverage();
+  assert.equal(ff, 0, '隊友傷害');
+  assert.ok(c.red > 0.2 && c.blue > 0.2, `兩隊都塗了不少：紅 ${c.red.toFixed(2)} 藍 ${c.blue.toFixed(2)}`);
+  for (const p of m.players) assert.ok(!pointBlocked(m, p.x, p.y, BRAWL.radius - 2), `${p.id} 沒卡進障礙物`);
+});
+
+// ── 懸賞 ─────────────────────────────────────────────
+
+test('懸賞（混戰）：唯一領先、至少 3 分的人被懸賞；打倒他多拿分', () => {
+  const m = new Match(OPEN, [...two(), { id: 'c', name: 'C', color: '#0f0', weapon: 'blaster' }], 60);
+  run(m, BRAWL.countdown + 0.05);
+  const [a, b, c] = m.players;
+  a.pts = 3; c.pts = 3;
+  m.updateBounty();
+  assert.equal(m.bounty, null, '同分不懸賞');
+  c.pts = 0;
+  m.updateBounty();
+  assert.deepEqual(m.bounty, { id: 'a', bonus: 2 }, '領先 3 分：懸賞 +2');
+  a.pts = 9;
+  m.updateBounty();
+  assert.equal(m.bounty.bonus, BRAWL.bountyMax, '最多 +3');
+  m.drainEvents();
+  for (const p of m.players) p.protectUntil = 0;
+  a.hp = 5;
+  m.damage(a, 20, 'b');
+  assert.equal(a.alive, false);
+  assert.equal(b.pts, 1 + BRAWL.bountyMax, '一般 1 分＋懸賞');
+  assert.equal(b.ko, 1);
+  assert.equal(b.bounties, 1);
+  const ev = m.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'bountyKo' && e.id === 'b' && e.victim === 'a' && e.bonus === BRAWL.bountyMax));
+  assert.ok(!m.bounty || m.bounty.id !== 'a', '躺在地上的人不掛懸賞');
+  run(m, BRAWL.respawn + 0.6);
+  assert.equal(m.bounty && m.bounty.id, 'a', '復活後還是領先，又被懸賞');
+});
+
+test('懸賞（塗地）：領先那隊塗最多的人被懸賞；打倒他在那裡潑一大灘自己隊的漆', () => {
+  const m = new Match(OPEN, four(), 60, { mode: 'turf', teams: TEAM4 });
+  run(m, BRAWL.countdown + 0.05);
+  const [r1, , b1] = m.players;
+  m.ink(400, 450, 300, 'red', 'r1');
+  m.updateBounty();
+  assert.deepEqual(m.bounty, { id: 'r1', bonus: 0 });
+  for (const p of m.players) p.protectUntil = 0;
+  r1.x = 400; r1.y = 450; r1.hp = 5;
+  const before = m.coverage().blue;
+  m.drainEvents();
+  m.damage(r1, 20, 'b1');
+  const ev = m.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'bountyKo' && e.paint), '懸賞達成');
+  assert.equal(m.turfAt(400 + BRAWL.turfBounty - 20, 450), 'blue', '潑了一大灘藍色');
+  assert.ok(m.coverage().blue - before > 0.04);
+  assert.equal(b1.bounties, 1);
 });

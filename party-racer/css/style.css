@@ -496,6 +496,22 @@ a.icon-btn { text-decoration: none; color: inherit; }
 .hud-feed { opacity: .82; }
 .hud-feed .feed-row { font-size: clamp(10px, 1.15cqw, 13px); }
 .hud-feed.peek, .brawl-rank.peek { opacity: .22; }
+/* 塗地模式：時鐘下面兩隊塗了幾 %（半透明，角色走到底下會更透明） */
+.hud-turf {
+  position: absolute; top: clamp(50px, 6.4cqw, 72px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  pointer-events: none; opacity: .86; transition: opacity .25s; font-weight: 900; font-size: clamp(12px, 1.35cqw, 16px);
+}
+.hud-turf b { color: #fff; padding: 0 8px; border: 2.5px solid var(--ink); border-radius: 3px; text-shadow: 1px 1px 0 var(--ink); box-shadow: 0 3px 0 var(--ink); white-space: nowrap; }
+.hud-turf b.red { background: var(--red); }
+.hud-turf b.blue { background: var(--blue); }
+.hud-turf b i { font-style: normal; font-family: var(--comic); font-weight: 400; font-size: 1.3em; }
+.turf-bar { position: relative; width: clamp(150px, 24cqw, 340px); height: 14px; background: rgba(246, 239, 223, .75); border: 3px solid var(--ink); border-radius: 8px; overflow: hidden; box-shadow: 0 3px 0 var(--ink); }
+.turf-bar i { position: absolute; top: 0; bottom: 0; width: 0; transition: width .3s; }
+#turf-red-bar { left: 0; background: var(--red); }
+#turf-blue-bar { right: 0; background: var(--blue); }
+.turf-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+.hud-turf.peek { opacity: .22; }
+.feed-row .feed-tag { font-size: .85em; padding: 0 5px; border-radius: 3px; background: var(--yellow); color: var(--ink); border: 1.5px solid var(--ink); }
 .brawl-rank .rk-face { transform: skewX(10deg); }
 .rk-row.dead { opacity: .55; }
 
@@ -1014,6 +1030,8 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   border: 4px solid var(--ink); background: var(--shine) 24% 22% / 52% auto no-repeat, var(--cyan); box-shadow: 3px 4px 0 var(--ink);
 }
 .stick-zone.aim .stick-knob { background-color: var(--red); }
+.stick-zone.team-red .stick-knob { background-color: var(--red); }
+.stick-zone.team-blue .stick-knob { background-color: var(--blue); }
 .stick-zone.active { background-color: rgba(255, 248, 230, .95); }
 .stick-label {
   position: absolute; left: 10px; top: 10px; font-weight: 900; color: var(--ink); font-size: 14px; pointer-events: none;
@@ -1090,6 +1108,16 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   box-shadow: inset 0 0 70px 24px rgba(255, 40, 60, .65); animation: hurt .35s forwards;
 }
 @keyframes hurt { to { opacity: 0; } }
+/* 被打的方向：子彈從哪邊來，那一邊的螢幕邊緣閃紅光 */
+.hitdir {
+  position: absolute; inset: 0; pointer-events: none; z-index: 4;
+  background: radial-gradient(ellipse 46% 62% at var(--hx) var(--hy), rgba(255, 40, 60, .8), rgba(255, 40, 60, .35) 45%, rgba(255, 40, 60, 0) 72%);
+  animation: hurt .6s ease-out forwards;
+}
+.b-buffs .turf-chip { --pc: var(--panel2); color: var(--ink); text-shadow: none; }
+.b-buffs .turf-chip .team-tag { padding: 0 5px; }
+.b-buffs .bounty-chip { --pc: #ffcf33; color: var(--ink); text-shadow: none; }
+.b-buffs .bounty-chip.me { animation: pulse .6s infinite; }
 
 /* ── 背景畫布（js/backdrop.js） ───────────────── */
 .backdrop { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; }
@@ -1553,6 +1581,9 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
 .team-tag { display: inline-block; color: #fff; padding: 0 8px; border: 2px solid var(--ink); border-radius: 2px; text-shadow: 1px 1px 0 var(--ink); }
 .team-tag.red { background: var(--red); }
 .team-tag.blue { background: var(--blue); }
+.atk-dir { display: inline-block; margin-left: 4px; padding: 0 6px; border: 2px dashed currentColor; border-radius: 2px; background: #fff; }
+.atk-dir.red { color: var(--red); }
+.atk-dir.blue { color: var(--blue); }
 .pbtn.kick { --fill: var(--yellow); }
 .pbtn.kick > span { color: #fff; }
 .pbtn.kick.ready { animation: boost-ready .7s ease-in-out infinite; }

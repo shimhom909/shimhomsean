@@ -5,7 +5,7 @@ import { charaImage, charaById, CHARACTERS } from './characters.js';
 import { CHARA_ANIMS } from './chara-anims.js';
 
 export const INK = '#1b1a1f';
-const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
+export const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
 const COMIC = '"Bangers", ' + FONT;
 
 // Q 版角色：腳底在 (x, y)。scale：世界單位／圖片像素

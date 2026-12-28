@@ -1,7 +1,8 @@
 // 彩彈大亂鬥的主機畫面：等候室（共用的 room.js）、比賽畫面、結果頒獎台。
 
 import { savedOk } from './office.js';
-import { ARENAS, ARENA_W, ARENA_H, BRAWL, SP, Match, arenaById, weaponById, POWERS, specialOf } from './brawl.js';
+import { ARENAS, ARENA_W, ARENA_H, BRAWL, SP, MODES, Match, arenaById, weaponById, POWERS, specialOf } from './brawl.js';
+import { assignTeams, TEAMS } from './teams.js';
 import { attachPost } from './post.js';
 import { FX, Ambient } from './fx.js';
 import { Quips } from './quips.js';
@@ -14,6 +15,7 @@ import {
   makeShadeLayer, makeObstacleSprite, crateStage, drawCrateShadow, drawPools, drawPads, drawLighting,
   drawDowned, DOWN_TIME, drawZen, drawLob,
   drawBossCone, drawBoss, drawChicken, drawBananas, drawMoyuStamp,
+  drawInk, drawBounty, drawHitArc,
 } from './brawl-render.js';
 import { charaImg, charaCard } from './characters.js';
 import { sfx } from './audio.js';
@@ -27,7 +29,19 @@ const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
 const TIMES = [1, 2, 3, 5];          // 比賽時間選項（分鐘）
 
-const G = { arenaId: ARENAS[0].id, minutes: 2, gags: true };
+const G = { arenaId: ARENAS[0].id, minutes: 2, gags: true, mode: 'ffa' };
+const turfMode = () => G.mode === 'turf';
+
+// 塗地模式的分隊：主機點頭像或玩家在手機上選的隊（id → 'red' | 'blue'），沒選的自動平均分
+const PICKS = new Map();
+function lobbyTeams() {
+  return assignTeams([...room.humans().filter((p) => p.connected), ...S.bots], PICKS);
+}
+function pickTeam(id, t) {
+  if (S.phase === 'play' || !turfMode() || (t !== 'red' && t !== 'blue')) return;
+  PICKS.set(id, t);
+  room.refreshLobby();
+}
 
 
 const room = createRoom({
@@ -37,11 +51,16 @@ const room = createRoom({
     if (savedOk(saved) && ARENAS.some((a) => a.id === saved.arena)) G.arenaId = saved.arena;
     if (TIMES.includes(saved.minutes)) G.minutes = saved.minutes;
     if (typeof saved.gags === 'boolean') G.gags = saved.gags;
+    if (MODES.some((m) => m.id === saved.mode)) G.mode = saved.mode;
   },
-  saveSettings: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags }),
+  saveSettings: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags, mode: G.mode }),
   venue: () => G.arenaId,
-  lobbyInfo: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags }),
-  slotSub: (p) => { const w = weaponById(p.weapon); return `${w.name} · ${w.type}`; },
+  lobbyInfo: () => ({ arena: G.arenaId, minutes: G.minutes, gags: G.gags, mode: G.mode, ...(turfMode() ? { teams: Object.fromEntries(lobbyTeams()) } : {}) }),
+  slotSub: (p) => {
+    const w = weaponById(p.weapon);
+    const t = turfMode() && lobbyTeams().get(p.id);
+    return t ? `${TEAMS[t].name} · ${w.name}` : `${w.name} · ${w.type}`;
+  },
   slotArt(el, p) {
     if (el.dataset.key !== p.chara) { el.dataset.key = p.chara; el.innerHTML = charaImg(p.chara, 'sprite'); }
   },
@@ -53,6 +72,7 @@ const room = createRoom({
     p.input = { mx: 0, my: 0, ax: 0, ay: 0, d: 0, k: 0 };
     if (S.match) S.match.setInput(p.id, p.input);
   },
+  onTeam(p, m) { pickTeam(p.id, m.v); },
   onReady: setupLobbyExtras,
   afterRefresh: refreshSettingsUI,
   start: startMatch,
@@ -88,6 +108,24 @@ function setupLobbyExtras() {
     c.onclick = () => { G.minutes = m; room.saveSettings(); room.refreshLobby(); };
     tc.appendChild(c);
   }
+  // 玩法：混戰／塗地
+  const mc = $('mode-chips');
+  mc.innerHTML = '';
+  for (const md of MODES) {
+    const c = document.createElement('button');
+    c.className = 'chip wide';
+    c.dataset.mode = md.id;
+    c.textContent = md.name;
+    c.title = md.desc;
+    c.setAttribute('role', 'radio');
+    c.onclick = () => { G.mode = md.id; room.saveSettings(); room.refreshLobby(); };
+    mc.appendChild(c);
+  }
+  // 塗地：點隊伍預覽裡的頭像換到另一隊
+  $('team-preview').onclick = (e) => {
+    const f = e.target.closest('[data-id]');
+    if (f) pickTeam(f.dataset.id, lobbyTeams().get(f.dataset.id) === 'red' ? 'blue' : 'red');
+  };
   // 搞笑突發事件：老闆巡視、雞亂跑、香蕉皮
   const gc = $('gag-chips');
   gc.innerHTML = '';
@@ -110,8 +148,21 @@ function refreshSettingsUI() {
   for (const b of $('track-list').children) b.classList.toggle('selected', b.dataset.id === G.arenaId);
   for (const c of $('time-chips').children) c.classList.toggle('selected', +c.dataset.min === G.minutes);
   for (const c of $('gag-chips').children) c.classList.toggle('selected', (c.dataset.gags === '1') === G.gags);
+  for (const c of $('mode-chips').children) c.classList.toggle('selected', c.dataset.mode === G.mode);
   const a = arenaById(G.arenaId);
-  $('track-info').innerHTML = `<b>${esc(a.name)}</b>　${esc(a.desc)}`;
+  const md = MODES.find((x) => x.id === G.mode);
+  $('track-info').innerHTML = `<b>${esc(a.name)}</b>　${esc(a.desc)}<br><b>${esc(md.name)}</b>：${esc(md.desc)}`;
+  // 塗地：兩隊的預覽（點頭像換隊）
+  const tp = $('team-preview');
+  tp.classList.toggle('hidden', !turfMode());
+  if (turfMode()) {
+    const tm = lobbyTeams();
+    const all = [...room.humans().filter((p) => p.connected), ...S.bots];
+    const side = (t) => all.filter((p) => tm.get(p.id) === t)
+      .map((p) => `<button type="button" class="tp-face" data-id="${esc(p.id)}" style="--pc:${p.color}" title="${esc(p.name)}：點一下換隊">${charaImg(p.chara, 'face')}</button>`).join('');
+    const nr = all.filter((p) => tm.get(p.id) === 'red').length, nb = all.length - nr;
+    tp.innerHTML = `<div class="tp red"><b>紅隊 ${nr}</b>${side('red')}</div><i>VS</i><div class="tp blue"><b>藍隊 ${nb}</b>${side('blue')}</div><p class="tp-hint">點頭像可以換隊，玩家也能在手機上自己換</p>`;
+  }
 }
 
 // ── 比賽 ─────────────────────────────────────────────
@@ -130,6 +181,8 @@ let clock = 0;                 // 畫面時間（比賽停格時也會走）
 let freeze = 0;                // 擊倒瞬間停格
 let slow = { t: 0, k: 1 };     // 慢動作
 let cam = null;                // 鏡頭拉近 { x, y, z, t, dur }
+let bountySaidAt = -99;        // 上次播報懸賞的時間（換人太頻繁就不每次都講）
+let finalShown = false;        // 最後一擊的特寫只演一次
 const AMBIENT_OF = { office: ['petals', 0], ruins: ['sand', 0.35], jungle: ['leaves', 0.9] };
 const BG_OF = { office: '#6c7894', ruins: '#5e5446', jungle: '#1d3a22' };
 
@@ -137,7 +190,9 @@ function startMatch() {
   room.keepAwake();
   const entries = room.entries();
   if (!entries.length) return;
-  S.match = new Match(arenaById(G.arenaId), entries, G.minutes * 60, { botInput: brawlBotInput, gags: G.gags });
+  S.match = new Match(arenaById(G.arenaId), entries, G.minutes * 60, {
+    botInput: brawlBotInput, gags: G.gags, mode: G.mode, teams: turfMode() ? assignTeams(entries, PICKS) : null,
+  });
   S.racers = entries.filter((e) => !e.bot).map((e) => e.id);
   S.results = null;
   S.phase = 'play';
@@ -150,6 +205,10 @@ function startMatch() {
   feed.length = 0;
   $('hud-feed').innerHTML = '';
   lastTenShown = false;
+  bountySaidAt = -99;
+  finalShown = false;
+  $('hud-turf').classList.toggle('hidden', !S.match.turf);
+  $('results-title').textContent = '比賽結果';
   rankRows.clear();
   $('hud-standings').innerHTML = '';
   resetHud();
@@ -216,17 +275,22 @@ function handleEvents() {
       }
       case 'splat':
         if (e.zen) { fx.sparks(e.x, e.y, { n: 2, color: '#ffd86b', speed: 90, life: 0.25 }); break; }
-        splat(paintCtx(), e.x, e.y, e.color, e.size, Math.random, e.a);
+        // 塗地模式：地上只畫規則算出來的漆（ink），看到的就是實際塗到的
+        if (!m.turf) splat(paintCtx(), e.x, e.y, e.color, e.size, Math.random, e.a);
+        break;
+      case 'ink':
+        drawInk(paintCtx(), e.x, e.y, e.r, e.team);
         break;
       case 'hit': {
         const by = byId(e.by);
         flash.set(e.id, { t: 0.18, color: by ? by.color : '#fff' });
-        hurt.set(e.id, { at: clock, a: e.a, dmg: e.dmg });
+        hurt.set(e.id, { at: clock, a: e.a, dmg: e.dmg, from: by && e.a != null ? e.a + Math.PI : null, color: by ? by.color : '#e23a2c' });
         if (by) addStain(e.id, by.color, e.a);
         if (e.x != null) fx.sparks(e.x, e.y - 20, { n: e.dmg > 30 ? 9 : 4, color: by ? by.color : '#ffd54f', dir: e.a, arc: 1.4, speed: 260, life: 0.3 });
         if (e.dmg > 30) { fx.float(e.x, e.y - 76, '-' + e.dmg, { size: 24, color: '#fbf1d8', life: 0.8, rise: 40 }); fx.shake(4, 0.15); }
         { const v = byId(e.id); if (v && v.hp > 0) quips.say(v.id, v.chara, 'hit', { chance: e.dmg > 30 ? 0.35 : 0.08 }); }
-        room.sendTo(e.id, { t: 'fx', k: 'hit', dmg: e.dmg });
+        // 手機：被打的那一邊閃紅光（from＝子彈從哪個方向飛來，畫面座標）
+        room.sendTo(e.id, { t: 'fx', k: 'hit', dmg: e.dmg, ...(e.a != null && by ? { from: Math.round((e.a + Math.PI) * 100) / 100 } : {}) });
         break;
       }
       case 'dash': {
@@ -242,7 +306,7 @@ function handleEvents() {
       }
       case 'bomb': {
         const g = paintCtx();
-        for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.8; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, e.color, 1.2 + Math.random() * 1.6, Math.random, a); }
+        if (!m.turf) for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.8; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, e.color, 1.2 + Math.random() * 1.6, Math.random, a); }
         fx.ring(e.x, e.y, { r0: 20, r1: e.r, life: 0.45, w: 7, color: e.color, flat: 0.7 });
         fx.ring(e.x, e.y, { r0: 10, r1: e.r * 0.7, life: 0.35, w: 4, flat: 0.7 });
         fx.pop(e.x, e.y, 'BOOM!', { r: 52, fill: '#ffcf33', color: '#e23a2c', life: 0.8, dy: -40 });
@@ -273,7 +337,7 @@ function handleEvents() {
         break;
       case 'sleepBomb': {
         const g = paintCtx();
-        for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.6; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, '#a259ff', 1 + Math.random(), Math.random, a); }
+        if (!m.turf) for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * e.r * 0.6; splat(g, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, '#a259ff', 1 + Math.random(), Math.random, a); }
         fx.ring(e.x, e.y, { r0: 20, r1: e.r, life: 0.5, w: 7, color: '#a259ff', flat: 0.75 });
         fx.pop(e.x, e.y, 'Zzz…', { r: 44, fill: '#d9b8ff', color: '#3b2470', life: 0.9, dy: -50 });
         fx.debris(e.x, e.y, { n: 16, colors: ['#fbf8f0', '#e8e0ff'], speed: 220, up: 300, size: 6 });
@@ -324,7 +388,7 @@ function handleEvents() {
       case 'ko': {
         const v = byId(e.id), k = byId(e.by);
         const g = paintCtx();
-        splat(g, e.x, e.y + 10, e.color, 2.6, Math.random, e.a);
+        if (!m.turf) splat(g, e.x, e.y + 10, e.color, 2.6, Math.random, e.a);
         fx.pop(e.x, e.y, KO_WORDS[Math.floor(Math.random() * KO_WORDS.length)], { r: 40, fill: e.color, color: '#fbf1d8', life: 0.8, dy: -80 });
         fx.debris(e.x, e.y, { n: 10, colors: [e.color, '#fbf1d8'], speed: 200, up: 300 });
         fx.shake(8, 0.25);
@@ -342,9 +406,43 @@ function handleEvents() {
         freeze = Math.max(freeze, 0.07);
         const big = (k && k.streak >= 2) || ['homing', 'pierce', 'nova', 'barrage', 'sleep'].includes(e.weapon) || m.timeLeft() <= 10;
         if (big) { slow = { t: 0.45, k: 0.3 }; zoomTo(e.x, e.y, 1.12, 0.9); freeze = 0.1; }
-        addFeed(k, v);
+        // 最後一擊（剩 3 秒內）：更慢、拉更近、跳出大字
+        if (k && k !== v && m.timeLeft() <= 3 && !finalShown) {
+          finalShown = true;
+          slow = { t: 1.2, k: 0.18 }; zoomTo(e.x, e.y, 1.32, 2); freeze = 0.14;
+          bigText('FINAL K.O.!', 'go');
+          fx.ring(e.x, e.y, { r0: 20, r1: 220, life: 0.9, w: 8, color: k.color, flat: 0.6 });
+        }
+        addFeed(k, v, e);
         if (k) room.sendTo(k.id, { t: 'fx', k: 'ko', name: v.name });
         room.sendTo(v.id, { t: 'fx', k: 'down', name: k ? k.name : '' });
+        break;
+      }
+      // ── 懸賞 ──
+      case 'bounty': {
+        const p = byId(e.id);
+        if (!p) break;
+        fx.stars(p.x, p.y - 60, { n: 6, color: '#ffcf33', speed: 120 });
+        // 換人太頻繁時，6 秒內只播報一次（加價不播）
+        if (!e.up && m.time - bountySaidAt > 6) {
+          bountySaidAt = m.time;
+          toast(m.turf ? `💰 懸賞 ${p.name}！打倒他就在那裡潑一大灘漆` : `💰 懸賞 ${p.name}！打倒他多拿 ${e.bonus} 分`, '#ffcf33');
+          sfx.lap();
+        }
+        room.sendTo(p.id, { t: 'fx', k: 'bounty', bonus: e.bonus || 0, turf: m.turf ? 1 : 0 });
+        break;
+      }
+      case 'bountyKo': {
+        const k = byId(e.id), v = byId(e.victim);
+        if (!k || !v) break;
+        fx.pop(e.x, e.y - 30, m.turf ? '懸賞達成！' : `懸賞 +${e.bonus}！`, { r: 52, fill: '#ffcf33', color: '#1b1a1f', life: 1.1, dy: -90 });
+        fx.confetti(e.x, e.y - 40, { n: 40, colors: ['#ffcf33', '#fbf1d8', k.color], speed: 420, spread: 360, size: 1.2 });
+        fx.ring(e.x, e.y, { r0: 20, r1: m.turf ? BRAWL.turfBounty : 160, life: 0.7, w: 8, color: '#ffcf33', flat: 0.6 });
+        banner(m.turf ? `${k.name} 打倒懸賞目標 ${v.name}！${TEAMS[k.team].name}潑了一大灘` : `${k.name} 打倒懸賞目標 ${v.name}，多拿 ${e.bonus} 分！`, 'finish');
+        // 打倒領先者：慢動作＋拉近
+        slow = { t: 0.9, k: 0.22 }; zoomTo(e.x, e.y, 1.25, 1.6); freeze = 0.12;
+        sfx.finish();
+        room.sendTo(k.id, { t: 'fx', k: 'bountyKo', name: v.name, bonus: e.bonus, turf: m.turf ? 1 : 0 });
         break;
       }
       case 'power': {
@@ -407,13 +505,27 @@ function handleEvents() {
         }
         break;
       }
-      case 'done':
+      case 'done': {
         $('end-btn').classList.add('hidden');
-        banner('時間到！', 'finish');
         sfx.finish();
-        { const w = m.standings()[0]; if (w) quips.say(w.id, w.chara, 'win', { force: true }); }
+        if (m.turf) {
+          const c = m.coverage(), w = m.winner();
+          const pct = (v) => `${(v * 100).toFixed(1)}%`;
+          banner(w ? `${TEAMS[w].name}獲勝！ ${pct(c.red)} : ${pct(c.blue)}` : `平手！ ${pct(c.red)} : ${pct(c.blue)}`, 'finish');
+          const star = w && m.players.filter((p) => p.team === w).sort((a, b) => b.painted - a.painted)[0];
+          if (star) quips.say(star.id, star.chara, 'win', { force: true });
+        } else {
+          banner('時間到！', 'finish');
+          const w = m.standings()[0];
+          if (w) {
+            quips.say(w.id, w.chara, 'win', { force: true });
+            // 結束時鏡頭拉到第一名身上
+            if (w.alive) { zoomTo(w.x, w.y, 1.22, 1.6); fx.stars(w.x, w.y - 70, { n: 10, color: '#ffcf33', speed: 180 }); }
+          }
+        }
         setTimeout(showResults, 1600);
         break;
+      }
       default:
         break;
     }
@@ -424,11 +536,14 @@ function handleEvents() {
   }
 }
 
-function addFeed(k, v) {
+// 擊倒訊息用什麼打的：武器、必殺技
+const FEED_ICON = { blaster: '🔫', shotgun: '💥', sniper: '🎯', homing: '🚀', barrage: '🔥', pierce: '⚾', nova: '🌀', sleep: '💤' };
+function addFeed(k, v, e = {}) {
   const el = document.createElement('div');
   el.className = 'feed-row';
+  const tag = e.bounty ? '<span class="feed-tag">💰懸賞</span>' : '';
   el.innerHTML = k && k !== v
-    ? `<span class="feed-face" style="--pc:${k.color}">${charaImg(k.chara, 'face')}</span><b style="color:${k.color}">${esc(k.name)}</b><span class="feed-hit">💥</span><span class="feed-face" style="--pc:${v.color}">${charaImg(v.chara, 'face')}</span><b style="color:${v.color}">${esc(v.name)}</b>`
+    ? `<span class="feed-face" style="--pc:${k.color}">${charaImg(k.chara, 'face')}</span><b style="color:${k.color}">${esc(k.name)}</b><span class="feed-hit">${FEED_ICON[e.weapon] || '💥'}</span><span class="feed-face" style="--pc:${v.color}">${charaImg(v.chara, 'face')}</span><b style="color:${v.color}">${esc(v.name)}</b>${tag}`
     : `<b style="color:${v.color}">${esc(v.name)}</b> 被擊倒`;
   const box = $('hud-feed');
   box.prepend(el);
@@ -443,6 +558,7 @@ function showResults() {
   S.results = list;
   room.broadcast({ t: 'res', list });
   room.refreshLobby();
+  if (S.match.turf) { showTurfResults(list); return; }
   const pod = $('podium');
   pod.innerHTML = '';
   for (const place of [2, 1, 3]) {
@@ -452,7 +568,7 @@ function showResults() {
     el.className = 'pod p' + place;
     el.style.setProperty('--pc', r.color);
     el.innerHTML = `<div class="pod-art">${charaCard(r.chara, place === 1 ? { kind: 'hold' } : {})}</div><div class="pod-name">${esc(r.name)}</div>${awardHTML(r.award)}` +
-      `<div class="pod-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}${r.specials ? `・必殺 ${r.specials}` : ''}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
+      `<div class="pod-time">${r.pts !== r.ko ? `得分 ${r.pts}・` : ''}擊倒 ${r.ko}・被擊倒 ${r.deaths}${r.specials ? `・必殺 ${r.specials}` : ''}</div><div class="pod-block"><span class="pod-no">${r.place}</span></div>`;
     pod.appendChild(el);
   }
   $('results-table').innerHTML = list.slice(3).map((r) => `
@@ -460,8 +576,26 @@ function showResults() {
       <div class="res-place">${r.place}</div>
       <div class="res-face">${charaImg(r.chara, 'face')}</div>
       <div class="res-name">${esc(r.name)}${r.bot ? ' <span class="tag">電腦</span>' : ''}<div class="res-sub">${esc(weaponById(r.weapon).name)}</div></div>${awardHTML(r.award, 'award sm')}
-      <div class="res-time">擊倒 ${r.ko}・被擊倒 ${r.deaths}</div>
+      <div class="res-time">${r.pts !== r.ko ? `得分 ${r.pts}・` : ''}擊倒 ${r.ko}・被擊倒 ${r.deaths}</div>
     </div>`).join('');
+  $('results').classList.remove('hidden');
+  requestAnimationFrame(startConfetti);
+}
+
+// 塗地的結果：兩隊各一塊板子，中間是兩隊塗了幾 %
+function showTurfResults(list) {
+  const w = list.length ? list[0].win : null;
+  const red = list.length ? list[0].red : 0, blue = list.length ? list[0].blue : 0;
+  $('results-title').textContent = w ? `${TEAMS[w].name}獲勝！` : '平手！';
+  const board = (t) => {
+    const rows = list.filter((r) => r.team === t).sort((a, b) => b.paint - a.paint);
+    return `<div class="team-board ${t}${w === t ? ' win' : ''}">
+      <div class="tb-head"><b>${TEAMS[t].name}</b><span>${t === 'red' ? red : blue}%</span>${w === t ? '<em>WIN!</em>' : ''}</div>
+      <div class="tb-cards">${rows.map((r) => `<div class="tb-card">${charaCard(r.chara)}<div class="pod-name" style="--pc:${r.color}">${esc(r.name)}</div>${awardHTML(r.award)}<div class="pod-time">🖌 ${r.paint}%・擊倒 ${r.ko}</div></div>`).join('')}</div>
+    </div>`;
+  };
+  $('podium').innerHTML = `<div class="teams-result">${board('red')}<div class="tr-score">${Math.round(red)} : ${Math.round(blue)}</div>${board('blue')}</div>`;
+  $('results-table').innerHTML = '';
   $('results').classList.remove('hidden');
   requestAnimationFrame(startConfetti);
 }
@@ -607,9 +741,15 @@ function render(dt) {
   for (const l of m.lobs) drawLob(ctx, l, m.time);
   drawArenaOverlay(ctx, m.arena);
   drawLighting(ctx, m.arena.theme);
+  // 被打的方向：腳下一道弧線指向子彈飛來的那邊
+  for (const p of alive) {
+    const h = hurt.get(p.id);
+    if (h && h.from != null) drawHitArc(ctx, p, h.from, (clock - h.at) / 0.34);
+  }
   const order = m.standings();
   const rank = new Map(order.map((p, i) => [p.id, i + 1]));
   for (const p of alive) drawFighterTag(ctx, p, rank.get(p.id));
+  if (m.bounty) { const bp = alive.find((p) => p.id === m.bounty.id); if (bp && !bp.jump) drawBounty(ctx, bp, m.bounty.bonus, clock); }
   for (const p of alive) if (m.time < p.caughtUntil) drawMoyuStamp(ctx, p, (p.caughtUntil - m.time) / BRAWL.bossCatch, clock);
   fx.drawAir(ctx);
   // 吐槽泡泡：活著的人在名牌上面，剛被打倒的在倒地的地方
@@ -646,12 +786,20 @@ function updateHud(now) {
     }
     el.className = `rk-row rk-${i + 1}${p.alive ? '' : ' dead'}`;
     el.querySelector('.rk-pos').textContent = i + 1;
-    el.querySelector('.rk-lap').textContent = p.alive ? `★ ${p.ko}` : `💤 ${Math.max(1, Math.ceil(p.respawnAt - m.time))}`;
+    const score = m.turf ? `🖌 ${m.paintPct(p)}%` : `★ ${p.pts}`;
+    el.querySelector('.rk-lap').textContent = p.alive ? `${m.bounty && m.bounty.id === p.id ? '💰' : ''}${score}` : `💤 ${Math.max(1, Math.ceil(p.respawnAt - m.time))}`;
     return el;
   });
   $('hud-standings').replaceChildren(...rows);
-  // 有角色走到排行榜、擊倒訊息底下時，它們變得更透明
-  for (const id of ['hud-standings', 'hud-feed']) {
+  if (m.turf) {
+    const c = m.coverage();
+    $('turf-red').textContent = `${(c.red * 100).toFixed(1)}%`;
+    $('turf-blue').textContent = `${(c.blue * 100).toFixed(1)}%`;
+    $('turf-red-bar').style.width = `${c.red * 100}%`;
+    $('turf-blue-bar').style.width = `${c.blue * 100}%`;
+  }
+  // 有角色走到排行榜、擊倒訊息、塗地比例底下時，它們變得更透明
+  for (const id of ['hud-standings', 'hud-feed', 'hud-turf']) {
     const el = $(id);
     const r = el.getBoundingClientRect();
     const under = r.width > 0 && m.players.some((p) => {
@@ -680,8 +828,25 @@ function sendStatus(now) {
       dash: Math.round((p.dashCd / BRAWL.dashCd) * 100) / 100,
       rapid: m.time < p.rapidUntil ? 1 : 0, speed: m.time < p.speedUntil ? 1 : 0, tri: m.time < p.tripleUntil ? 1 : 0, stk: p.streak,
       sp: Math.floor(p.sp) / BRAWL.spMax, zz: m.time < p.sleepUntil ? 1 : 0, zen: m.time < p.zenUntil ? 1 : 0, bar: m.time < p.barrageUntil ? 1 : 0,
+      pts: p.pts, ...turfSt(p), ...bountySt(p),
     });
   });
+}
+
+// 塗地：自己的隊、兩隊塗了幾 %、自己塗了幾 %
+function turfSt(p) {
+  const m = S.match;
+  if (!m.turf) return {};
+  const c = m.coverage();
+  return { tf: 1, tm: p.team, cr: Math.round(c.red * 1000) / 10, cb: Math.round(c.blue * 1000) / 10, pt: m.paintPct(p) };
+}
+// 懸賞：自己是不是懸賞目標（bt），不是的話懸賞的是誰（bn）、打倒他多幾分（bb）
+function bountySt(p) {
+  const m = S.match, b = m.bounty;
+  if (!b) return {};
+  if (b.id === p.id) return { bt: 1, bb: b.bonus };
+  const q = m.players.find((x) => x.id === b.id);
+  return q && m.foe(p, q) ? { bn: q.name, bb: b.bonus } : {};
 }
 
 // ── 主迴圈 ───────────────────────────────────────────
