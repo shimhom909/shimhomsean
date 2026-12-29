@@ -19,6 +19,10 @@ $CpuSamples       = 12    # 取樣次數，每次間隔 5 秒（共約 1 分鐘�
 $CpuInterval      = 5
 $MemLimit         = 90    # 記憶體使用率（%）
 $TempLimit        = 90    # 溫度（攝氏）
+$DiskFreePct      = 10    # 磁碟剩餘空間同時低於這個百分比…
+$DiskFreeGB       = 30    # …和這個容量（GB）才提報，避免大硬碟誤報
+$SystemFreeGB     = 5     # 系統磁碟低於這個容量（GB）列為嚴重
+$DiskRetryLimit   = 5     # 硬碟讀寫重試、重設累積幾次才提報
 $HotRuns          = 2     # CPU／記憶體連續幾次檢測都超標才算故障，避免短暫滿載誤報
 $AppCrashLimit    = 3     # 同一程式在回顧期間內當掉幾次才提報
 $WheaLimit        = 10    # 「已自動修正」的硬體錯誤累積幾次才提報
@@ -71,7 +75,7 @@ function Get-Events {
         if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { return }
         throw
     }
-    $all | Where-Object { $_.ProviderName -eq $Provider }
+    $all | Where-Object { $Provider -contains $_.ProviderName }
 }
 
 function Get-Prop {
@@ -233,6 +237,66 @@ Invoke-Check '溫度' {
         Add-Finding 'temperature' '嚴重' "溫度過高（$max°C）" '這是主機板回報的溫度區讀數。' `
             '先關閉高負載程式讓電腦降溫，並清理風扇與出風口的灰塵。'
     } else { "最高 $max°C" }
+}
+
+# ---------------------------------------------------------------- 硬碟
+Invoke-Check '硬碟健康狀態' {
+    $disks = @(Get-PhysicalDisk -ErrorAction Stop)
+    if (-not $disks.Count) { throw '讀不到硬碟資訊' }
+    $unknown = @()
+    foreach ($d in $disks) {
+        $h = [string]$d.HealthStatus
+        if ($h -eq 'Healthy') { continue }
+        if ($h -notin 'Warning', 'Unhealthy') { $unknown += $d.FriendlyName; continue }
+        Add-Finding "disk-health:$($d.UniqueId)" '嚴重' "硬碟可能即將故障：$($d.FriendlyName)" "Windows 回報的健康狀態：$h" `
+            '請立即備份重要資料，並儘快更換這顆硬碟。'
+    }
+    if ($unknown.Count -eq $disks.Count) { throw "硬碟沒有提供健康狀態：$($unknown -join '、')" }
+    if ($unknown.Count) {
+        [void]$Unchecked.Add([pscustomobject]@{ Name = '部分硬碟的健康狀態'; Note = $unknown -join '、' })
+    }
+    "$($disks.Count - $unknown.Count) 顆硬碟健康"
+}
+
+Invoke-Check '硬碟讀寫錯誤' {
+    # disk 7 = 壞軌、52 = 硬碟自我預測即將故障；Ntfs 55 = 檔案系統損毀
+    $bad = @(Get-Events 'System' (7,52) 'disk')
+    if ($bad.Count) {
+        Add-Finding 'disk-bad' '嚴重' "硬碟出現壞軌或故障預警 $($bad.Count) 次" (Format-Times $bad) `
+            '請立即備份重要資料，並考慮更換硬碟。若當時接著外接硬碟或隨身碟，也可能是該裝置的問題。' (Get-Latest $bad)
+    }
+    $fs = @(Get-Events 'System' 55 ('Ntfs','Microsoft-Windows-Ntfs'))
+    if ($fs.Count) {
+        Add-Finding 'disk-ntfs' '嚴重' "磁碟檔案系統損毀 $($fs.Count) 次" (Format-Times $fs) `
+            '先備份重要資料，再到「檔案總管」對磁碟按右鍵 →「內容」→「工具」→「檢查」。' (Get-Latest $fs)
+    }
+    # disk 11／51／153、控制器 129 = 讀寫錯誤、重試或重設；拔除外接裝置也會產生，因此累積多次才提報
+    $retry  = @(Get-Events 'System' (11,51,153) 'disk')
+    $retry += @(Get-Events 'System' 129 ('storahci','stornvme','iaStorA','iaStorAC','iaStorAVC','iaStorVD'))
+    if ($retry.Count -ge $DiskRetryLimit) {
+        Add-Finding 'disk-retry' '注意' "硬碟讀寫不穩定 $($retry.Count) 次" (Format-Times $retry) `
+            '先備份重要資料，檢查硬碟連接線，並更新硬碟韌體與晶片組驅動程式。' (Get-Latest $retry)
+    } elseif ($retry.Count) { "有 $($retry.Count) 次讀寫重試，未達提報標準" }
+}
+
+Invoke-Check '硬碟空間' {
+    # DriveType 3 = 本機硬碟；略過 5 GB 以下的小分割區
+    $vol = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType = 3' -ErrorAction Stop | Where-Object { $_.Size -gt 5GB })
+    if (-not $vol.Count) { throw '讀不到磁碟空間' }
+    $note = @()
+    foreach ($v in $vol) {
+        $free = [math]::Round($v.FreeSpace / 1GB, 1)
+        $pct  = [math]::Round($v.FreeSpace / $v.Size * 100)
+        $note += "$($v.DeviceID) 剩 $free GB（$pct%）"
+        $level = $null
+        if ($pct -lt $DiskFreePct -and $free -lt $DiskFreeGB) { $level = '注意' }
+        if ($v.DeviceID -eq $env:SystemDrive -and $free -lt $SystemFreeGB) { $level = '嚴重' }
+        if ($level) {
+            Add-Finding "disk-space:$($v.DeviceID)" $level "$($v.DeviceID) 磁碟空間不足" "剩餘 $free GB（$pct%）" `
+                '到「設定」→「系統」→「儲存體」清理暫存檔，並清空資源回收筒，或將大型檔案移到其他硬碟。'
+        }
+    }
+    $note
 }
 
 # ---------------------------------------------------------------- 三、網路、驅動程式、系統服務
