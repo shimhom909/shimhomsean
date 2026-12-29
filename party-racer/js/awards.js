@@ -55,6 +55,16 @@ const AWARDS = {
     { icon: '😱', title: '心臟很大顆', desc: '驚險閃過最多次', val: (r) => r.closes, ok: (r) => r.closes >= 3 },
     { icon: '💦', title: '提早下班獎', desc: '第一個落水', val: (r) => -r.dist, ok: (r) => r.out },
   ],
+  fight: [
+    { icon: '🏆', title: '機甲之王', desc: '贏最多場', val: (r) => r.wins, ok: (r) => r.wins >= 2 },
+    { icon: '🔗', title: '連段工程師', desc: '打出最長的連段', val: (r) => r.combo, ok: (r) => r.combo >= 5 },
+    { icon: '💥', title: '必殺技推銷員', desc: '必殺技放最多次', val: (r) => r.supers, ok: (r) => r.supers >= 2 },
+    { icon: '✨', title: '完美下班', desc: '一滴血都沒掉就贏了一局', val: (r) => r.perfects, ok: (r) => r.perfects >= 1 },
+    { icon: '🤼', title: '過肩摔專家', desc: '摔最多次人', val: (r) => r.throws, ok: (r) => r.throws >= 2 },
+    { icon: '🛡️', title: '鐵壁防守', desc: '擋住最多下攻擊', val: (r) => r.blocks, ok: (r) => r.blocks >= 8 },
+    { icon: '⚡', title: '人體充電器', desc: '被電到麻痺最多次', val: (r) => r.sleeps, ok: (r) => r.sleeps >= 1 },
+    { icon: '🔧', title: '送修中', desc: '機甲被打到要送修', val: (r) => r.losses, ok: (r) => r.losses >= 2 },
+  ],
 };
 
 // 安慰獎：依角色個性

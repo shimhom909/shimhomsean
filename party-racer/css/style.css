@@ -2434,3 +2434,206 @@ body.playing { overflow: hidden; position: fixed; inset: 0; touch-action: none; 
   .sb-head { font-size: 12px; }
 }
 .staff-badge .ready-stamp { top: 34px; right: -18px; }
+
+/* ── 主機：停車場機器人對決 ── */
+.flag.fight { width: 1em; height: 1em; position: relative; background: none !important; border: none; box-shadow: none; }
+.flag.fight::before { content: ''; position: absolute; left: 16%; right: 16%; top: 4%; height: 44%; background: #b8432f; border: 2.5px solid var(--ink); border-radius: 30% 30% 20% 20%; box-shadow: 2px 2px 0 var(--ink); }
+.flag.fight::after { content: ''; position: absolute; left: 30%; right: 30%; top: 18%; height: 12%; background: var(--yellow); border: 2px solid var(--ink); border-radius: 2px; box-shadow: 0 .42em 0 -1px #536d80, 0 .42em 0 1px var(--ink); }
+:is(.fight) .slot-face { display: none; }
+.fight .slot-art {
+  flex: none; height: 118px; overflow: hidden; align-items: flex-end; justify-content: center; padding-bottom: 2px; position: relative;
+  background: linear-gradient(#5d636d, #3d424a); box-shadow: inset 0 0 0 3px #8d939c, inset 0 0 0 5px rgba(29, 28, 34, .6);
+}
+.fight .slot-art canvas.slot-mech { width: auto; height: 100%; min-height: 0; flex: none; }
+.slot-pilot { position: absolute; left: 6px; bottom: 6px; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; border: 3px solid var(--ink); background: #fbf3df; box-shadow: 2px 2px 0 var(--ink); }
+.slot-pilot img { width: 100%; height: 100%; display: block; }
+@media (max-width: 720px), (max-height: 500px) { .fight .slot-art { height: 84px; } }
+body.fight #h-race { background: #2a2e36; }
+
+/* 上面的血條（半透明，不擋畫面） */
+.fight-hud { position: absolute; left: 0; right: 0; top: 8px; display: flex; align-items: flex-start; gap: 10px; padding: 0 14px; pointer-events: none; transition: opacity .3s; }
+.fight-hud.off { opacity: 0; }
+.fh-side { flex: 1; display: grid; grid-template-columns: 58px 1fr; grid-template-rows: auto auto; gap: 2px 8px; align-items: center; opacity: .9; }
+.fh-side.r { grid-template-columns: 1fr 58px; }
+.fh-side.r .fh-face { grid-column: 2; grid-row: 1 / span 2; }
+.fh-side.r .fh-main { grid-column: 1; grid-row: 1; }
+.fh-side.r .fh-gauge { grid-column: 1; grid-row: 2; justify-self: end; }
+.fh-face { grid-row: 1 / span 2; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; border: 4px solid var(--pc, #fff); background: #fbf3df; box-shadow: 0 0 0 3px var(--ink); }
+.fh-face img { width: 100%; height: 100%; display: block; }
+.fh-main { min-width: 0; }
+.fh-name { display: flex; align-items: baseline; gap: 8px; color: #fff; font-weight: 900; font-size: 18px; text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(0, 0, 0, .6); white-space: nowrap; overflow: hidden; }
+.fh-name .fh-mech { font-size: 13px; opacity: .85; font-weight: 700; }
+.fh-side.r .fh-name { flex-direction: row-reverse; }
+.fh-bar { position: relative; height: 22px; background: rgba(27, 26, 31, .55); border: 3px solid var(--ink); border-radius: 3px; overflow: hidden; transform: skewX(-14deg); }
+.fh-side.r .fh-bar { transform: skewX(14deg); }
+.fh-bar i { position: absolute; top: 0; bottom: 0; left: 0; }
+.fh-side.r .fh-bar i { left: auto; right: 0; }
+.fh-red { background: #e23a2c; }
+.fh-hp { background: linear-gradient(#ffe680, #ffcf33 50%, #e8a91c); transition: width .08s; }
+.fh-side.low .fh-hp { background: linear-gradient(#ff9a6b, #f5891f); animation: pulse .6s infinite; }
+.fh-wins { display: flex; gap: 6px; margin-top: 4px; }
+.fh-side.r .fh-wins { justify-content: flex-end; }
+.fh-wins i { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--ink); background: rgba(27, 26, 31, .35); }
+.fh-wins i.on { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+.fh-gauge { position: relative; width: min(46%, 260px); height: 14px; background: rgba(27, 26, 31, .55); border: 3px solid var(--ink); border-radius: 3px; overflow: visible; margin-top: 3px; }
+.fh-gauge i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #2fb3d9, #7fe8ff); }
+.fh-side.r .fh-gauge i { left: auto; right: 0; }
+.fh-gauge.ready i { background: linear-gradient(90deg, #ffcf33, #fff3c4); }
+.fh-gauge b { position: absolute; top: -6px; right: -42px; font-family: var(--comic); font-weight: 400; font-size: 22px; color: var(--yellow); text-shadow: 0 2px 0 var(--ink); }
+.fh-side.r .fh-gauge b { right: auto; left: -42px; }
+.fh-mid { flex: none; text-align: center; }
+.fh-time { font-family: var(--comic); font-size: 54px; line-height: 1; color: #fff; text-shadow: 0 3px 0 var(--ink), 0 0 8px rgba(0, 0, 0, .6); min-width: 72px; opacity: .92; }
+.fh-time.hurry { color: #ff7a5a; animation: pulse .5s infinite; }
+.fh-round { font-family: var(--comic); font-size: 15px; color: #fbf1d8; text-shadow: 0 2px 0 var(--ink); letter-spacing: 1px; }
+
+/* 連段數 */
+.fh-combo { position: absolute; top: 120px; opacity: 0; pointer-events: none; color: var(--yellow); text-shadow: 0 3px 0 var(--ink), 2px 2px 0 var(--ink); }
+.fh-combo.l { left: 18px; text-align: left; }
+.fh-combo.r { right: 18px; text-align: right; }
+.fh-combo b { font-family: var(--comic); font-weight: 400; font-size: 64px; line-height: 1; }
+.fh-combo span { font-family: var(--comic); font-size: 28px; margin-left: 6px; }
+.fh-combo i { display: block; font-style: normal; font-weight: 900; font-size: 16px; color: #fff; }
+.fh-combo.show { animation: combo-pop 1.6s ease-out both; }
+@keyframes combo-pop { 0% { opacity: 0; transform: scale(1.8); } 12% { opacity: .92; transform: scale(1); } 75% { opacity: .85; } 100% { opacity: 0; transform: translateY(-14px); } }
+
+/* VS 畫面 */
+.fight-vs { position: absolute; inset: 0; display: flex; align-items: stretch; pointer-events: none; overflow: hidden; background: linear-gradient(100deg, rgba(27, 26, 31, .55) 0 49.6%, rgba(27, 26, 31, .35) 50.4%); }
+.fight-vs .vs-side { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 7vh; }
+.fight-vs .vs-side.l { background: linear-gradient(110deg, transparent 30%, color-mix(in srgb, var(--pc) 35%, transparent)); }
+.fight-vs .vs-side.r { background: linear-gradient(250deg, transparent 30%, color-mix(in srgb, var(--pc) 35%, transparent)); }
+.vs-art { height: 62vh; display: flex; align-items: flex-end; }
+.vs-still { height: 100%; width: auto; filter: drop-shadow(6px 8px 0 rgba(27, 26, 31, .6)); }
+.vs-still.flip { transform: scaleX(-1); }
+.vs-info { display: flex; align-items: center; gap: 12px; background: var(--paper); border: 4px solid var(--ink); border-radius: var(--wob-s); padding: 8px 16px; box-shadow: 5px 6px 0 var(--ink); margin-top: -20px; }
+.vs-face { width: 64px; height: 64px; border-radius: 50%; overflow: hidden; border: 4px solid var(--pc); flex: none; background: #fbf3df; }
+.vs-face img { width: 100%; height: 100%; display: block; }
+.vs-info div { display: flex; flex-direction: column; }
+.vs-name { font-size: 26px; font-weight: 900; }
+.vs-mech { font-family: var(--comic); font-size: 20px; letter-spacing: 1px; }
+.vs-type { font-size: 14px; color: var(--muted); font-weight: 700; }
+.vs-rec { margin-top: 8px; color: #fff; font-weight: 900; text-shadow: 0 2px 0 var(--ink); }
+.vs-mark { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) rotate(-6deg); font-family: var(--comic); font-size: min(18vw, 24vh); color: var(--yellow); -webkit-text-stroke: 4px var(--ink); text-shadow: 8px 8px 0 var(--red); }
+.vs-stage { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); font-family: var(--comic); font-size: 30px; color: #fff; text-shadow: 0 3px 0 var(--ink); letter-spacing: 2px; background: rgba(27, 26, 31, .55); padding: 4px 20px; border-radius: 4px; }
+.fight-vs.go .vs-side.l { animation: vs-in-l .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fight-vs.go .vs-side.r { animation: vs-in-r .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fight-vs.go .vs-mark { animation: count-pop .7s .3s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes vs-in-l { from { transform: translateX(-60%); opacity: 0; } }
+@keyframes vs-in-r { from { transform: translateX(60%); opacity: 0; } }
+
+/* 必殺技特寫 */
+.fight-cut { position: absolute; left: 0; right: 0; top: 30%; height: 26%; pointer-events: none; overflow: hidden; }
+.fight-cut .fc-band { position: absolute; inset: 0; display: flex; align-items: center; gap: 18px; padding: 0 6%;
+  background: repeating-linear-gradient(-60deg, rgba(255, 255, 255, .08) 0 14px, transparent 14px 40px), linear-gradient(90deg, color-mix(in srgb, var(--pc) 70%, #1b1a1f), rgba(27, 26, 31, .55));
+  border-top: 5px solid var(--ink); border-bottom: 5px solid var(--ink); opacity: .9; }
+.fight-cut.r .fc-band { flex-direction: row-reverse; background: repeating-linear-gradient(60deg, rgba(255, 255, 255, .08) 0 14px, transparent 14px 40px), linear-gradient(270deg, color-mix(in srgb, var(--pc) 70%, #1b1a1f), rgba(27, 26, 31, .55)); }
+.fc-still { height: 150%; width: auto; align-self: flex-start; margin-top: -4%; filter: drop-shadow(4px 4px 0 var(--ink)); }
+.fc-still.flip { transform: scaleX(-1); }
+.fc-face { width: 92px; height: 92px; border-radius: 50%; overflow: hidden; border: 5px solid #fff; box-shadow: 0 0 0 4px var(--ink); flex: none; background: #fbf3df; }
+.fc-face img { width: 100%; height: 100%; display: block; }
+.fc-name { font-size: min(6vw, 8vh); font-weight: 900; color: var(--yellow); -webkit-text-stroke: 2px var(--ink); text-shadow: 4px 4px 0 var(--ink); white-space: nowrap; }
+.fc-pilot { color: #fff; font-weight: 900; text-shadow: 0 2px 0 var(--ink); font-size: 18px; }
+.fight-cut.show.l .fc-band { animation: cut-l .95s cubic-bezier(.2, 1.2, .4, 1) both; }
+.fight-cut.show.r .fc-band { animation: cut-r .95s cubic-bezier(.2, 1.2, .4, 1) both; }
+@keyframes cut-l { 0% { transform: translateX(-100%); } 20% { transform: none; } 80% { transform: none; opacity: .9; } 100% { transform: translateX(30%); opacity: 0; } }
+@keyframes cut-r { 0% { transform: translateX(100%); } 20% { transform: none; } 80% { transform: none; opacity: .9; } 100% { transform: translateX(-30%); opacity: 0; } }
+
+/* 下面：淘汰賽對戰表、擂台排隊 */
+.fight-queue { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 300px); overflow: hidden; pointer-events: none; opacity: .82; font-size: 13px; }
+.fight-queue:empty { display: none; }
+.fq-title { font-family: var(--comic); font-size: 18px; color: #fff; text-shadow: 0 2px 0 var(--ink); white-space: nowrap; letter-spacing: 1px; }
+.fq-pair { display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: rgba(251, 241, 216, .85); border: 2px solid var(--ink); border-radius: 3px; white-space: nowrap; }
+.fq-pair.now { background: rgba(255, 207, 51, .92); }
+.fq-pair.done { opacity: .6; }
+.fq-pair > i { font-style: normal; font-family: var(--comic); font-size: 14px; }
+.fq-line { color: #fff; font-weight: 900; text-shadow: 0 2px 0 var(--ink); }
+.fq-p { display: inline-flex; align-items: center; gap: 3px; }
+.fq-p img { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--pc); background: #fbf3df; }
+.fq-p b { max-width: 6em; overflow: hidden; text-overflow: ellipsis; }
+.fight-queue > .fq-p { background: rgba(251, 241, 216, .8); border: 2px solid var(--ink); border-radius: 3px; padding: 2px 5px; }
+.fq-p.win b { text-decoration: underline; }
+.fq-p.out { filter: grayscale(1); opacity: .55; }
+.hud-count.fight-go { color: var(--yellow); }
+.hud-count.fight-ko { color: var(--red); font-size: min(26cqw, 38cqh); }
+.hud-count.fight-round { color: #fbf1d8; }
+
+/* ── 手機：機庫（停車場機器人對決）──────────────────── */
+.panel-title.blue { background: var(--blue); color: #fff; --o: 1.5px; }
+.paint-list { display: flex; gap: 8px; justify-content: center; margin: 6px 0 4px; }
+.paint-sw {
+  display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border: 3px solid var(--ink); border-radius: 18px 6px 16px 8px;
+  background: var(--panel2); box-shadow: 3px 3px 0 var(--ink); font-weight: 900; font-size: 13px; color: var(--ink); cursor: pointer;
+}
+.paint-sw i { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--sw); box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .25), inset 2px 2px 0 rgba(255, 255, 255, .35); }
+.paint-sw.selected { background: var(--yellow); transform: translate(-1px, -2px) rotate(-2deg); box-shadow: 4px 5px 0 var(--ink); }
+.mech-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 4px; }
+.mech-moves .mm { border: 2.5px solid var(--ink); border-radius: 3px; background: #e4eefc; box-shadow: 2px 2px 0 var(--ink); padding: 4px 7px; line-height: 1.3; min-width: 0; }
+.mech-moves .mm b { display: inline-block; font-size: 11px; color: #fff; background: var(--blue); border-radius: 2px; padding: 0 5px; margin-right: 4px; }
+.mech-moves .mm span { font-weight: 900; font-size: 14px; }
+.mech-moves .mm small { display: block; font-size: 11px; opacity: .8; }
+.mech-thumbs { grid-template-columns: repeat(3, 1fr); }
+.mech-thumbs .car-card canvas { height: 58px; }
+#mech-showcase { background: linear-gradient(#4a5260, #2f343c); }
+
+/* ── 手機：機器人對決遙控器（左搖桿、右四顆鈕、上面雙方血條）── */
+#c-fight { height: 100cqh; position: relative; }
+.fpad {
+  height: 100%; display: grid; gap: 8px 12px; position: relative;
+  grid-template-columns: 1.1fr .55fr 1.1fr; grid-template-rows: auto 1fr; grid-template-areas: "top top top" "stick msg btns";
+  padding: max(8px, var(--sa-t)) max(12px, var(--sa-r)) max(12px, var(--sa-b)) max(12px, var(--sa-l));
+  background: radial-gradient(circle, rgba(255, 255, 255, .05) 30%, transparent 34%) 0 0 / 7px 7px, linear-gradient(#3b3f48, #25272d);
+  border: 5px solid var(--ink); border-radius: 34px 18px 34px 18px;
+}
+.fp-antenna { position: absolute; left: 50%; top: -2px; width: 0; height: 0; pointer-events: none; }
+.fp-antenna i { position: absolute; left: -7px; top: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--me, var(--red)); border: 2.5px solid var(--ink); animation: fp-blink 1.1s steps(2) infinite; }
+@keyframes fp-blink { 50% { filter: brightness(.45); } }
+.fp-top { grid-area: top; display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+.fp-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fp-side.op { flex-direction: row-reverse; text-align: right; }
+.fp-side .b-face { width: 44px; height: 44px; }
+.fp-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fp-name { display: flex; gap: 6px; align-items: baseline; color: #fff; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.fp-side.op .fp-name { flex-direction: row-reverse; }
+.fp-name b { font-size: 15px; text-shadow: 1px 1px 0 var(--ink); }
+.fp-name span { opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.fp-bar { position: relative; height: 16px; border: 3px solid var(--ink); border-radius: 3px; background: #2c2a33; overflow: hidden; transform: skewX(-12deg); box-shadow: 2px 2px 0 var(--ink); }
+.fp-side.op .fp-bar { transform: skewX(12deg); }
+.fp-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: linear-gradient(#ffe066, #f5b400); transition: width .12s; }
+.fp-side.op .fp-bar i { left: auto; right: 0; background: linear-gradient(#ff8b7a, var(--pc, var(--red))); }
+.fp-bar i.mid { background: linear-gradient(#ffc36b, #f08c00); }
+.fp-bar i.low { background: linear-gradient(#ff7a6b, #d8261c); animation: pulse .5s infinite; }
+.fp-wins { display: flex; gap: 4px; height: 10px; }
+.fp-side.op .fp-wins { justify-content: flex-end; }
+.fp-wins i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: #555; }
+.fp-wins i.on { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+.fp-mid { text-align: center; color: #fff; line-height: 1; }
+.fp-time { font-family: var(--comic); font-size: clamp(26px, 8cqmin, 40px); text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 3px 0 var(--ink); }
+.fp-time.urgent { color: var(--red); animation: pulse .5s infinite; }
+.fp-round { font-family: var(--comic); font-size: 11px; letter-spacing: 1px; color: var(--yellow); }
+#fp-msg { grid-area: msg; align-self: center; text-align: center; font-size: clamp(18px, 5cqmin, 28px); }
+#stick-fight { grid-area: stick; background-color: rgba(220, 228, 240, .9); }
+#stick-fight .stick-knob { background-color: var(--me, var(--cyan)); }
+#stick-fight .stick-label { font-size: 12px; }
+.fp-btns { grid-area: btns; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; min-height: 0; }
+.pbtn.fb > span { font-size: clamp(26px, 9cqmin, 44px); }
+.pbtn.fb.p { --fill: var(--red); }
+.pbtn.fb.k { --fill: var(--blue); }
+.pbtn.fb.s { --fill: #2aa87a; }
+.pbtn.fb.s.far { --fill: #8e5bd0; }
+.pbtn.fb.x { --fill: #6a6470; }
+.pbtn.fb.x .charge { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--charge, 0) * 100%); background: linear-gradient(#c79bff, #8e5bd0); border-top: 3px solid var(--ink); transition: height .2s linear; }
+.pbtn.fb.x.full .charge { background: linear-gradient(#ffe27a, #f5a623); }
+.pbtn.fb.x.full { animation: boost-ready .7s ease-in-out infinite; }
+.pbtn.fb small { font-family: var(--comic); font-size: clamp(11px, 3cqmin, 15px); letter-spacing: 1px; }
+.pbtn.fb.tap { animation: fb-tap .14s; }
+@keyframes fb-tap { 40% { transform: translate(4px, 6px); box-shadow: 1px 1px 0 var(--ink); filter: brightness(1.2); } }
+#c-fight.hurt::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4; border-radius: 34px 18px;
+  box-shadow: inset 0 0 70px 24px rgba(255, 40, 60, .6); animation: hurt .35s forwards;
+}
+.fp-sleep {
+  position: absolute; left: 50%; top: 42%; z-index: 4; transform: translate(-50%, -50%) rotate(-3deg); pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; padding: 8px 18px; border: 4px solid var(--ink); border-radius: 6px;
+  background: rgba(255, 226, 90, .92); box-shadow: 5px 6px 0 var(--ink); animation: pulse .4s infinite;
+}
+.fp-sleep b { font-family: var(--comic); font-weight: 400; font-size: 26px; letter-spacing: 1px; }
+.fp-sleep span { font-weight: 900; font-size: 13px; }

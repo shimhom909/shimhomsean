@@ -3,6 +3,7 @@
 
 import { CARS, COLORS, MAX_PLAYERS, FUN_NAMES } from './config.js';
 import { WEAPONS } from './brawl.js';
+import { ROBOT_IDS, paintIdx } from './fight.js';
 import { createHost, passthroughQuery } from './net.js';
 import { CHARACTERS, isChara, randomChara, charaImg } from './characters.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
@@ -122,7 +123,7 @@ export function createRoom(opts) {
         setTimeout(() => link.close(), 800);
         return null;
       }
-      p = { id, ready: false, joinedAt: Date.now(), link, name: '', color: null, car: CARS[0].id, weapon: WEAPONS[0].id, chara: randomChara() };
+      p = { id, ready: false, joinedAt: Date.now(), link, name: '', color: null, car: CARS[0].id, weapon: WEAPONS[0].id, chara: randomChara(), mech: null, paint: 0 };
       S.players.set(id, p);
       applyProfile(p, m);
       sfx.join();
@@ -155,6 +156,8 @@ export function createRoom(opts) {
     p.name = name || p.name || FUN_NAMES[Math.floor(Math.random() * FUN_NAMES.length)];
     if (m.car && CARS.some((c) => c.id === m.car)) p.car = m.car;
     if (m.weapon && WEAPONS.some((w) => w.id === m.weapon)) p.weapon = m.weapon;
+    if (m.mech && ROBOT_IDS.includes(m.mech)) p.mech = m.mech;          // 機甲格鬥：機器人、塗裝
+    if (m.paint != null) p.paint = paintIdx(m.paint);
     if (isChara(m.chara)) p.chara = m.chara;
     const want = COLORS.some((c) => c.hex === m.color) ? m.color : null;
     if (want && !colorTaken(want, p.id)) p.color = want;
@@ -205,7 +208,7 @@ export function createRoom(opts) {
       S.bots.push({
         id: 'bot-' + k, name: '電腦 ' + (k + 1), color, bot: true, ready: true, connected: true, lv: S.botLevel,
         car: CARS[(k + 1) % CARS.length].id, weapon: WEAPONS[k % WEAPONS.length].id,
-        chara: charas[k % charas.length],
+        chara: charas[k % charas.length], mech: ROBOT_IDS[(k + 1) % ROBOT_IDS.length], paint: Math.floor(k / ROBOT_IDS.length) % 3,
       });
     }
   }
@@ -215,7 +218,7 @@ export function createRoom(opts) {
   room.entries = () => {
     rebuildBots();
     return [
-      ...room.humans().filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name, color: p.color, car: p.car, weapon: p.weapon, chara: p.chara })),
+      ...room.humans().filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name, color: p.color, car: p.car, weapon: p.weapon, chara: p.chara, mech: p.mech, paint: p.paint })),
       ...S.bots.map((b) => ({ ...b })),
     ];
   };
@@ -320,7 +323,7 @@ export function createRoom(opts) {
   }
 
   const publicInfo = (p) => ({
-    id: p.id, name: p.name, color: p.color, car: p.car, weapon: p.weapon, chara: p.chara,
+    id: p.id, name: p.name, color: p.color, car: p.car, weapon: p.weapon, chara: p.chara, mech: p.mech, paint: p.paint,
     ready: !!p.ready, connected: !!p.connected, bot: !!p.bot,
   });
 
