@@ -91,6 +91,20 @@
         <div id="wpn-sp" class="wpn-sp"></div>
         <div id="wpn-list" class="car-thumbs wpn-thumbs"></div>
       </div>
+      <div id="hangar" class="panel garage hidden">
+        <div class="panel-title blue"><span>機庫・挑機器人和塗裝</span></div>
+        <div class="showcase">
+          <button id="mech-prev" class="arrow-btn" aria-label="上一台">◀</button>
+          <canvas id="mech-showcase"></canvas>
+          <button id="mech-next" class="arrow-btn" aria-label="下一台">▶</button>
+        </div>
+        <div class="car-title"><span id="mech-name" class="car-name"></span><span id="mech-type" class="car-type"></span></div>
+        <div id="paint-list" class="paint-list" role="radiogroup" aria-label="外型顏色"></div>
+        <div id="mech-desc" class="car-desc"></div>
+        <div id="mech-stats" class="stats"></div>
+        <div id="mech-moves" class="mech-moves"></div>
+        <div id="mech-list" class="car-thumbs mech-thumbs"></div>
+      </div>
     </div>
   </div>
   <div class="setup-foot"><button id="ready-btn" class="btn go big">準備好了！</button></div>
@@ -221,6 +235,36 @@
     </div>
   </div>
   <div id="k-out" class="b-dead hidden"><div id="k-out-title" class="b-dead-title">被丟出場外了！</div><div id="k-out-by" class="b-dead-by"></div><div class="b-dead-sub">等下一回合…</div></div>
+</section>
+
+<!-- 停車場機器人對決：手機是遙控器（左邊搖桿、右邊四顆按鈕） -->
+<section id="c-fight" class="screen hidden">
+  <div class="fpad">
+    <div class="fp-top">
+      <div class="fp-side me">
+        <div id="fp-face" class="b-face"></div>
+        <div class="fp-info"><div class="fp-name"><b id="fp-name"></b><span id="fp-mech"></span></div><div class="fp-bar"><i id="fp-hp"></i></div><div id="fp-wins" class="fp-wins"></div></div>
+      </div>
+      <div class="fp-mid"><div id="fp-time" class="fp-time">--</div><div id="fp-round" class="fp-round"></div></div>
+      <div class="fp-side op">
+        <div class="fp-info"><div class="fp-name"><b id="fp-op"></b><span id="fp-opm"></span></div><div class="fp-bar"><i id="fp-ohp"></i></div><div id="fp-owins" class="fp-wins"></div></div>
+      </div>
+    </div>
+    <div id="fp-msg" class="pad-msg"></div>
+    <div id="stick-fight" class="stick-zone">
+      <div class="stick-base"><div class="stick-knob"></div></div>
+      <span class="stick-label">移動　↑跳　↓蹲　往後拉＝擋</span>
+    </div>
+    <div class="fp-btns">
+      <button id="fb-p" class="pbtn fb p" type="button" data-b="p"><span>拳</span></button>
+      <button id="fb-k" class="pbtn fb k" type="button" data-b="k"><span>腳</span></button>
+      <button id="fb-s" class="pbtn fb s" type="button" data-b="s"><span>技</span><small id="fb-s-sub">近身</small></button>
+      <button id="fb-x" class="pbtn fb x" type="button" data-b="x"><i class="charge"></i><span>必殺</span><small id="fb-x-sub"></small></button>
+    </div>
+    <div class="fp-antenna" aria-hidden="true"><i></i></div>
+  </div>
+  <div id="fp-sleep" class="fp-sleep hidden"><b>⚡ 麻痺了！</b><span>狂按按鈕早點恢復</span></div>
+  <div id="fp-wait" class="b-dead hidden"><div id="fp-wait-title" class="b-dead-title">觀戰中</div><div id="fp-wait-sub" class="b-dead-sub"></div></div>
 </section>
 
 <!-- 激流泛舟：只有 ◀ ▶ 和跳 -->

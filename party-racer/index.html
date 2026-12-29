@@ -113,6 +113,14 @@
       <p class="game-ctrl">🃏 手機看牌・下注・要牌／停牌／加倍</p>
       <button class="btn go big host-btn" data-href="blackjack.html">建立房間</button>
     </div>
+    <div class="panel game-card" data-game="fight">
+      <div class="panel-title orange"><span>遊戲 12</span></div>
+      <div class="game-art"><canvas id="art-fight"></canvas></div>
+      <h2 class="game-title">停車場機器人對決</h2>
+      <p class="game-desc">下班後的 B1 停車場，六位同事拿遙控器操控研發部的機器人一對一對決！力量型「重裝課長」、敏捷型「影子特助」、特殊型「雷電經理」，每台都有三種塗裝。拳、腳、連段、遠程攻擊、必殺技，三戰兩勝；人多就打淘汰賽或擂台賽。另有頂樓停機坪、夜港貨櫃場。</p>
+      <p class="game-ctrl">🎮 手機是遙控器：搖桿移動・跳・蹲・往後擋・拳／腳／技／必殺</p>
+      <button class="btn go big host-btn" data-href="fight.html">建立房間</button>
+    </div>
   </div>
 
   <div class="panel">
@@ -135,7 +143,7 @@
     <ol>
       <li>主機選一個遊戲，按「建立房間」，畫面會出現 QR code</li>
       <li>朋友用手機相機掃描，從六位同事（加班橘貓、帽T柴柴、躺平兔、佛系水豚、想睡浣熊、崩潰羊駝）選一位，再取名字、選代表色</li>
-      <li>賽車選車款、大亂鬥選武器，按「準備好了！」（其他遊戲只要選角色）</li>
+      <li>賽車選車款、大亂鬥選武器、機器人對決選機器人和塗裝，按「準備好了！」（其他遊戲只要選角色）</li>
       <li>主機按開始，手機就變成搖桿；茶水間吹牛骰、誰是抓耙子、年終德州撲克、午休 21 點則會在手機上看到自己的骰子、詞或底牌</li>
       <li>人不夠時，可以在等候室點空位加入電腦玩家</li>
     </ol>
@@ -158,6 +166,7 @@
   import { cardHTML } from './js/poker-guide.js';
   import { drawRaftThumb } from './js/raft-render.js';
   import { FLOORS, STORIES } from './js/office.js';
+  import { drawFightThumb } from './js/fight-render.js';
 
   // 大樓樓層導覽：把遊戲卡片按樓層排好（由上往下），左邊是樓層牌，上面有電梯按鈕
   const grid = document.querySelector('.game-grid');
@@ -222,6 +231,7 @@
       drawDrawThumb(document.getElementById('art-draw'), { chibis: ['raccoon', 'alpaca'] });
       drawRaftThumb(document.getElementById('art-raft'), 'normal');
     };
+    drawFightThumb(document.getElementById('art-fight'), 'garage', { mechs: ['tank', 'ninja'] });
     thumbs();
     for (const id of ['capybara', 'dog', 'cat', 'rabbit', 'alpaca', 'raccoon']) {
       const img = charaImage(id, 'sprite');

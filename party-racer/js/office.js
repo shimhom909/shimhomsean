@@ -13,7 +13,7 @@ export const FLOORS = [
   { id: 'f10', no: '10F', name: '辦公區・大會議室', note: '老闆出差了，辦公室變成戰場；隔壁會議室的週會裡，有人在打小報告', games: ['brawl', 'spy'], rooms: { brawl: '開放辦公區', spy: '大會議室' } },
   { id: 'f8', no: '8F', name: '茶水間', note: '咖啡泡好、零食當籌碼，開一桌', games: ['dice', 'blackjack', 'poker'] },
   { id: 'f1', no: '1F', name: '大廳・宴會廳', note: '17:59:50 手指已經放在打卡鍵上；尾牙晚上，大廳旁的宴會廳辦部門摔角大賽', games: ['draw', 'sumo'], rooms: { draw: '大廳打卡機', sumo: '宴會廳' } },
-  { id: 'b1', no: 'B1', name: '地下停車場', note: '下班鐘一響，大家衝去開車', games: ['racer'] },
+  { id: 'b1', no: 'B1', name: '地下停車場', note: '下班鐘一響，大家衝去開車；還不想回家的，拿出研發部的遙控機器人在車位之間對決', games: ['racer', 'fight'] },
   { id: 'trip', no: '🚌', name: '員工旅遊', note: '公司包了一條激流，說是團隊建立', games: ['raft'] },
 ];
 export const floorOf = (game) => FLOORS.find((f) => f.games.includes(game)) || null;
@@ -80,6 +80,12 @@ export const STORIES = {
     venue: 'office', time: '17:59', scene: '打卡機前最後十秒，手指放在打卡鍵上…',
     lines: ['看到「下班！」才能按', '太早按算早退喔'], sfx: '下班！',
     other: { time: '17:59', scene: '最後十秒…今天下班要比誰手快', lines: ['看到口令才能按', '太早按算犯規喔'], sfx: 'BANG!' },
+  },
+  fight: {
+    when: '下班後',
+    venue: 'garage', time: '18:15', scene: '下班後的 B1 停車場，研發部的遙控機器人被偷拿出來…',
+    lines: ['遙控器借我，下班才剛開始！', '誰的機器人先倒，誰去繳停車費！'], sfx: 'FIGHT!',
+    other: { time: '18:30', scene: '把研發部的遙控機器人搬出公司對決…', lines: ['電池是公司充的吧？', '誰的機器人先倒，誰寫故障報告！'], sfx: 'FIGHT!' },
   },
   raft: {
     when: '週六',

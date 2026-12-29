@@ -1,4 +1,4 @@
-// 摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克、激流泛舟的瀏覽器端對端測試：
+// 摔角擂台、三對三足球、吹牛骰、找臥底、躲避球、快槍手對決、德州撲克、激流泛舟、21 點、停車場機器人對決的瀏覽器端對端測試：
 // 每個遊戲都是 首頁選遊戲 → 主機開房 → 手機加入選角色 → 加電腦 → 開始 → 手機操作 → 結果 → 回等候室。
 // 用 ?net=local，不需要網路。需要 Playwright：node tests/e2e.party.cjs
 const http = require('http');
@@ -501,6 +501,65 @@ function check(cond, msg) {
       await phone.click('#j-sheet-close');
       await finish('21 點', host, phone, async () => {
         check(/籌碼/.test(await phone.textContent('#r-sub')), '21 點：手機結果顯示籌碼');
+      });
+    }
+
+    // ── 停車場機器人對決 ──
+    {
+      const host = await ctx.newPage();
+      watch(host, 'fight 主機');
+      await host.goto(BASE + 'index.html?net=local');
+      await host.click('.game-card[data-game="fight"] .host-btn');
+      await host.waitForURL(/fight\.html\?net=local$/);
+      await host.waitForSelector('#h-lobby:not(.hidden)');
+      check(await host.$eval('#track-list .track-card', (el) => /B1/.test(el.textContent)), '機器人對決：第一個場地是 B1 地下停車場');
+      const url = await host.getAttribute('#qr', 'data-url');
+      const phone = await ctx.newPage();
+      watch(phone, 'fight 手機');
+      await phone.setViewportSize({ width: 390, height: 844 });
+      await phone.goto(url);
+      await phone.waitForSelector('#c-setup:not(.hidden)', { timeout: 5000 });
+      await phone.fill('#name-input', '阿明');
+      await phone.click('.chara-card[data-id="capybara"]');
+      check(!(await phone.$eval('.tabs', (el) => el.classList.contains('hidden'))) && /機庫/.test(await phone.textContent('#tab-gear')), '機器人對決：手機有「機庫」分頁');
+      await phone.click('.tab[data-tab="gear"]');
+      await phone.waitForSelector('#hangar:not(.hidden)');
+      check(await phone.$$eval('#mech-list .car-card', (els) => els.length) === 3 && await phone.$$eval('#paint-list .paint-sw', (els) => els.length) === 3, '機器人對決：機庫有三台機器人、每台三種塗裝');
+      await phone.click('#mech-list .car-card[data-id="volt"]');
+      await phone.click('#paint-list .paint-sw[data-i="2"]');
+      check(/黃金/.test(await phone.textContent('#paint-list .paint-sw.selected')) && /特殊型/.test(await phone.textContent('#mech-list .car-card.selected')), '機器人對決：選了特殊型、黃金塗裝');
+      await phone.click('#ready-btn');
+      await phone.waitForSelector('#c-wait:not(.hidden)');
+      await host.waitForFunction(() => { const p = [...window.__host.players.values()][0]; return p && p.mech === 'volt' && p.paint === 2; }, null, { timeout: 4000 });
+      check(/黃金/.test(await host.textContent('#player-list')), '機器人對決：主機等候室顯示機器人和塗裝');
+      await host.click('#bot-chips .chip[data-bots="1"]');
+      await host.waitForFunction(() => window.__host.bots.length === 1);
+      await pressStart(host);
+      await host.waitForFunction(() => window.__fight && window.__fight.cup && window.__fight.cup.fight, null, { timeout: 8000 });
+      const f0 = await host.evaluate(() => window.__fight.cup.fight.f.map((f) => ({ mech: f.mech, paint: f.paint, bot: !!f.bot, chara: f.chara })));
+      check(f0.some((f) => f.mech === 'volt' && f.paint === 2), '機器人對決：開打時用手機選的機器人和塗裝');
+      await phone.waitForSelector('#c-fight:not(.hidden)', { timeout: 5000 });
+      check(true, '機器人對決：手機變成遙控器（搖桿＋拳腳技必殺）');
+      await host.waitForFunction(() => window.__fight.cup.fight.state === 'fight', null, { timeout: 12000 });
+      const me = () => host.evaluate(() => { const ft = window.__fight.cup.fight; const f = ft.f.find((q) => q.mech === 'volt' && q.paint === 2); return { x: f.x, st: f.st, gauge: f.gauge, dir: f.dir }; });
+      const a = await me();
+      // 往對手那邊走
+      const key = a.dir > 0 ? 'KeyD' : 'KeyA';
+      await phone.keyboard.down(key);
+      await host.waitForTimeout(500);
+      await phone.keyboard.up(key);
+      const b = await me();
+      check(Math.abs(b.x - a.x) > 20, `機器人對決：手機推搖桿，機器人會走（${Math.round(a.x)} → ${Math.round(b.x)}）`);
+      // 按拳：送出按鈕
+      await phone.click('#fb-p');
+      const acted = await host.waitForFunction(() => { const ft = window.__fight.cup.fight; const f = ft.f.find((q) => q.mech === 'volt' && q.paint === 2); return f.st === 'attack' || f.st === 'hitstun' || f.st === 'blockstun' || (f.stats && f.stats.atk > 0); }, null, { timeout: 2000 }).then(() => true).catch(() => false);
+      check(acted, '機器人對決：按「拳」機器人出拳');
+      await phone.waitForFunction(() => /\d/.test(document.getElementById('fp-time').textContent) && document.getElementById('fp-op').textContent.length > 0, null, { timeout: 3000 });
+      check(true, '機器人對決：遙控器上有時間和對手名字');
+      await host.waitForTimeout(600);
+      check(await host.evaluate(() => !document.getElementById('fight-hud').classList.contains('off')), '機器人對決：主畫面有血條');
+      await finish('機器人對決', host, phone, async () => {
+        check(/勝/.test(await phone.textContent('#r-sub')), '機器人對決：手機結果顯示勝敗');
       });
     }
 

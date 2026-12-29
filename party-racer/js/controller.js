@@ -17,6 +17,9 @@ import { bjGuideHTML } from './blackjack-guide.js';
 import { BJ, OUTCOME } from './blackjack.js';
 import { Tilt } from './tilt.js';
 import { floorOf } from './office.js';
+import { ROBOTS, ROBOT_IDS, DEFAULT_ROBOT, paintIdx } from './fight.js';
+import { PAINTS, paintOf } from './mech-paint.js';
+import { drawMech, demoFighter, mechStill, preparePaint, loadMechs } from './fight-render.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,8 +44,11 @@ const profile = (() => {
     car: CARS.some((c) => c.id === saved.car) ? saved.car : CARS[0].id,
     weapon: WEAPONS.some((w) => w.id === saved.weapon) ? saved.weapon : WEAPONS[0].id,
     chara: isChara(saved.chara) ? saved.chara : randomChara(),
+    mech: ROBOT_IDS.includes(saved.mech) ? saved.mech : null,     // 機器人對決：沒選過就照角色給一台
+    paint: paintIdx(saved.paint),
   };
 })();
+const myMech = () => profile.mech || DEFAULT_ROBOT[profile.chara] || 'tank';
 const placeholderName = FUN_NAMES[Math.floor(Math.random() * FUN_NAMES.length)];
 
 function saveProfile() {
@@ -62,8 +68,8 @@ let retryTimer = null;
 let retryDelay = 1000;
 let retryCount = 0;
 
-const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker', 'c-raft', 'c-bj'];
-const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-raft'];      // 即時操作（一直送搖桿狀態）
+const PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-dice', 'c-spy', 'c-draw', 'c-poker', 'c-raft', 'c-bj', 'c-fight'];
+const LIVE_PADS = ['c-pad', 'c-brawl', 'c-stick', 'c-raft', 'c-fight'];      // 即時操作（一直送搖桿狀態）
 const inPad = () => PADS.includes(current);
 const GAMES = {
   racer: { name: '下班衝刺賽車', flag: 'flag', gear: '車庫' },
@@ -77,6 +83,7 @@ const GAMES = {
   poker: { name: '年終德州撲克', flag: 'flag poker' },
   raft: { name: '員工旅遊泛舟', flag: 'flag raft' },
   blackjack: { name: '午休 21 點', flag: 'flag bj' },
+  fight: { name: '停車場機器人對決', flag: 'flag fight', gear: '機庫' },
 };
 
 // 等待、搖桿、結果畫面一律橫向：手機直拿（或鎖定直向）時整個 #stage 轉 90°（CSS 的 body.land.rot），
@@ -180,7 +187,7 @@ const ORD = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 // ── 連線 ─────────────────────────────────────────────
 
 function profileMsg() {
-  return { name: profile.name || placeholderName, color: profile.color, car: profile.car, weapon: profile.weapon, chara: profile.chara };
+  return { name: profile.name || placeholderName, color: profile.color, car: profile.car, weapon: profile.weapon, chara: profile.chara, mech: myMech(), paint: profile.paint };
 }
 
 function connect() {
@@ -260,8 +267,10 @@ function setGame(g) {
   document.querySelector('.tabs').classList.toggle('hidden', !info.gear);
   if (!info.gear && tab === 'gear') { tab = 'chara'; renderTabs(); }
   if (info.gear) $('tab-gear').textContent = info.gear;
-  $('garage').classList.toggle('hidden', brawl);
+  $('garage').classList.toggle('hidden', g !== 'racer');
   $('armory').classList.toggle('hidden', !brawl);
+  $('hangar').classList.toggle('hidden', g !== 'fight');
+  if (g === 'fight') loadMechs();
   if (changed && current === 'c-setup') renderGear();
 }
 
@@ -291,6 +300,7 @@ function onMessage(m) {
       else if (m.g === 'blackjack') onBjStatus(m);
       else if (m.g === 'dice') onDiceStatus(m);
       else if (m.g === 'spy') onSpyStatus(m);
+      else if (m.g === 'fight') onFightStatus(m);
       else onRaceStatus(m);
       break;
     case 'fx':
@@ -446,6 +456,7 @@ function renderSetup() {
 function renderGear() {
   if (game === 'brawl') renderWeapons();
   else if (game === 'racer') renderCars();
+  else if (game === 'fight') renderHangar();
 }
 
 function sendProfile() {
@@ -684,6 +695,102 @@ function drawArmory(canvas, t) {
   drawFighter(ctx, p, t, { scale: 0.81 });
 }
 
+// ── 機庫（停車場機器人對決）：三台機器人、每台三種塗裝 ─────────────
+
+function selectMech(id) {
+  if (myMech() === id && profile.mech) return;
+  profile.mech = id;
+  changed();
+  renderHangar();
+}
+function selectPaint(i) {
+  if (profile.paint === i) return;
+  profile.paint = i;
+  changed();
+  renderHangar();
+}
+function stepMech(d) {
+  const i = ROBOT_IDS.indexOf(myMech());
+  selectMech(ROBOT_IDS[(i + d + ROBOT_IDS.length) % ROBOT_IDS.length]);
+}
+const lv5 = (v, lo, hi) => Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)));
+function renderHangar() {
+  const id = myMech();
+  const M = ROBOTS[id];
+  preparePaint(id, profile.paint);
+  const list = $('mech-list');
+  if (!list.children.length) {
+    for (const rid of ROBOT_IDS) {
+      const b = document.createElement('button');
+      b.className = 'car-card';
+      b.dataset.id = rid;
+      b.innerHTML = `<canvas></canvas><span>${ROBOTS[rid].type}</span>`;
+      b.onclick = () => selectMech(rid);
+      list.appendChild(b);
+    }
+  }
+  $('mech-name').textContent = M.mech;
+  $('mech-type').textContent = M.style;
+  $('mech-desc').textContent = M.desc;
+  $('mech-stats').innerHTML = statBars({ pow: lv5(M.pow * M.reach, 0.85, 1.05), spd: lv5(M.spd, 0.8, 1.18), hp: lv5(M.hp, 94, 110), jump: lv5(M.jump, 0.9, 1.1) }, { pow: '力量', spd: '速度', hp: '耐打', jump: '跳躍' });
+  $('mech-moves').innerHTML = [
+    ['技（近）', M.special], ['技（遠）', M.ranged], ['↓＋技', M.special2], ['必殺', M.super],
+  ].map(([k, m]) => `<div class="mm"><b>${k}</b><span>${escapeHtml(m.name)}</span><small>${escapeHtml(m.desc || '')}</small></div>`).join('');
+  $('paint-list').innerHTML = PAINTS[id].map((pt, i) => `<button class="paint-sw${i === profile.paint ? ' selected' : ''}" data-i="${i}" role="radio" aria-checked="${i === profile.paint}" style="--sw:${pt.swatch}"><i></i><span>${pt.name}</span></button>`).join('');
+  for (const b of $('paint-list').children) b.onclick = () => selectPaint(+b.dataset.i);
+  for (const b of list.children) {
+    b.classList.toggle('selected', b.dataset.id === id);
+    drawStillThumb(b.querySelector('canvas'), b.dataset.id, b.dataset.id === id ? profile.paint : 0);
+  }
+}
+// 小縮圖：換好顏色的立繪（換色在背景做，還沒好就過一下再畫）
+function drawStillThumb(cv, mech, paint, tries = 0) {
+  const img = mechStill(mech, paint);
+  const w = cv.clientWidth || 90, h = cv.clientHeight || 70;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const c = cv.getContext('2d');
+  c.scale(dpr, dpr);
+  const iw = img && (img.naturalWidth || img.width), ih = img && (img.naturalHeight || img.height);
+  if (iw) { const k = Math.min(w / iw, h / ih); c.drawImage(img, (w - iw * k) / 2, h - ih * k, iw * k, ih * k); }
+  const done = iw && (paintOf(mech, paint).to == null || img instanceof HTMLCanvasElement);
+  if (!done && tries < 40) setTimeout(() => { if (cv.isConnected && myMech() && current === 'c-setup') drawStillThumb(cv, mech, paint, tries + 1); }, 250);
+}
+$('mech-prev').onclick = () => stepMech(-1);
+$('mech-next').onclick = () => stepMech(1);
+swipe($('mech-showcase'), stepMech);
+
+// 機庫展示：機器人在停車場的地上待機（每幾秒換一個招式給你看）
+function drawHangar(canvas, t) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const k = (h / 420) * dpr;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  const W = (w * dpr) / k;
+  // 地板
+  const g = ctx.createLinearGradient(0, 300, 0, 420);
+  g.addColorStop(0, 'rgba(93,99,109,0)'); g.addColorStop(1, 'rgba(61,66,74,0.55)');
+  ctx.fillStyle = g; ctx.fillRect(0, 300, W, 120);
+  ctx.strokeStyle = 'rgba(240,240,235,0.5)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(W * 0.12, 395); ctx.lineTo(W * 0.88, 395); ctx.stroke();
+  const id = myMech(), M = ROBOTS[id];
+  const show = [null, M.special, M.ranged, M.special2, M.super];
+  const cyc = Math.floor(t / 3) % show.length;
+  const m = show[cyc];
+  const mf = Math.floor((t % 3) * 60);
+  const f = demoFighter(id, 0, 1, m && mf < (m.len || 40) ? 'attack' : 'idle', { m: m && mf < (m.len || 40) ? m : null, mf, paint: profile.paint, side: 0, color: profile.color });
+  ctx.fillStyle = 'rgba(10,10,20,0.35)';
+  ctx.beginPath(); ctx.ellipse(W / 2, 395, 120, 18, 0, 0, Math.PI * 2); ctx.fill();
+  drawMech(ctx, f, W / 2 - 40, 395, t, { scale: 1.0, paint: profile.paint });
+  ctx.fillStyle = '#fbf1d8'; ctx.font = `900 22px ${'system-ui, sans-serif'}`; ctx.textAlign = 'right';
+  ctx.fillText(m ? m.name : '待機', W - 16, 34);
+}
+
 // 車庫展示台旋轉、武器庫動畫（只在設定畫面跑，比賽時不耗電）
 let spin = -0.6;
 let animLast = 0;
@@ -693,6 +800,7 @@ function animLoop(now) {
   if (current === 'c-setup' && tab === 'gear' && GAMES[game].gear) {
     spin += dt * 0.9;
     if (game === 'brawl') drawArmory($('wpn-showcase'), now / 1000);
+    else if (game === 'fight') drawHangar($('mech-showcase'), now / 1000);
     else drawShowcase($('showcase'), carById(profile.car).shape, profile.color, spin, { face: charaImage(profile.chara, 'face') });
   }
   requestAnimationFrame(animLoop);
@@ -742,6 +850,9 @@ function renderWait() {
     const t = lobby && lobby.teams && lobby.teams[cid];
     const o = t === 'red' ? 'blue' : 'red';
     $('wait-car-name').innerHTML = t ? `你在 <b class="team-tag ${t}">${TEAMS[t].name}</b><button type="button" class="btn team-swap" data-to="${o}">換到${TEAMS[o].name}</button>` : '';
+  } else if (game === 'fight') {
+    const M = ROBOTS[myMech()];
+    $('wait-car-name').textContent = `${M.mech}・${M.type}・${paintOf(M.id, profile.paint).name}`;
   } else {
     $('wait-car-name').textContent = charaById(profile.chara).name;
   }
@@ -796,6 +907,8 @@ function enterPad() {
     enterDice(name);
   } else if (game === 'spy') {
     enterSpy(name);
+  } else if (game === 'fight') {
+    enterFight(name);
   } else if (game === 'brawl') {
     for (const k of Object.keys(bin)) bin[k] = 0;
     $('b-name').textContent = name;
@@ -837,11 +950,13 @@ setInterval(() => {
     if (current === 'c-pad') flushInput();
     else if (current === 'c-brawl' || current === 'c-stick') flushBrawl();
     else if (current === 'c-raft') flushRaft();
+    else if (current === 'c-fight') flushFight();
     else { lastSent = performance.now(); send({ t: 'ping' }); }
   }
 }, 100);
 
 function releaseAll() {
+  fin.x = 0; fin.y = 0;
   steerTouches.clear();
   wheelGrip.clear();
   steerEl.classList.remove('held');
@@ -1332,6 +1447,10 @@ function applyKeys() {
     bin.d = k('Space', 'ShiftLeft') ? 1 : 0;
     bin.k = k('KeyJ', 'KeyK', 'Enter') ? 1 : 0;
     queueBrawl(true);
+  } else if (current === 'c-fight') {
+    fin.x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
+    fin.y = (k('KeyW', 'ArrowUp', 'Space') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
+    flushFight();
   } else if (current === 'c-raft') {
     rin.l = k('ArrowLeft', 'KeyA') ? 1 : 0;
     rin.r = k('ArrowRight', 'KeyD') ? 1 : 0;
@@ -1348,7 +1467,10 @@ function applyKeys() {
   }
 }
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'KeyJ', 'KeyK', 'Enter', 'KeyE', 'KeyQ']);
+// 機器人對決的按鈕：J 拳、K 腳、L 技、I 必殺（按下去才算一次）
+const FIGHT_KEYS = { KeyJ: 'p', KeyK: 'k', KeyL: 's', KeyI: 'x', KeyU: 'x' };
 addEventListener('keydown', (e) => {
+  if (current === 'c-fight' && FIGHT_KEYS[e.code]) { e.preventDefault(); if (!e.repeat) fightPress(FIGHT_KEYS[e.code]); return; }
   if (!LIVE_PADS.includes(current) || !KEYS.has(e.code)) return;
   e.preventDefault();
   keysDown.add(e.code);
@@ -1359,6 +1481,95 @@ addEventListener('keyup', (e) => {
   keysDown.delete(e.code);
   if (LIVE_PADS.includes(current)) applyKeys();
 });
+
+// ── 停車場機器人對決：手機是遙控器 ───────────────────────
+// 搖桿：左右走、↑跳、↓蹲、往後拉（背對對手）＝擋；按鈕按下去就送一次（拳 p、腳 k、技 s、必殺 x）
+
+const fin = { x: 0, y: 0 };
+let finSent = '', finSentAt = 0;
+function flushFight() {
+  const key = fin.x + ',' + fin.y;
+  lastSent = performance.now();
+  if (key === finSent && performance.now() - finSentAt < 180) return;
+  finSent = key; finSentAt = performance.now();
+  send({ t: 'in', a: 'fs', x: fin.x, y: fin.y });
+}
+function fightPress(b) {
+  send({ t: 'in', a: 'fb', b });
+  vibrate(b === 'x' ? 25 : 8);
+  const el = $('fb-' + b);
+  if (el) { el.classList.remove('tap'); void el.offsetWidth; el.classList.add('tap'); }
+}
+makeStick($('stick-fight'), (x, y, end) => {
+  // 推過一點點才算：左右 0.35、上下 0.5（往上推比較不會誤跳）
+  const nx = Math.abs(x) > 0.35 ? Math.sign(x) : 0;
+  const ny = y < -0.5 ? 1 : y > 0.5 ? -1 : 0;
+  if (nx === fin.x && ny === fin.y && !end) return;
+  if (ny === 1 && fin.y !== 1) vibrate(6);
+  fin.x = nx; fin.y = ny;
+  finSent = '';
+  flushFight();
+});
+for (const b of ['p', 'k', 's', 'x']) {
+  $('fb-' + b).addEventListener('pointerdown', (e) => { e.preventDefault(); fightPress(b); });
+}
+
+function enterFight(name) {
+  fin.x = 0; fin.y = 0; finSent = '';
+  const M = ROBOTS[myMech()];
+  $('fp-name').textContent = name;
+  $('fp-mech').textContent = `${M.mech}・${paintOf(M.id, profile.paint).name}`;
+  $('fp-face').dataset.key = '';
+  padFace($('fp-face'));
+  $('fp-msg').textContent = '準備…';
+  $('fp-msg').className = 'pad-msg';
+  $('fp-sleep').classList.add('hidden');
+  $('fp-wait').classList.add('hidden');
+  $('fb-x').style.setProperty('--charge', 0);
+  $('fb-x').classList.remove('full');
+  show('c-fight');
+}
+
+const dots = (n, on) => Array.from({ length: n }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('');
+function onFightStatus(m) {
+  if (current !== 'c-fight') return;
+  const wait = $('fp-wait');
+  if (!m.in) {
+    wait.classList.remove('hidden');
+    let title = '觀戰中', sub = '';
+    if (m.ph === 'done') { title = '比賽結束'; sub = '看主畫面的頒獎台'; }
+    else if (!m.al) { title = '被淘汰了…'; sub = `${m.w} 勝 ${m.l} 敗・看別人打吧`; }
+    else if (m.nx) { title = `下一場：VS ${m.op}`; sub = '拿好遙控器，馬上開打！'; }
+    else if (m.md === 'king') { title = '排隊中'; sub = `${m.q > 0 ? `前面還有 ${m.q} 場` : '快輪到你了'}・目前 ${m.w} 勝 ${m.l} 敗`; }
+    else { sub = m.q > 0 ? `再 ${m.q} 場輪到你` : m.st || ''; }
+    $('fp-wait-title').textContent = title;
+    $('fp-wait-sub').textContent = sub;
+    $('fp-sleep').classList.add('hidden');
+    return;
+  }
+  wait.classList.add('hidden');
+  $('fp-hp').style.width = `${m.hp}%`;
+  $('fp-hp').className = m.hp > 50 ? '' : m.hp > 25 ? 'mid' : 'low';
+  $('fp-ohp').style.width = `${m.ohp}%`;
+  $('fp-op').textContent = m.op;
+  $('fp-opm').textContent = m.om;
+  $('fp-op').parentElement.parentElement.parentElement.style.setProperty('--pc', m.oc);
+  $('fp-wins').innerHTML = dots(m.need, m.rw);
+  $('fp-owins').innerHTML = dots(m.need, m.ow);
+  $('fp-time').textContent = m.tl;
+  $('fp-time').classList.toggle('urgent', m.ph === 'fight' && m.tl <= 10);
+  $('fp-round').textContent = `ROUND ${m.rd}`;
+  const g = m.ga / m.gc;
+  const x = $('fb-x');
+  x.style.setProperty('--charge', Math.min(1, g));
+  x.classList.toggle('full', g >= 1);
+  $('fb-x-sub').textContent = g >= 2 ? '×2' : g >= 1 ? 'OK!' : `${Math.floor(Math.min(1, g) * 100)}%`;
+  $('fb-s-sub').textContent = m.far ? '遠程' : '近身';
+  $('fb-s').classList.toggle('far', !!m.far);
+  $('fp-sleep').classList.toggle('hidden', !m.sl);
+  const msg = $('fp-msg');
+  if (m.cb >= 3 && !msg.classList.contains('go')) { msg.textContent = `${m.cb} 連段！`; msg.className = 'pad-msg'; }
+}
 
 // ── 摔角擂台、三對三足球：單搖桿 ───────────────────────
 
@@ -2038,6 +2249,7 @@ function partyResultSub(r) {
   if (game === 'poker') return r.out ? `籌碼輸光・贏了 ${r.handsWon} 手` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.handsWon} 手`;
   if (game === 'raft') return r.finished ? `抵達終點！★ ${r.stars}・跳了 ${r.jumps} 次` : `漂了 ${r.dist} m・撞上${RAFT_HIT[r.kind] || '障礙物'}・★ ${r.stars}`;
   if (game === 'blackjack') return r.out ? `籌碼輸光・贏了 ${r.wins} 局` : `籌碼 ${r.chips.toLocaleString('en-US')}・贏了 ${r.wins} 局・黑傑克 ${r.bjs} 次`;
+  if (game === 'fight') return `${r.wins} 勝 ${r.losses} 敗・傷害 ${r.dmg}・最長連段 ${r.combo}・必殺 ${r.supers} 次`;
   if (game === 'spy') {
     const rn = r.rn || { spy: '臥底', blank: '白板', civ: '平民' };
     return `你是<b>${escapeHtml(rn[r.role])}</b>・${r.role === 'blank' ? '你沒有詞' : `你的詞「${escapeHtml(r.word)}」`}<br><small>${escapeHtml(rn.civ)}的詞「${escapeHtml(r.civWord)}」・${escapeHtml(rn.spy)}的詞「${escapeHtml(r.spyWord)}」</small>`;
@@ -2055,6 +2267,7 @@ function partyTail(r) {
   if (game === 'poker') return r.out ? '出局' : r.chips.toLocaleString('en-US');
   if (game === 'raft') return r.finished ? `🏁 ★ ${r.stars}` : `${r.dist} m`;
   if (game === 'blackjack') return r.out ? '出局' : r.chips.toLocaleString('en-US');
+  if (game === 'fight') return `${r.wins} 勝`;
   return '';
 }
 
@@ -2071,6 +2284,7 @@ function waitInfo() {
   if (game === 'draw' && lobby.mode) return `下一場　<b>${lobby.mode === 'duel' ? '淘汰賽' : '大亂鬥'}</b>${lobby.mode === 'all' ? `・${lobby.rounds} 回合` : ''}${lobby.fakes ? '・有假口令' : ''}`;
   if (game === 'poker' && lobby.hands) return `下一場　<b>年終德州撲克</b>・${lobby.hands} 手・思考 ${lobby.turn} 秒`;
   if (game === 'raft' && lobby.levelName) return `下一場　<b>員工旅遊泛舟</b>・${escapeHtml(lobby.levelName)}`;
+  if (game === 'fight' && lobby.mode) return `下一場　<b>${lobby.mode === 'king' ? '擂台賽' : '淘汰賽'}</b>・${lobby.rounds === 1 ? '一局決勝' : '三戰兩勝'}・每局 ${lobby.time} 秒・你遙控 <b>${escapeHtml(ROBOTS[myMech()].mech)}</b>`;
   if (game === 'blackjack' && lobby.rounds) return `下一場　<b>午休 21 點</b>・${lobby.rounds} 局・思考 ${lobby.turn} 秒`;
   if (game === 'spy' && lobby.talk) return `下一場　<b>${lobby.deck === 'office' ? '誰是抓耙子' : '找臥底'}</b>・每人描述 ${lobby.talk} 秒${lobby.blank ? (lobby.deck === 'office' ? '・有新人' : '・有白板') : ''}`;
   return '';
@@ -2079,7 +2293,7 @@ function waitInfo() {
 // ── 震動與提示 ───────────────────────────────────────
 
 function onFx(m) {
-  const msgId = { 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg', 'c-raft': 'rf-msg', 'c-bj': 'j-msg' }[current] || 'pad-msg';
+  const msgId = { 'c-fight': 'fp-msg', 'c-brawl': 'b-msg', 'c-stick': 'k-msg', 'c-dice': 'd-msg', 'c-spy': 's-msg', 'c-draw': 'w-msg', 'c-poker': 'p-msg', 'c-raft': 'rf-msg', 'c-bj': 'j-msg' }[current] || 'pad-msg';
   if (onPartyFx(m, msgId)) return;
   switch (m.k) {
     case 'count': vibrate(40); break;
@@ -2109,8 +2323,13 @@ function onFx(m) {
       break;
     case 'itemHit': vibrate([30, 30, 50]); if (current === 'c-pad') flashMsg(`命中 ${m.name}！`); break;
     case 'block': vibrate(40); if (current === 'c-pad') flashMsg('🛡️ 擋下了！'); break;
+    // 機器人對決
+    case 'vs': vibrate([40, 40, 40]); flashMsg(`VS ${m.op}`, msgId); break;
+    case 'super': vibrate([60, 30, 140]); flashMsg(`必殺「${m.n}」！`, msgId); break;
+    case 'mres': vibrate(m.win ? [60, 40, 60, 40, 200] : [250]); flashMsg(m.win ? '你贏了！🏆' : '輸了…遙控器交給下一位', msgId); break;
     case 'hit':
-      vibrate(25);
+      vibrate(game === 'fight' ? Math.min(90, 20 + (m.d || 0) * 5) : 25);
+      if (current === 'c-fight') { const el = $('c-fight'); el.classList.remove('hurt'); void el.offsetWidth; el.classList.add('hurt'); }
       if (current === 'c-brawl') {
         const bar = $('c-brawl');
         if (m.from != null) hitDir(bar, m.from);

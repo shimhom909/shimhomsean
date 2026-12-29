@@ -788,7 +788,7 @@ test('搞笑稱號：每個人都有一個稱號，同一個數據稱號只給�
 });
 
 test('搞笑稱號：賽車、摔角、足球、躲避球、泛舟都有自己的稱號', () => {
-  assert.deepEqual(AWARD_GAMES.sort(), ['brawl', 'dodge', 'race', 'raft', 'soccer', 'sumo']);
+  assert.deepEqual(AWARD_GAMES.sort(), ['brawl', 'dodge', 'fight', 'race', 'raft', 'soccer', 'sumo']);
   const race = giveAwards('race', [
     { id: 'a', chara: 'cat', place: 1, finished: true, best: 20, bumps: 1, walls: 0, spins: 0, itemHits: 0 },
     { id: 'b', chara: 'dog', place: 2, finished: true, best: 21, bumps: 9, walls: 1, spins: 0, itemHits: 0 },
