@@ -13,7 +13,7 @@ try {
             Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
         }
         if (Test-Path $Dir) { Remove-Item $Dir -Recurse -Force }
-        Write-Host '已移除自動檢測與報告檔。'
+        Write-Host '已移除自動檢測、報告與歷史紀錄。'
         exit 0
     }
 

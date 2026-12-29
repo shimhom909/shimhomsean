@@ -23,6 +23,12 @@ $DiskFreePct      = 10    # 磁碟剩餘空間同時低於這個百分比…
 $DiskFreeGB       = 30    # …和這個容量（GB）才提報，避免大硬碟誤報
 $SystemFreeGB     = 5     # 系統磁碟低於這個容量（GB）列為嚴重
 $DiskRetryLimit   = 5     # 硬碟讀寫重試、重設累積幾次才提報
+$SignatureDays    = 7     # 病毒碼幾天沒更新才提報
+$UpdateDays       = 60    # Windows 幾天沒安裝更新才提報（正常每月一次）
+$TrendDays        = 14    # 用最近幾天的紀錄估算趨勢
+$TrendMinDays     = 7     # 至少累積幾天才估算
+$FullSoonDays     = 14    # 預估幾天內會用完空間才提報
+$HistoryKeep      = 90    # 歷史紀錄保留幾天
 $HotRuns          = 2     # CPU／記憶體連續幾次檢測都超標才算故障，避免短暫滿載誤報
 $AppCrashLimit    = 3     # 同一程式在回顧期間內當掉幾次才提報
 $WheaLimit        = 10    # 「已自動修正」的硬體錯誤累積幾次才提報
@@ -33,12 +39,14 @@ $ImportantServices = 'EventLog','Dhcp','Dnscache','Winmgmt','BFE','mpssvc','Lanm
 $DataDir    = Join-Path $env:LOCALAPPDATA 'PCHealthCheck'
 $ReportPath = Join-Path $DataDir 'report.html'
 $StatePath  = Join-Path $DataDir 'state.json'
+$HistoryPath = Join-Path $DataDir 'history.json'
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir -Force | Out-Null }
 
 $RunStart  = Get-Date
 $Findings  = New-Object System.Collections.ArrayList   # 發現的問題
 $Passed    = New-Object System.Collections.ArrayList   # 檢查過且正常
 $Unchecked = New-Object System.Collections.ArrayList   # 沒能檢查（不等於正常）
+$Metrics   = @{ disk = @{} }                          # 這次的讀數，用來累積趨勢
 $Hot       = @{}                                       # 這次超標的項目與連續次數
 
 function Add-Finding {
@@ -190,6 +198,7 @@ Invoke-Check 'CPU 使用率' {
         $sum += [double]$c.PercentProcessorTime
     }
     $avg = [math]::Round($sum / $CpuSamples)
+    $Metrics.cpu = $avg
     if ($avg -ge $CpuLimit) {
         if (Test-Hot 'cpu') {
             $top = @(Get-Process | Where-Object { $null -ne $first[$_.Id] -and $null -ne $_.CPU } |
@@ -205,6 +214,7 @@ Invoke-Check '記憶體' {
     if (-not $os.TotalVisibleMemorySize) { throw '讀不到記憶體資訊' }
     $used = [math]::Round((1 - $os.FreePhysicalMemory / $os.TotalVisibleMemorySize) * 100)
     $gb   = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+    $Metrics.mem = $used
     if ($used -ge $MemLimit) {
         if (Test-Hot 'memory') {
             $top = @(Get-Process | Group-Object ProcessName | ForEach-Object {
@@ -233,6 +243,7 @@ Invoke-Check '溫度' {
         return
     }
     $max = ($temps | Measure-Object -Maximum).Maximum
+    $Metrics.temp = $max
     if ($max -ge $TempLimit) {
         Add-Finding 'temperature' '嚴重' "溫度過高（$max°C）" '這是主機板回報的溫度區讀數。' `
             '先關閉高負載程式讓電腦降溫，並清理風扇與出風口的灰塵。'
@@ -288,6 +299,7 @@ Invoke-Check '硬碟空間' {
         $free = [math]::Round($v.FreeSpace / 1GB, 1)
         $pct  = [math]::Round($v.FreeSpace / $v.Size * 100)
         $note += "$($v.DeviceID) 剩 $free GB（$pct%）"
+        $Metrics.disk[$v.DeviceID] = $free
         $level = $null
         if ($pct -lt $DiskFreePct -and $free -lt $DiskFreeGB) { $level = '注意' }
         if ($v.DeviceID -eq $env:SystemDrive -and $free -lt $SystemFreeGB) { $level = '嚴重' }
@@ -367,6 +379,119 @@ Invoke-Check '系統服務' {
     }
 }
 
+# ---------------------------------------------------------------- 四、安全
+Invoke-Check '防毒軟體' {
+    $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop)
+    if (-not $av.Count) { throw 'Windows 安全中心沒有回報任何防毒軟體' }
+    # productState 沒有官方文件，以下是普遍採用的解讀：0x1000 = 啟用中、0x10 = 病毒碼過期
+    $on = @($av | Where-Object { [int64]$_.productState -band 0x1000 })
+    if (-not $on.Count) {
+        Add-Finding 'av-off' '嚴重' '防毒軟體沒有開啟' "已安裝：$((@($av | ForEach-Object { $_.displayName })) -join '、')" `
+            '打開「Windows 安全性」→「病毒與威脅防護」，開啟即時保護。若不是您自己關閉的，請做一次完整掃描。'
+        return
+    }
+    foreach ($a in $on) {
+        $old = [bool]([int64]$a.productState -band 0x10)
+        $detail = '安全中心回報病毒碼已過期'
+        if ($a.displayName -like '*Defender*') {
+            $age = $null
+            try { $age = (Get-MpComputerStatus -ErrorAction Stop).AntivirusSignatureAge } catch { $age = $null }
+            if ($null -ne $age) { $old = $age -ge $SignatureDays; $detail = "病毒碼已 $age 天沒有更新" }
+        }
+        if ($old) {
+            Add-Finding "av-old:$($a.displayName)" '注意' "病毒碼過期：$($a.displayName)" $detail '打開防毒軟體，手動更新一次病毒碼。'
+        }
+    }
+    "$((@($on | ForEach-Object { $_.displayName })) -join '、') 啟用中"
+}
+
+Invoke-Check 'Windows 更新' {
+    # 直接讀原始字串並固定用「月/日/年」解析，避免中文地區設定把月日弄反
+    $dates = @(Get-CimInstance Win32_QuickFixEngineering -ErrorAction Stop | ForEach-Object {
+        $d = [datetime]::MinValue
+        if ([datetime]::TryParseExact([string]$_.CimInstanceProperties['InstalledOn'].Value, 'M/d/yyyy',
+            [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)) { $d }
+    })
+    if (-not $dates.Count) { throw '讀不到更新紀錄' }
+    # 剛安裝或大改版升級過的系統，以安裝日為準
+    $dates += (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).InstallDate
+    $last = $dates | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1
+    $days = [math]::Floor(($RunStart - $last).TotalDays)
+    if ($days -ge $UpdateDays) {
+        Add-Finding 'update-old' '注意' "Windows 已 $days 天沒有安裝更新" "上次更新：$($last.ToString('yyyy/MM/dd'))" `
+            '打開「設定」→「Windows Update」檢查更新，並確認更新沒有被暫停。'
+    } else { "上次更新 $($last.ToString('yyyy/MM/dd'))" }
+}
+
+# ---------------------------------------------------------------- 五、歷史趨勢（每天一筆）
+$History = @()
+if (Test-Path $HistoryPath) {
+    try {
+        $h = Get-Content $HistoryPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $History = @($h.days | Where-Object { $_.day })
+    } catch { $History = @() }                           # 檔案毀損就重新累積
+}
+
+function Add-Average {
+    # 回傳加入新讀數後的「總和、次數」，沒有讀數就維持原值
+    param($Old, $Value)
+    $sum = 0; $n = 0
+    if ($Old) { $sum = $Old.sum; $n = $Old.n }
+    if ($null -ne $Value) { $sum += $Value; $n++ }
+    [pscustomobject]@{ sum = $sum; n = $n }
+}
+
+$today = $RunStart.ToString('yyyyMMdd')
+$old   = $History | Where-Object { $_.day -eq $today } | Select-Object -First 1
+$temp  = $Metrics.temp
+if ($old -and $null -ne $old.temp -and ($null -eq $temp -or $old.temp -gt $temp)) { $temp = $old.temp }
+$disk  = [pscustomobject]$Metrics.disk
+if ($old -and -not $Metrics.disk.Count) { $disk = $old.disk }
+$entry = [pscustomobject]@{
+    day = $today; cpu = (Add-Average $old.cpu $Metrics.cpu); mem = (Add-Average $old.mem $Metrics.mem)
+    temp = $temp; disk = $disk
+}
+$History = @(@($History | Where-Object { $_.day -ne $today }) + $entry | Sort-Object day | Select-Object -Last $HistoryKeep)
+
+function ConvertFrom-Day { param($Day) [datetime]::ParseExact($Day, 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture) }
+
+function Get-DaysLeft {
+    # 預估幾天後用完；資料不足回傳 $null，沒有持續減少回傳 -1
+    # 用「兩兩斜率的中位數」並要求半數以上的日子在減少，偶爾裝一個大程式不會被誤判成趨勢
+    param($Drive)
+    $from = $RunStart.Date.AddDays(-$TrendDays)
+    $pts = @($History | Where-Object { (ConvertFrom-Day $_.day) -ge $from -and $null -ne $_.disk.$Drive } |
+        ForEach-Object { [pscustomobject]@{ X = ((ConvertFrom-Day $_.day) - $from).TotalDays; Y = [double]$_.disk.$Drive } })
+    if ($pts.Count -lt $TrendMinDays) { return $null }
+    $slopes = @(); $down = 0
+    for ($i = 0; $i -lt $pts.Count; $i++) {
+        if ($i -and $pts[$i].Y -lt $pts[$i - 1].Y) { $down++ }
+        for ($j = $i + 1; $j -lt $pts.Count; $j++) { $slopes += ($pts[$j].Y - $pts[$i].Y) / ($pts[$j].X - $pts[$i].X) }
+    }
+    $slopes = @($slopes | Sort-Object)
+    $mid = $slopes[[math]::Floor($slopes.Count / 2)]
+    if ($mid -ge 0 -or $down * 2 -lt ($pts.Count - 1)) { return -1 }
+    [math]::Floor($pts[-1].Y / -$mid)
+}
+
+Invoke-Check '硬碟空間趨勢' {
+    if (-not $Metrics.disk.Count) { throw '這次讀不到磁碟空間' }
+    $note = @()
+    foreach ($d in ($Metrics.disk.Keys | Sort-Object)) {
+        $left = Get-DaysLeft $d
+        if ($null -eq $left)   { $note += "$d 資料累積中（滿 $TrendMinDays 天後開始估算）" }
+        elseif ($left -lt 0)   { $note += "$d 沒有持續減少" }
+        elseif ($left -gt 365) { $note += "$d 一年內不會用完" }
+        elseif ($left -gt $FullSoonDays -or @($Findings | Where-Object { $_.Key -eq "disk-space:$d" }).Count) {
+            $note += "$d 照目前速度約 $left 天後用完"
+        } else {
+            Add-Finding "disk-trend:$d" '注意' "$d 照目前速度約 $left 天後會用完空間" "目前剩餘 $($Metrics.disk[$d]) GB，依最近 $TrendDays 天的變化估算。" `
+                '檢查最近是否有程式大量產生檔案，並到「設定」→「系統」→「儲存體」查看哪些項目占用最多。'
+        }
+    }
+    $note
+}
+
 # ---------------------------------------------------------------- 決定要通知哪些
 # 事件：有比上次通知更新的事件才通知（「注意」等級另受 $RemindHours 限制）
 # 狀態：新出現就通知，持續存在則每 $RemindHours 小時提醒一次
@@ -405,6 +530,20 @@ foreach ($g in @(@('正常', $Passed), @('未能檢查（不代表正常）', $U
         $lists += "<h3>$($g[0])</h3><ul>$li</ul>"
     }
 }
+$recent = @($History | Select-Object -Last $TrendDays | Sort-Object day -Descending)
+$drives = @($recent | ForEach-Object { $_.disk.PSObject.Properties } | ForEach-Object { $_.Name } | Where-Object { $_ -like '?:' } | Sort-Object -Unique)
+function Format-Average { param($A) if ($A.n) { "$([math]::Round($A.sum / $A.n))%" } else { '－' } }
+$trend = '<tr><th>日期</th><th>平均 CPU</th><th>平均記憶體</th><th>最高溫度</th>' +
+    (($drives | ForEach-Object { "<th>$(ConvertTo-Html2 $_) 剩餘</th>" }) -join '') + '</tr>'
+foreach ($h in $recent) {
+    $tp = '－'; if ($null -ne $h.temp) { $tp = "$($h.temp)°C" }
+    $trend += "<tr><td>$((ConvertFrom-Day $h.day).ToString('MM/dd'))</td><td>$(Format-Average $h.cpu)</td><td>$(Format-Average $h.mem)</td><td>$tp</td>"
+    foreach ($d in $drives) {
+        $v = '－'; if ($null -ne $h.disk.$d) { $v = "$($h.disk.$d) GB" }
+        $trend += "<td>$v</td>"
+    }
+    $trend += '</tr>'
+}
 $html = @"
 <!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>電腦檢測報告</title>
 <meta name="viewport" content="width=device-width"><style>
@@ -412,10 +551,11 @@ $html = @"
 body{font:16px/1.7 "Microsoft JhengHei UI",sans-serif;max-width:760px;margin:32px auto;padding:0 20px}
 h1{margin-bottom:0}h2{font-size:18px;margin:0}section{border:1px solid #8886;border-radius:8px;padding:14px 18px;margin:14px 0}
 section p{margin:6px 0;overflow-wrap:anywhere}span{color:#fff;font-size:13px;border-radius:4px;padding:2px 8px;margin-right:10px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:6px 10px;border-bottom:1px solid #8886;white-space:nowrap}th:first-child,td:first-child{text-align:left}
 .bad span{background:#b3261e}.warn span{background:#8a5a00}
 </style></head><body><h1>$summary</h1>
 <p>檢測時間 $($RunStart.ToString('yyyy/MM/dd HH:mm'))，事件回顧最近 $EventDays 天</p>
-$rows$lists</body></html>
+$rows$lists<h3>最近 $TrendDays 天趨勢</h3><div class="scroll"><table>$trend</table></div></body></html>
 "@
 $utf8 = New-Object System.Text.UTF8Encoding($true)
 [System.IO.File]::WriteAllText($ReportPath, $html, $utf8)
@@ -465,6 +605,7 @@ if (-not $sent) {
 }
 $state = @{ Hot = $Hot; Notified = $NextNotified } | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText($StatePath, $state, $utf8)
+[System.IO.File]::WriteAllText($HistoryPath, (@{ days = $History } | ConvertTo-Json -Depth 5), $utf8)
 
 Write-Host $summary
 Write-Host "報告：$ReportPath"
