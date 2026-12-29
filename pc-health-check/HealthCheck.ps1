@@ -1,0 +1,407 @@
+﻿<#
+  電腦故障自動檢測（Windows 10／11，內建 Windows PowerShell 5.1 即可執行）
+
+  只讀取系統狀態，不修改任何設定，也不會上傳資料。
+  唯一的對外連線是網路檢測：連到微軟的 www.msftconnecttest.com（Windows 自己也用它判斷是否連網）。
+
+  -Show     檢測後用瀏覽器打開報告
+  -Welcome  安裝時使用：不論有無問題都送出一則通知，確認通知功能正常
+#>
+param(
+    [switch]$Show,
+    [switch]$Welcome
+)
+
+# ---------------------------------------------------------------- 可調整的設定
+$EventDays        = 7     # 報告回顧最近幾天的事件
+$CpuLimit         = 90    # CPU 平均使用率（%）
+$CpuSamples       = 12    # 取樣次數，每次間隔 5 秒（共約 1 分鐘）
+$CpuInterval      = 5
+$MemLimit         = 90    # 記憶體使用率（%）
+$TempLimit        = 90    # 溫度（攝氏）
+$HotRuns          = 2     # CPU／記憶體連續幾次檢測都超標才算故障，避免短暫滿載誤報
+$AppCrashLimit    = 3     # 同一程式在回顧期間內當掉幾次才提報
+$WheaLimit        = 10    # 「已自動修正」的硬體錯誤累積幾次才提報
+$RemindHours      = 24    # 同一問題持續存在時，隔多久再提醒一次
+$ImportantServices = 'EventLog','Dhcp','Dnscache','Winmgmt','BFE','mpssvc','LanmanWorkstation','Audiosrv','Schedule','nsi'
+
+# ---------------------------------------------------------------- 共用
+$DataDir    = Join-Path $env:LOCALAPPDATA 'PCHealthCheck'
+$ReportPath = Join-Path $DataDir 'report.html'
+$StatePath  = Join-Path $DataDir 'state.json'
+if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir -Force | Out-Null }
+
+$RunStart  = Get-Date
+$Findings  = New-Object System.Collections.ArrayList   # 發現的問題
+$Passed    = New-Object System.Collections.ArrayList   # 檢查過且正常
+$Unchecked = New-Object System.Collections.ArrayList   # 沒能檢查（不等於正常）
+$Hot       = @{}                                       # 這次超標的項目與連續次數
+
+function Add-Finding {
+    # EventTime 有值代表「曾發生的事件」，沒有值代表「目前的狀態」
+    param($Key, $Level, $Title, $Detail, $Advice, $EventTime = $null)
+    [void]$Findings.Add([pscustomobject]@{
+        Key = $Key; Level = $Level; Title = $Title; Detail = $Detail
+        Advice = $Advice; EventTime = $EventTime
+    })
+}
+
+function Invoke-Check {
+    # 單一項目出錯不影響其他項目，但會明白列為「未能檢查」
+    param($Name, [scriptblock]$Body)
+    $before = $Findings.Count
+    try {
+        $note = & $Body
+        if ($Findings.Count -eq $before) {
+            [void]$Passed.Add([pscustomobject]@{ Name = $Name; Note = ($note -join '；') })
+        }
+    } catch {
+        [void]$Unchecked.Add([pscustomobject]@{ Name = $Name; Note = $_.Exception.Message })
+    }
+}
+
+function Get-Events {
+    # 只用 LogName＋Id 查詢，來源名稱再自行過濾：電腦上沒有登記某來源時查詢才不會整個失敗
+    param($Log, $Ids, $Provider)
+    try {
+        $all = Get-WinEvent -FilterHashtable @{
+            LogName = $Log; Id = $Ids; StartTime = $RunStart.AddDays(-$EventDays)
+        } -ErrorAction Stop
+    } catch {
+        if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { return }
+        throw
+    }
+    $all | Where-Object { $_.ProviderName -eq $Provider }
+}
+
+function Get-Prop {
+    param($Event, [int]$Index)
+    if ($Event.Properties.Count -gt $Index) { return $Event.Properties[$Index].Value }
+}
+
+function Get-Latest {
+    param($Events)
+    ($Events | Sort-Object TimeCreated -Descending | Select-Object -First 1).TimeCreated
+}
+
+function Format-Times {
+    param($Events)
+    $t = @($Events | Sort-Object TimeCreated -Descending | Select-Object -First 5 |
+        ForEach-Object { $_.TimeCreated.ToString('MM/dd HH:mm') })
+    '發生時間：' + ($t -join '、')
+}
+
+# ---------------------------------------------------------------- 讀取上次狀態
+$PrevHot = @{}; $Notified = @{}
+if (Test-Path $StatePath) {
+    try {
+        $s = Get-Content $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($p in $s.Hot.PSObject.Properties)      { $PrevHot[$p.Name]  = [int]$p.Value }
+        foreach ($p in $s.Notified.PSObject.Properties) { $Notified[$p.Name] = [datetime][long]$p.Value }
+    } catch { $PrevHot = @{}; $Notified = @{} }          # 狀態檔毀損就重新開始
+}
+
+# ---------------------------------------------------------------- 一、當機、藍屏、異常重開機
+$BugHints = @{
+    '1a' = '記憶體管理錯誤'; '50' = '記憶體或驅動程式錯誤'; '9f' = '驅動程式電源狀態錯誤'
+    'd1' = '驅動程式錯誤（常見為網路卡）'; '0a' = '驅動程式或記憶體錯誤'; 'a' = '驅動程式或記憶體錯誤'
+    '3b' = '系統服務錯誤，常見為顯示卡驅動'; '7e' = '驅動程式錯誤'; 'ef' = '重要系統程序終止'
+    '116' = '顯示卡驅動無回應'; '119' = '顯示卡排程錯誤'; '124' = '硬體錯誤（CPU、記憶體、供電或過熱）'
+    '133' = '驅動程式逾時'; '139' = '系統核心資料毀損'; '7a' = '磁碟讀取錯誤'; '101' = 'CPU 無回應'
+}
+
+Invoke-Check '藍屏與異常重開機' {
+    $dumps = @(Get-Events 'System' 1001 'Microsoft-Windows-WER-SystemErrorReporting')
+    $k41   = @(Get-Events 'System' 41 'Microsoft-Windows-Kernel-Power')
+    $e6008 = @(Get-Events 'System' 6008 'EventLog')
+
+    # 藍屏通常同時留下 1001 與「代碼不為 0 的 41」，取較多的一邊，避免重複計算
+    $k41Blue  = @($k41 | Where-Object { [long](Get-Prop $_ 0) -ne 0 })
+    $k41Power = @($k41 | Where-Object { [long](Get-Prop $_ 0) -eq 0 })
+    $blue = $dumps
+    if ($k41Blue.Count -gt $dumps.Count) { $blue = $k41Blue }
+
+    if ($blue.Count) {
+        $codes = @($blue | ForEach-Object {
+            $v = Get-Prop $_ 0
+            if ($v -is [string]) { if ($v -match '0x0*([0-9a-fA-F]+)') { $Matches[1].ToLower() } }
+            else { '{0:x}' -f [long]$v }
+        } | Select-Object -Unique | ForEach-Object {
+            if ($BugHints[$_]) { "0x$_（$($BugHints[$_])）" } else { "0x$_" }
+        })
+        Add-Finding 'bluescreen' '嚴重' "最近 $EventDays 天藍屏 $($blue.Count) 次" `
+            "錯誤代碼：$($codes -join '、')。$(Format-Times $blue)" `
+            '更新顯示卡、網路卡與晶片組驅動程式。若一再發生，請執行「Windows 記憶體診斷」，並移除最近新增的硬體或軟體。' `
+            (Get-Latest ($dumps + $k41Blue))
+    }
+
+    $power = $k41Power
+    if (-not $k41.Count) { $power = $e6008 }
+    if ($power.Count) {
+        Add-Finding 'powerloss' '嚴重' "最近 $EventDays 天未正常關機 $($power.Count) 次" (Format-Times $power) `
+            '若是停電或您自己長按電源鍵，可以忽略。否則請檢查電源線、電源供應器與散熱。' (Get-Latest $power)
+    }
+}
+
+Invoke-Check '硬體錯誤（CPU、記憶體、主機板）' {
+    $all   = @(Get-Events 'System' (1,17,18,19,20,46,47) 'Microsoft-Windows-WHEA-Logger')
+    $fatal = @($all | Where-Object { $_.Level -le 2 })
+    if ($fatal.Count) {
+        Add-Finding 'whea' '嚴重' "偵測到硬體錯誤 $($fatal.Count) 次" (Format-Times $fatal) `
+            '請先備份重要資料。關閉超頻、清理散熱，並執行「Windows 記憶體診斷」。持續發生時建議送修。' (Get-Latest $fatal)
+    } elseif ($all.Count -ge $WheaLimit) {
+        Add-Finding 'whea-minor' '注意' "已自動修正的硬體錯誤累積 $($all.Count) 次" (Format-Times $all) `
+            '目前系統能自行修正。建議更新 BIOS 與晶片組驅動程式，並留意次數是否增加。' (Get-Latest $all)
+    } elseif ($all.Count) { "有 $($all.Count) 次已自動修正的輕微錯誤，未達提報標準" }
+}
+
+Invoke-Check '程式當掉或沒有回應' {
+    $ev  = @(Get-Events 'Application' 1000 'Application Error')
+    $ev += @(Get-Events 'Application' 1002 'Application Hang')
+    $ev | Group-Object { Get-Prop $_ 0 } | Where-Object { $_.Name -and $_.Count -ge $AppCrashLimit } | ForEach-Object {
+        Add-Finding "app:$($_.Name)" '注意' "$($_.Name) 當掉或沒有回應 $($_.Count) 次" (Format-Times $_.Group) `
+            '更新或重新安裝這個程式。若許多不同程式都會當掉，較可能是記憶體或系統檔案問題。' (Get-Latest $_.Group)
+    }
+}
+
+# ---------------------------------------------------------------- 二、變慢、記憶體、過熱
+function Test-Hot {
+    # 連續 $HotRuns 次超標才回傳 $true
+    param($Key)
+    $n = 1
+    if ($PrevHot[$Key]) { $n = $PrevHot[$Key] + 1 }
+    $Hot[$Key] = $n
+    $n -ge $HotRuns
+}
+
+Invoke-Check 'CPU 使用率' {
+    # 用 CIM 類別而不用 Get-Counter：後者的計數器名稱在中文版 Windows 可能不同
+    $first = @{}
+    foreach ($p in Get-Process) { $first[$p.Id] = $p.CPU }
+    $sum = 0
+    for ($i = 0; $i -lt $CpuSamples; $i++) {
+        Start-Sleep -Seconds $CpuInterval
+        $c = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
+        if ($null -eq $c) { throw '讀不到 CPU 使用率' }
+        $sum += [double]$c.PercentProcessorTime
+    }
+    $avg = [math]::Round($sum / $CpuSamples)
+    if ($avg -ge $CpuLimit) {
+        if (Test-Hot 'cpu') {
+            $top = @(Get-Process | Where-Object { $null -ne $first[$_.Id] -and $null -ne $_.CPU } |
+                Sort-Object { $_.CPU - $first[$_.Id] } -Descending | Select-Object -First 3 | ForEach-Object { $_.ProcessName })
+            Add-Finding 'cpu' '注意' "CPU 持續滿載（平均 $avg%）" "用量最高的程式：$($top -join '、')" `
+                '若不是您正在使用的程式，可以在工作管理員結束它，並用 Windows 安全性掃描一次。'
+        } else { "平均 $avg%，偏高，下次檢測仍偏高才會提報" }
+    } else { "平均 $avg%" }
+}
+
+Invoke-Check '記憶體' {
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    if (-not $os.TotalVisibleMemorySize) { throw '讀不到記憶體資訊' }
+    $used = [math]::Round((1 - $os.FreePhysicalMemory / $os.TotalVisibleMemorySize) * 100)
+    $gb   = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+    if ($used -ge $MemLimit) {
+        if (Test-Hot 'memory') {
+            $top = @(Get-Process | Group-Object ProcessName | ForEach-Object {
+                [pscustomobject]@{ Name = $_.Name; MB = [math]::Round(($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }
+            } | Sort-Object MB -Descending | Select-Object -First 3 | ForEach-Object { "$($_.Name)（$($_.MB) MB）" })
+            Add-Finding 'memory' '注意' "記憶體快用完（已用 $used%，共 $gb GB）" "用量最高的程式：$($top -join '、')" `
+                '關閉不用的程式或瀏覽器分頁，或重新開機。若經常發生，考慮加裝記憶體。'
+        } else { "已用 $used%，偏高，下次檢測仍偏高才會提報" }
+    } else { "已用 $used%，共 $gb GB" }
+}
+
+Invoke-Check '溫度' {
+    $down = @(Get-Events 'System' 86 'Microsoft-Windows-Kernel-Power')
+    if ($down.Count) {
+        Add-Finding 'thermal-shutdown' '嚴重' "因過熱而自動關機 $($down.Count) 次" (Format-Times $down) `
+            '清理風扇與出風口的灰塵，確認風扇會轉。筆電請放在硬的平面上使用。' (Get-Latest $down)
+    }
+    $z = $null
+    try { $z = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop) } catch { $z = @() }
+    # HighPrecisionTemperature 單位是 0.1 K；過濾掉明顯不合理的假讀數
+    $temps = @($z | Where-Object { $_.HighPrecisionTemperature } |
+        ForEach-Object { [math]::Round($_.HighPrecisionTemperature / 10 - 273.15) } |
+        Where-Object { $_ -gt 5 -and $_ -lt 125 })
+    if (-not $temps.Count) {
+        if (-not $down.Count) { throw '這台電腦的主機板沒有向 Windows 提供溫度讀數，只能檢查是否曾因過熱關機（沒有發現）' }
+        return
+    }
+    $max = ($temps | Measure-Object -Maximum).Maximum
+    if ($max -ge $TempLimit) {
+        Add-Finding 'temperature' '嚴重' "溫度過高（$max°C）" '這是主機板回報的溫度區讀數。' `
+            '先關閉高負載程式讓電腦降溫，並清理風扇與出風口的灰塵。'
+    } else { "最高 $max°C" }
+}
+
+# ---------------------------------------------------------------- 三、網路、驅動程式、系統服務
+Invoke-Check '網路連線' {
+    $ok = $false; $err = ''
+    for ($i = 0; $i -lt 3 -and -not $ok; $i++) {
+        if ($i) { Start-Sleep -Seconds 5 }
+        try {
+            $r = Invoke-WebRequest 'http://www.msftconnecttest.com/connecttest.txt' -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+            if ("$($r.Content)" -like '*Microsoft Connect Test*') { $ok = $true }
+            else { $err = '連線被導向其他網頁，可能需要先登入 Wi-Fi' }
+        } catch { $err = $_.Exception.Message }
+    }
+    if ($ok) { return '可連上網際網路' }
+
+    $gw = $null
+    try {
+        $gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop |
+            Sort-Object RouteMetric | Select-Object -First 1).NextHop
+    } catch { $gw = $null }
+    if (-not $gw) {
+        $where = '電腦沒有取得網路連線'
+        $tip   = '確認網路線或 Wi-Fi 已連接，且沒有開啟飛航模式。'
+    } elseif (Test-Connection $gw -Count 2 -Quiet) {
+        $where = "可以連到分享器（$gw），但連不上網際網路"
+        $tip   = '重新啟動分享器與數據機。若仍無法連線，請聯絡網路業者。'
+    } else {
+        $where = "連不到分享器（$gw），或分享器不回應測試"
+        $tip   = '重新連接 Wi-Fi 或網路線，並重新啟動分享器。'
+    }
+    Add-Finding 'network' '注意' '無法連上網際網路' "$where。$err" $tip
+}
+
+Invoke-Check '裝置與驅動程式' {
+    # 22 = 使用者自己停用、45 = 目前沒接上，都不是故障
+    $bad = @(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -ErrorAction Stop |
+        Where-Object { $_.ConfigManagerErrorCode -notin 22, 45 })
+    foreach ($d in $bad) {
+        $name = $d.Name
+        if (-not $name) { $name = '未知裝置' }
+        $why = "錯誤代碼 $($d.ConfigManagerErrorCode)"
+        if ($d.ConfigManagerErrorCode -eq 28) { $why += '：沒有安裝驅動程式' }
+        if ($d.ConfigManagerErrorCode -eq 43) { $why += '：裝置回報故障' }
+        Add-Finding "device:$($d.DeviceID)" '注意' "裝置異常：$name" $why `
+            '在「裝置管理員」對該裝置按右鍵，選「更新驅動程式」，或到電腦／主機板廠商網站下載。'
+    }
+    $tdr = @(Get-Events 'System' 4101 'Display')
+    if ($tdr.Count) {
+        Add-Finding 'display' '注意' "顯示卡驅動程式停止回應 $($tdr.Count) 次" (Format-Times $tdr) `
+            '到顯示卡廠商網站更新驅動程式。若玩遊戲時才發生，也請檢查散熱。' (Get-Latest $tdr)
+    }
+}
+
+Invoke-Check '系統服務' {
+    $crash = @(Get-Events 'System' (7031,7034) 'Service Control Manager')
+    $crash | Group-Object { Get-Prop $_ 0 } | Where-Object { $_.Name } | ForEach-Object {
+        Add-Finding "svc-crash:$($_.Name)" '注意' "服務「$($_.Name)」意外停止 $($_.Count) 次" (Format-Times $_.Group) `
+            '若屬於某個軟體，請更新或重新安裝該軟體。' (Get-Latest $_.Group)
+    }
+    $boot = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+    if (((Get-Date) - $boot).TotalMinutes -lt 10) { return '剛開機，略過服務狀態檢查' }
+    $svc = @(Get-CimInstance Win32_Service -ErrorAction Stop)
+    foreach ($s in $svc) {
+        if ($ImportantServices -contains $s.Name -and $s.StartMode -eq 'Auto' -and $s.State -ne 'Running') {
+            Add-Finding "svc-stopped:$($s.Name)" '嚴重' "重要服務沒有執行：$($s.DisplayName)" "服務名稱：$($s.Name)" `
+                '重新開機後再檢測一次。若仍沒有執行，請用 Windows 安全性做完整掃描。'
+        }
+    }
+}
+
+# ---------------------------------------------------------------- 決定要通知哪些
+# 事件：有比上次通知更新的事件才通知（「注意」等級另受 $RemindHours 限制）
+# 狀態：新出現就通知，持續存在則每 $RemindHours 小時提醒一次
+$ToNotify = @($Findings | Where-Object {
+    $last = $Notified[$_.Key]
+    if ($null -eq $last) { return $true }
+    $waited = ($RunStart - $last).TotalHours -ge $RemindHours
+    if ($_.EventTime) { ($_.EventTime -gt $last) -and ($waited -or $_.Level -eq '嚴重') }
+    else { $waited }
+})
+$NextNotified = @{}
+foreach ($f in $Findings) {
+    if ($Notified[$f.Key]) { $NextNotified[$f.Key] = [string]$Notified[$f.Key].Ticks }
+}
+foreach ($f in $ToNotify) { $NextNotified[$f.Key] = [string]$RunStart.Ticks }
+
+# ---------------------------------------------------------------- 報告
+function ConvertTo-Html2 { param($Text) [System.Net.WebUtility]::HtmlEncode([string]$Text) }
+
+$rows = New-Object System.Text.StringBuilder
+foreach ($f in ($Findings | Sort-Object { if ($_.Level -eq '嚴重') { 0 } else { 1 } })) {
+    $cls = 'warn'; if ($f.Level -eq '嚴重') { $cls = 'bad' }
+    [void]$rows.Append("<section class='$cls'><h2><span>$($f.Level)</span>$(ConvertTo-Html2 $f.Title)</h2><p>$(ConvertTo-Html2 $f.Detail)</p><p><b>建議：</b>$(ConvertTo-Html2 $f.Advice)</p></section>")
+}
+$summary = "發現 $($Findings.Count) 個問題"
+if (-not $Findings.Count) { $summary = '沒有發現問題' }
+if ($Unchecked.Count) { $summary += "，有 $($Unchecked.Count) 項未能檢查" }
+
+$lists = ''
+foreach ($g in @(@('正常', $Passed), @('未能檢查（不代表正常）', $Unchecked))) {
+    if ($g[1].Count) {
+        $li = ($g[1] | ForEach-Object {
+            $n = ''; if ($_.Note) { $n = "：$(ConvertTo-Html2 $_.Note)" }
+            "<li>$(ConvertTo-Html2 $_.Name)$n</li>"
+        }) -join ''
+        $lists += "<h3>$($g[0])</h3><ul>$li</ul>"
+    }
+}
+$html = @"
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>電腦檢測報告</title>
+<meta name="viewport" content="width=device-width"><style>
+:root{color-scheme:light dark}
+body{font:16px/1.7 "Microsoft JhengHei UI",sans-serif;max-width:760px;margin:32px auto;padding:0 20px}
+h1{margin-bottom:0}h2{font-size:18px;margin:0}section{border:1px solid #8886;border-radius:8px;padding:14px 18px;margin:14px 0}
+section p{margin:6px 0;overflow-wrap:anywhere}span{color:#fff;font-size:13px;border-radius:4px;padding:2px 8px;margin-right:10px}
+.bad span{background:#b3261e}.warn span{background:#8a5a00}
+</style></head><body><h1>$summary</h1>
+<p>檢測時間 $($RunStart.ToString('yyyy/MM/dd HH:mm'))，事件回顧最近 $EventDays 天</p>
+$rows$lists</body></html>
+"@
+$utf8 = New-Object System.Text.UTF8Encoding($true)
+[System.IO.File]::WriteAllText($ReportPath, $html, $utf8)
+
+# ---------------------------------------------------------------- 桌面通知
+function Show-Notice {
+    param($Title, $Body)
+    try {
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+        $uri = ConvertTo-Html2 ([uri]$ReportPath).AbsoluteUri
+        $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $xml.LoadXml("<toast activationType='protocol' launch='$uri'><visual><binding template='ToastGeneric'><text>$(ConvertTo-Html2 $Title)</text><text>$(ConvertTo-Html2 $Body)</text></binding></visual><actions><action content='打開報告' activationType='protocol' arguments='$uri'/></actions></toast>")
+        $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+        $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast)
+    } catch {
+        # 新式通知不能用時，改用系統匣氣球通知
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $n = New-Object System.Windows.Forms.NotifyIcon
+        $n.Icon = [System.Drawing.SystemIcons]::Warning
+        $n.Visible = $true
+        $n.ShowBalloonTip(10000, $Title, "$Body`n報告：$ReportPath", 'Warning')
+        Start-Sleep -Seconds 10
+        $n.Dispose()
+    }
+}
+
+$sent = $true
+try {
+    if ($Welcome) {
+        Show-Notice '電腦故障檢測已啟用' $summary
+    } elseif ($ToNotify.Count) {
+        $body = (@($ToNotify | Select-Object -First 3 | ForEach-Object { $_.Title }) -join "`n")
+        if ($ToNotify.Count -gt 3) { $body += "`n另有 $($ToNotify.Count - 3) 項" }
+        Show-Notice '電腦檢測發現問題' $body
+    }
+} catch {
+    $sent = $false
+    Write-Warning "通知送出失敗：$($_.Exception.Message)"
+}
+
+# 通知失敗時不記錄為已通知，下次會再試
+if (-not $sent) {
+    $NextNotified = @{}
+    foreach ($k in $Notified.Keys) { $NextNotified[$k] = [string]$Notified[$k].Ticks }
+}
+$state = @{ Hot = $Hot; Notified = $NextNotified } | ConvertTo-Json -Depth 4
+[System.IO.File]::WriteAllText($StatePath, $state, $utf8)
+
+Write-Host $summary
+Write-Host "報告：$ReportPath"
+if ($Show) { Start-Process $ReportPath }
