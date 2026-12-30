@@ -13,6 +13,9 @@
     jump.gif   跳躍
     super.gif  絕招
     guard.gif  防禦
+    kb.gif     被打飛（往後滑、往後倒）
+    down.gif   被擊倒在地（重裝垮成一團、影子趴在地上、雷電斷電落地）
+    combo.gif  連擊（拳、腳、重踢接在一起的一整套）
   → img/mech/<id>.webp（立繪）、img/mech/<id>-<動畫>.webp（分格圖）、js/mech-anims.js（每段動畫幾格、多大、腳底在哪、播多快）
   GIF 都是 640×360、30 格、每格 0.1 秒。原檔沒有放進專案，要重切時再拿原檔來跑。
 
@@ -42,7 +45,7 @@ UP = 2                 # GIF 先放大兩倍再去背
 STORE = 0.5            # 存檔時的大小（相對於放大兩倍後）；遊戲裡再乘 1 / STORE 的倍率畫
 PAPER = np.array([232, 222, 196], float)   # 紙的顏色（減掉邊緣的米色用）
 IDS = ['tank', 'ninja', 'volt']
-GIFS = ['atk1', 'atk2', 'ranged', 'walk', 'jump', 'super', 'guard', 'hit']
+GIFS = ['atk1', 'atk2', 'ranged', 'walk', 'jump', 'super', 'guard', 'hit', 'kb', 'down', 'combo']
 
 # 每段動畫用哪個 GIF 的哪幾格；hit：打出去的那一格（遊戲裡招式的判定對齊這一格）；face：這段動畫裡機器人面向哪邊（1 右、-1 左）
 # 招式的動畫隔一格取一格（遊戲裡招式很短，本來就播不完每一格；檔案也小一半）
@@ -62,6 +65,19 @@ ANIMS = {
     # 被打中：前半段往後退，後半段跪下（輸了的姿勢）
     'hit':    {'gif': 'hit', 'frames': {'tank': every(6, 30), 'ninja': every(4, 30), 'volt': every(8, 30)}, 'fps': 6, 'feet': True},
     'guard':  {'gif': 'guard', 'frames': {'tank': every(13, 21), 'ninja': every(12, 20), 'volt': every(12, 20)}, 'fps': 6},
+    # 被打飛：往後仰著滑出去的那一段（滑動的距離扣掉，遊戲裡由程式移動）
+    'kb':     {'gif': 'kb', 'frames': {'tank': every(5, 20), 'ninja': every(5, 22), 'volt': every(5, 20)}, 'fps': 8, 'center': True},
+    # 被擊倒在地：land＝摔到地上的那一格（之前是倒下去的過程，倒過來播就是爬起來）
+    'down':   {'gif': 'down', 'frames': {'tank': [0, 3, 4, 5, 6, 8, 10, 13, 17, 23, 29], 'ninja': [0, 4, 5, 6, 7, 8, 9, 11, 14, 18, 24, 29],
+                                         'volt': [0, 8, 12, 14, 16, 18, 20, 24, 28]}, 'fps': 8, 'feet': True,
+               'land': {'tank': 4, 'ninja': 5, 'volt': 2}},
+    # 連擊：拳、腳、重踢各用一段（seg：[第一格, 最後一格, 打中的那一格]），連著按看起來就是一整套
+    'combo':  {'gif': 'combo', 'frames': {'tank': [2, 3, 4, 6, 10, 12, 13, 15, 21, 23, 26, 27, 28],
+                                          'ninja': [7, 9, 11, 12, 13, 14, 15, 17, 19, 20, 21, 23, 26, 27, 28],
+                                          'volt': [6, 8, 9, 11, 12, 14, 16, 18, 19, 20, 21, 23]}, 'fps': 10,
+               'seg': {'tank': {'jab': [0, 3, 1], 'kick': [4, 7, 6], 'heavy': [8, 12, 11], 'sweep': [10, 12, 11]},
+                       'ninja': {'jab': [0, 3, 2], 'kick': [4, 7, 5], 'heavy': [8, 11, 9], 'sweep': [12, 14, 13]},
+                       'volt': {'jab': [0, 3, 2], 'kick': [4, 7, 5], 'heavy': [8, 11, 9], 'sweep': [4, 7, 5]}}},
 }
 # 攻擊 GIF 三格的範圍（放大兩倍後的 x）
 A_PANELS = {'ninja': (0, 420), 'volt': (432, 848), 'tank': (860, 1280)}
@@ -150,6 +166,34 @@ def clean(alpha, rgb, robot, gif):
         ok = ndimage.binary_dilation(ok, iterations=1) & (sub > 0.5)
         sub[~ok] = 0
         a[y0:] = sub
+    if robot == 'ninja' and gif != 'atk1':
+        # 重裝的紅色拳頭會伸進影子的左邊（擊飛、倒地、連擊）：靠左邊那一段的紅色塊連同周圍一起擦掉
+        c = rgb.astype(float)
+        xx = np.arange(a.shape[1])[None, :]
+        left = xx < 490
+        # 只抓重裝裝甲那種暗紅（色相 20 度以內、不發亮）；影子自己的橘色刀光、火花不算
+        r_, g_, b_ = c[..., 0], c[..., 1], c[..., 2]
+        hue_ok = (g_ - b_) < 0.33 * (r_ - np.minimum(g_, b_) + 1e-6)
+        red = ((r_ - np.maximum(g_, b_)) > 30) & hue_ok & (r_ < 215) & (a > 0.3) & left
+        red = ndimage.binary_opening(red, iterations=1)
+        if red.sum() > 400:
+            lab, n = ndimage.label(ndimage.binary_dilation(red, iterations=6))
+            sizes = ndimage.sum(red, lab, range(1, n + 1))
+            blob = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s > 300])
+            if blob.any():
+                # 拳頭的灰色指節也要去掉：紅色塊外框（左到接縫、上下各多一點）整塊擦掉
+                ys, xs = np.nonzero(blob & red)
+                M = np.ones_like(a)
+                M[max(0, ys.min() - 24):ys.max() + 30, :xs.max() + 10] = 0
+                a *= np.clip((ndimage.gaussian_filter(M, 6) - 0.5) * 2, 0, 1)   # 切口往外淡出，不會有一條直線
+                # 擦完剩下、和身體沒連在一起的碎片
+                lab, n = ndimage.label(a > 0.25)
+                if n > 1:
+                    sizes = ndimage.sum(np.ones_like(a), lab, range(1, n + 1))
+                    big = int(np.argmax(sizes)) + 1
+                    for i in range(1, n + 1):
+                        if i != big and np.nonzero(lab == i)[1].max() < xs.max() + 50:
+                            a[lab == i] = 0
     # 去掉小碎塊
     lab, n = ndimage.label(a > 0.25)
     if n:
@@ -297,6 +341,11 @@ def main():
                 gray0 = np.asarray(gifs[g][0].convert('L')).astype(float)
                 for i in frames:
                     shifts.append(track(np.asarray(gifs[g][i].convert('L')).astype(float), gray0, r0))
+            elif A.get('center'):
+                # 被打飛會整個滑出去：每一格用身體中線和腳底對齊（滑動的量扣掉）
+                for i in frames:
+                    bb = body_box(cache[(g, i, rid)])
+                    shifts.append(((bb['cx'] - r0['cx']) if bb else 0, (bb['y1'] - r0['y1']) if bb else 0))
             elif A.get('feet'):
                 # 走路會往鏡頭走過來：每一格用自己的腳底對齊地面（左右不動，才不會抖）
                 for i in frames:
@@ -326,6 +375,7 @@ def main():
             manifest[rid][name] = {
                 'n': len(imgs), 'w': cw, 'h': ch, 'cols': cols, 'ax': round(-L * s + 1, 1), 'ay': round(-T * s + 1, 1),
                 'fps': A['fps'], **({'hit': A['hit'][rid]} if 'hit' in A else {}),
+                **({'land': A['land'][rid]} if 'land' in A else {}), **({'seg': A['seg'][rid]} if 'seg' in A else {}),
             }
             print(rid, name, len(imgs), cw, ch, f'scale {k:.3f}', os.path.getsize(os.path.join(OUT_IMG, f'{rid}-{name}.webp')) // 1024, 'KB', flush=True)
         manifest[rid]['bodyH'] = round(base['h'] * STORE, 1)

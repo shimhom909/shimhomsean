@@ -779,17 +779,30 @@ function drawHangar(canvas, t) {
   ctx.strokeStyle = 'rgba(240,240,235,0.5)'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(W * 0.12, 395); ctx.lineTo(W * 0.88, 395); ctx.stroke();
   const id = myMech(), M = ROBOTS[id];
-  const show = [null, M.special, M.ranged, M.special2, M.super];
+  const show = [null, 'combo', M.special, M.ranged, M.special2, M.super];
   const cyc = Math.floor(t / 3) % show.length;
-  const m = show[cyc];
-  const mf = Math.floor((t % 3) * 60);
+  let m = show[cyc];
+  let mf = Math.floor((t % 3) * 60);
+  let label = m ? m.name : '待機';
+  // 連擊：拳 → 腳 → 重踢 接著播
+  if (m === 'combo') {
+    label = '連擊';
+    m = null;
+    let r = mf;
+    for (const s of COMBO_DEMO) { if (r < s.len) { m = s; mf = r; break; } r -= s.len; }
+  }
   const f = demoFighter(id, 0, 1, m && mf < (m.len || 40) ? 'attack' : 'idle', { m: m && mf < (m.len || 40) ? m : null, mf, paint: profile.paint, side: 0, color: profile.color });
   ctx.fillStyle = 'rgba(10,10,20,0.35)';
   ctx.beginPath(); ctx.ellipse(W / 2, 395, 120, 18, 0, 0, Math.PI * 2); ctx.fill();
   drawMech(ctx, f, W / 2 - 40, 395, t, { scale: 1.0, paint: profile.paint });
   ctx.fillStyle = '#fbf1d8'; ctx.font = `900 22px ${'system-ui, sans-serif'}`; ctx.textAlign = 'right';
-  ctx.fillText(m ? m.name : '待機', W - 16, 34);
+  ctx.fillText(label, W - 16, 34);
 }
+const COMBO_DEMO = [
+  { name: '拳', len: 15, hits: [{ from: 4, to: 6, hb: [30, 175, 150, 238] }] },
+  { name: '腳', len: 25, hits: [{ from: 7, to: 10, hb: [30, 95, 188, 178] }] },
+  { name: '重踢', len: 32, hits: [{ from: 12, to: 16, hb: [40, 140, 210, 245] }] },
+];
 
 // 車庫展示台旋轉、武器庫動畫（只在設定畫面跑，比賽時不耗電）
 let spin = -0.6;

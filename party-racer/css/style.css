@@ -2558,7 +2558,8 @@ body.fight #h-race { background: #2a2e36; }
 
 /* ── 手機：機庫（停車場機器人對決）──────────────────── */
 .panel-title.blue { background: var(--blue); color: #fff; --o: 1.5px; }
-.paint-list { display: flex; gap: 8px; justify-content: center; margin: 6px 0 4px; }
+.paint-list { display: grid; grid-template-columns: repeat(3, auto); gap: 8px; justify-content: center; margin: 6px 0 4px; }
+@media (min-width: 640px) { .paint-list { grid-template-columns: repeat(6, auto); } }
 .paint-sw {
   display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border: 3px solid var(--ink); border-radius: 18px 6px 16px 8px;
   background: var(--panel2); box-shadow: 3px 3px 0 var(--ink); font-weight: 900; font-size: 13px; color: var(--ink); cursor: pointer;

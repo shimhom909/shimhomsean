@@ -524,24 +524,24 @@ function check(cond, msg) {
       check(!(await phone.$eval('.tabs', (el) => el.classList.contains('hidden'))) && /機庫/.test(await phone.textContent('#tab-gear')), '機器人對決：手機有「機庫」分頁');
       await phone.click('.tab[data-tab="gear"]');
       await phone.waitForSelector('#hangar:not(.hidden)');
-      check(await phone.$$eval('#mech-list .car-card', (els) => els.length) === 3 && await phone.$$eval('#paint-list .paint-sw', (els) => els.length) === 3, '機器人對決：機庫有三台機器人、每台三種塗裝');
+      check(await phone.$$eval('#mech-list .car-card', (els) => els.length) === 3 && await phone.$$eval('#paint-list .paint-sw', (els) => els.length) === 6, '機器人對決：機庫有三台機器人、每台六種塗裝');
       await phone.click('#mech-list .car-card[data-id="volt"]');
-      await phone.click('#paint-list .paint-sw[data-i="2"]');
+      await phone.click('#paint-list .paint-sw[data-i="4"]');
       check(/黃金/.test(await phone.textContent('#paint-list .paint-sw.selected')) && /特殊型/.test(await phone.textContent('#mech-list .car-card.selected')), '機器人對決：選了特殊型、黃金塗裝');
       await phone.click('#ready-btn');
       await phone.waitForSelector('#c-wait:not(.hidden)');
-      await host.waitForFunction(() => { const p = [...window.__host.players.values()][0]; return p && p.mech === 'volt' && p.paint === 2; }, null, { timeout: 4000 });
+      await host.waitForFunction(() => { const p = [...window.__host.players.values()][0]; return p && p.mech === 'volt' && p.paint === 4; }, null, { timeout: 4000 });
       check(/黃金/.test(await host.textContent('#player-list')), '機器人對決：主機等候室顯示機器人和塗裝');
       await host.click('#bot-chips .chip[data-bots="1"]');
       await host.waitForFunction(() => window.__host.bots.length === 1);
       await pressStart(host);
       await host.waitForFunction(() => window.__fight && window.__fight.cup && window.__fight.cup.fight, null, { timeout: 8000 });
       const f0 = await host.evaluate(() => window.__fight.cup.fight.f.map((f) => ({ mech: f.mech, paint: f.paint, bot: !!f.bot, chara: f.chara })));
-      check(f0.some((f) => f.mech === 'volt' && f.paint === 2), '機器人對決：開打時用手機選的機器人和塗裝');
+      check(f0.some((f) => f.mech === 'volt' && f.paint === 4), '機器人對決：開打時用手機選的機器人和塗裝');
       await phone.waitForSelector('#c-fight:not(.hidden)', { timeout: 5000 });
       check(true, '機器人對決：手機變成遙控器（搖桿＋拳腳技必殺）');
       await host.waitForFunction(() => window.__fight.cup.fight.state === 'fight', null, { timeout: 12000 });
-      const me = () => host.evaluate(() => { const ft = window.__fight.cup.fight; const f = ft.f.find((q) => q.mech === 'volt' && q.paint === 2); return { x: f.x, st: f.st, gauge: f.gauge, dir: f.dir }; });
+      const me = () => host.evaluate(() => { const ft = window.__fight.cup.fight; const f = ft.f.find((q) => q.mech === 'volt' && q.paint === 4); return { x: f.x, st: f.st, gauge: f.gauge, dir: f.dir }; });
       const a = await me();
       // 往對手那邊走
       const key = a.dir > 0 ? 'KeyD' : 'KeyA';
@@ -552,7 +552,7 @@ function check(cond, msg) {
       check(Math.abs(b.x - a.x) > 20, `機器人對決：手機推搖桿，機器人會走（${Math.round(a.x)} → ${Math.round(b.x)}）`);
       // 按拳：送出按鈕
       await phone.click('#fb-p');
-      const acted = await host.waitForFunction(() => { const ft = window.__fight.cup.fight; const f = ft.f.find((q) => q.mech === 'volt' && q.paint === 2); return f.st === 'attack' || f.st === 'hitstun' || f.st === 'blockstun' || (f.stats && f.stats.atk > 0); }, null, { timeout: 2000 }).then(() => true).catch(() => false);
+      const acted = await host.waitForFunction(() => { const ft = window.__fight.cup.fight; const f = ft.f.find((q) => q.mech === 'volt' && q.paint === 4); return f.st === 'attack' || f.st === 'hitstun' || f.st === 'blockstun' || (f.stats && f.stats.atk > 0); }, null, { timeout: 2000 }).then(() => true).catch(() => false);
       check(acted, '機器人對決：按「拳」機器人出拳');
       await phone.waitForFunction(() => /\d/.test(document.getElementById('fp-time').textContent) && document.getElementById('fp-op').textContent.length > 0, null, { timeout: 3000 });
       check(true, '機器人對決：遙控器上有時間和對手名字');

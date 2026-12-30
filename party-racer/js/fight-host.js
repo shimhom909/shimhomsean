@@ -3,7 +3,8 @@
 
 import { savedOk } from './office.js';
 import { FightCup, fightBot, FIGHT, FPS, STAGES, MODES, VIEW_W, VIEW_H, STAGE_W, GROUND, ROBOTS, stageById, robotFor } from './fight.js';
-import { drawStage, drawStageFront, drawMech, drawShadow, drawMoveFx, drawGuard, drawSleep, drawProj, drawPilotTag, drawPilot, drawFightThumb, loadMechs, preparePaint, mechStill } from './fight-render.js';
+import { drawStage, drawStageFront, drawMech, drawShadow, drawMoveFx, drawGuard, drawSleep, drawProj, drawPilotTag, drawPilot, drawFightThumb, loadMechs, preparePaint, mechStill,
+  addImpact, addCallout, addFocus, clearImpacts, updateImpacts, drawImpacts, drawFocusLines, drawCharge } from './fight-render.js';
 import { paintOf } from './mech-paint.js';
 import { attachPost } from './post.js';
 import { FX } from './fx.js';
@@ -107,6 +108,15 @@ let slow = 0;                 // K.O. 慢動作剩幾秒
 let flash = 0;
 let lastFight = null;
 const hpShown = new Map();    // 血條後面那段紅色（慢慢退）
+// 鏡頭拉近：打得重、放必殺、K.O. 時往打中的地方推一下（螢幕座標的焦點）
+const cam = { z: 1, kick: 1, age: 0, dur: 0.3, fx: VIEW_W / 2, fy: VIEW_H / 2 };
+function camPunch(z, dur, x, y) {
+  const left = cam.dur > 0 ? 1 - Math.min(1, cam.age / cam.dur) : 0;
+  if (left > 0.4 && z <= cam.kick) return;
+  cam.kick = z; cam.dur = dur; cam.age = 0; cam.fx = x; cam.fy = y;
+}
+const trails = new Map();     // 每台最近幾格的位置（畫殘影）
+const dustAt = new Map();
 const HIT_WORDS = ['POW!', 'BAM!', 'WHAM!', 'CRASH!', 'KRAK!', 'BOOM!'];
 
 function startGame() {
@@ -122,6 +132,9 @@ function startGame() {
   fx.clear();
   quips.clear();
   hpShown.clear();
+  clearImpacts();
+  trails.clear();
+  Object.assign(cam, { z: 1, kick: 1, age: 0, dur: 0 });
   slow = 0; flash = 0; lastFight = null;
   camX = (STAGE_W - VIEW_W) / 2;
   resetHud();
@@ -195,6 +208,8 @@ function showCombo(f, n, dmg) {
 }
 
 const sx = (x) => x;                    // 場地座標（畫的時候整個平移 -camX）
+const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
+const ease01 = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 const sy = (y) => GROUND - y;
 
 function handleEvents() {
@@ -222,16 +237,27 @@ function handleEvents() {
         break;
       case 'hit': {
         const v = fOf(e.id), a = fOf(e.by);
-        const big = e.dmg >= 8 || e.kind === 'super';
-        fx.sparks(sx(e.x), sy(e.y), { n: 8 + Math.round(e.dmg * 1.5), color: e.kind === 'super' ? '#ffcf33' : '#fff3c4', speed: 260 + e.dmg * 30 });
+        const sup = e.kind === 'super';
+        const big = e.dmg >= 8 || sup;
+        const heavy = e.heavy || e.kd || sup;
+        const power = clampN((e.dmg || 4) / 8, 0.5, sup ? 2.4 : 1.9);
+        // 衝擊爆點（攻擊方的代表色）＋火花；重擊加集中線、鏡頭推近
+        addImpact(sx(e.x), sy(e.y), { power, dir: e.dir || 1, color: sup ? '#ffcf33' : (a && a.color) || '#fff3c4' });
+        fx.sparks(sx(e.x), sy(e.y), { n: 8 + Math.round(e.dmg * 1.5), color: sup ? '#ffcf33' : '#fff3c4', speed: 260 + e.dmg * 30 });
         if (big) fx.pop(sx(e.x), sy(e.y) - 20, HIT_WORDS[(Math.random() * HIT_WORDS.length) | 0], { r: 30 + e.dmg, dy: -60 });
-        fx.shake(Math.min(14, 2 + e.dmg * 0.9), 0.18);
+        fx.shake(Math.min(18, 2 + e.dmg * (heavy ? 1.2 : 0.8)), heavy ? 0.26 : 0.16);
+        if (heavy) {
+          camPunch(sup ? 1.12 : e.kd ? 1.09 : 1.06, sup ? 0.42 : 0.32, sx(e.x) - camX, sy(e.y));
+          addFocus(sx(e.x) - camX, sy(e.y), { power: sup ? 1 : 0.7, life: sup ? 0.4 : 0.28 });
+          flash = Math.max(flash, sup ? 0.55 : 0.25);
+        }
         tone(90 + Math.random() * 40, 0.1, { type: 'square', vol: Math.min(0.16, 0.05 + e.dmg * 0.01), slide: 0.4 });
         if (v && !v.bot) room.sendTo(v.id, { t: 'fx', k: 'hit', d: Math.round(e.dmg) });
         if (a && v && Math.random() < 0.08) quips.say(v.id, v.chara, 'hit', { chance: 1 });
         break;
       }
       case 'block':
+        addImpact(sx(e.x), sy(e.y), { kind: 'block', dir: e.dir || 1 });
         fx.sparks(sx(e.x), sy(e.y), { n: 6, color: '#7fe8ff', speed: 200 });
         tone(600, 0.05, { type: 'triangle', vol: 0.05 });
         break;
@@ -265,13 +291,18 @@ function handleEvents() {
       }
       case 'special': {
         const f = fOf(e.id);
-        if (f) fx.float(sx(f.x), GROUND - 400, e.name, { color: '#fbf1d8', size: 26, rise: 40, life: 0.9 });
+        if (f) addCallout(sx(f.x), GROUND - f.y - 400, e.name + '！', { color: f.color || '#e23a2c' });
         tone(440, 0.12, { type: 'triangle', vol: 0.07, slide: 1.5 });
         break;
       }
       case 'super': {
         const f = fOf(e.id);
-        if (f) showCut(f, e.name);
+        if (f) {
+          showCut(f, e.name);
+          // 必殺暫停時：鏡頭推近出招的那台、集中線
+          camPunch(1.16, 0.95, sx(f.x) - camX, GROUND - f.y - 170);
+          addFocus(sx(f.x) - camX, GROUND - f.y - 170, { power: 1.2, life: 0.75 });
+        }
         flash = 0.8;
         tone(220, 0.6, { type: 'sawtooth', vol: 0.12, slide: 3 });
         if (f && !f.bot) room.sendTo(f.id, { t: 'fx', k: 'super', n: e.name });
@@ -296,6 +327,9 @@ function handleEvents() {
         slow = e.last ? 1.6 : 1.0;
         flash = 1;
         fx.shake(18, 0.5);
+        camPunch(1.14, slow + 0.4, sx(e.x) - camX, sy(e.y));
+        addFocus(sx(e.x) - camX, sy(e.y), { power: 1.2, life: 0.9 });
+        addImpact(sx(e.x), sy(e.y), { power: 2.5, dir: e.dir || 1, color: '#ffcf33' });
         fx.sparks(sx(e.x), sy(e.y), { n: 40, color: '#ffcf33', speed: 520 });
         tone(70, 0.8, { type: 'sawtooth', vol: 0.16, slide: 0.3 });
         if (a) quips.say(a.id, a.chara, 'ko', { chance: 1 });
@@ -379,6 +413,13 @@ function render(now, dt) {
   if (cup.fight) lastFight = cup.fight;
   fx.update(dt);
   quips.update(dt);
+  updateImpacts(dt);
+  // 鏡頭推近：很快推上去，再慢慢退回來
+  // 必殺暫停的時候停在最近的位置，暫停結束才退
+  cam.age = F && F.freeze > 0 ? Math.min(cam.age + dt, cam.dur * 0.12) : cam.age + dt;
+  const ck = cam.dur > 0 ? Math.min(1, cam.age / cam.dur) : 1;
+  const env = ck < 0.12 ? ck / 0.12 : 1 - ease01((ck - 0.12) / 0.88);
+  cam.z = 1 + (cam.kick - 1) * Math.max(0, env);
   // 鏡頭：兩台的中間
   if (F) {
     const [a, b] = F.f;
@@ -394,6 +435,10 @@ function render(now, dt) {
   ctx.setTransform(...mm);
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, VIEW_W, VIEW_H); ctx.clip();
+  if (cam.z > 1.001) {
+    const fxp = clampN(cam.fx, 0, VIEW_W), fyp = clampN(cam.fy, 0, VIEW_H);
+    ctx.translate(fxp, fyp); ctx.scale(cam.z, cam.z); ctx.translate(-fxp, -fyp);
+  }
   const stage = cup.stage.id;
   const cheer = F && (F.state === 'ko' || F.freeze > 0) ? 1 : 0;
   drawStage(ctx, stage, camX, t, { crowd: crowdOf(cup), cheer });
@@ -413,13 +458,35 @@ function render(now, dt) {
     const tops = new Map();
     for (const f of order) {
       const x = f.x, y = GROUND - f.y;
-      const r = drawMech(ctx, f, x, y, t);
+      // 殘影：技、必殺、重踢出招和衝刺時，身後拖著兩三個玩家顏色的影子
+      const tr = trails.get(f.id) || [];
+      tr.unshift({ x, y });
+      if (tr.length > 10) tr.length = 10;
+      trails.set(f.id, tr);
+      const fast = (f.st === 'attack' && f.m && (f.mkind === 'special' || f.mkind === 'super' || f.m.name === '重踢')) || f.st === 'dash' || f.st === 'backdash';
+      if (fast) {
+        for (const [j, a] of [[3, 0.32], [6, 0.2], [9, 0.1]]) {
+          const q = tr[Math.min(j, tr.length - 1)];
+          if (q && Math.abs(q.x - x) + Math.abs(q.y - y) > 6) drawMech(ctx, f, q.x, q.y, t, { ghost: f.color, alpha: a });
+        }
+      }
+      // 打中的瞬間（停頓）：被打的那台原地抖
+      const hurt = f.st === 'hitstun' || f.st === 'fall' || f.st === 'ko' || f.st === 'blockstun' || f.st === 'sleep';
+      const jx = F.stop > 0 && hurt ? (F.frame % 2 ? 7 : -7) : 0;
+      const r = drawMech(ctx, f, x, y, t, { jx });
       tops.set(f.id, r.top);
+      drawCharge(ctx, f, x, y, t);
       drawMoveFx(ctx, f, x, y, t);
       drawGuard(ctx, f, x, y);
       if (f.st === 'sleep') drawSleep(ctx, x, y, t);
+      // 被打得往後滑：腳底揚起灰塵
+      if ((f.push && f.y <= 0) || (f.st === 'down' && f.t < 6)) {
+        const last = dustAt.get(f.id) || 0;
+        if (now - last > 60) { dustAt.set(f.id, now); fx.dust(x, GROUND, { n: 3, spread: 24, color: '#cfd6e0' }); }
+      }
     }
     for (const p of F.projs) drawProj(ctx, p, t);
+    drawImpacts(ctx);
     for (const f of F.f) drawPilotTag(ctx, f, f.x, Math.max(70, (tops.get(f.id) ?? GROUND - 330) - 34));
     fx.drawAir(ctx);
     ctx.restore();
@@ -428,13 +495,17 @@ function render(now, dt) {
       if (!f) return null;
       return { x: f.x - camX, y: Math.max(140, (tops.get(id) ?? GROUND - 330) - 80) };
     }, { size: 22, bounds: { w: VIEW_W, h: VIEW_H } });
-    // 必殺技暫停：畫面變暗，只留出招的那台亮著
+    // 必殺技暫停：畫面變暗（四周更暗），只留出招的那台亮著
     if (F.freeze > 0) {
-      ctx.fillStyle = 'rgba(10,12,30,0.35)';
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       const f = F.f.find((q) => q.m && q.m === q.M.super);
-      if (f) { ctx.save(); ctx.translate(-camX, 0); drawMech(ctx, f, f.x, GROUND - f.y, t); ctx.restore(); }
+      const cx = f ? f.x - camX : VIEW_W / 2, cy = f ? GROUND - f.y - 170 : VIEW_H / 2;
+      const g = ctx.createRadialGradient(cx, cy, 120, cx, cy, VIEW_W * 0.75);
+      g.addColorStop(0, 'rgba(10,12,30,0.25)'); g.addColorStop(1, 'rgba(10,12,30,0.72)');
+      ctx.fillStyle = g;
+      ctx.fillRect(-VIEW_W, -VIEW_H, VIEW_W * 3, VIEW_H * 3);
+      if (f) { ctx.save(); ctx.translate(-camX, 0); drawCharge(ctx, f, f.x, GROUND - f.y, t); drawMech(ctx, f, f.x, GROUND - f.y, t); ctx.restore(); }
     }
+    drawFocusLines(ctx, t);
   }
   drawStageFront(ctx, stage, t);
   ctx.restore();

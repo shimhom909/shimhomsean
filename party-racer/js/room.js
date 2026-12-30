@@ -3,7 +3,7 @@
 
 import { CARS, COLORS, MAX_PLAYERS, FUN_NAMES } from './config.js';
 import { WEAPONS } from './brawl.js';
-import { ROBOT_IDS, paintIdx } from './fight.js';
+import { ROBOT_IDS, PAINT_COUNT, paintIdx } from './fight.js';
 import { createHost, passthroughQuery } from './net.js';
 import { CHARACTERS, isChara, randomChara, charaImg } from './characters.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
@@ -208,7 +208,7 @@ export function createRoom(opts) {
       S.bots.push({
         id: 'bot-' + k, name: '電腦 ' + (k + 1), color, bot: true, ready: true, connected: true, lv: S.botLevel,
         car: CARS[(k + 1) % CARS.length].id, weapon: WEAPONS[k % WEAPONS.length].id,
-        chara: charas[k % charas.length], mech: ROBOT_IDS[(k + 1) % ROBOT_IDS.length], paint: Math.floor(k / ROBOT_IDS.length) % 3,
+        chara: charas[k % charas.length], mech: ROBOT_IDS[(k + 1) % ROBOT_IDS.length], paint: Math.floor(k / ROBOT_IDS.length) % PAINT_COUNT,
       });
     }
   }

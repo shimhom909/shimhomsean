@@ -309,16 +309,17 @@ test('電腦對打：三台互打（含同一台）都打得完、沒有算錯�
 
 test('外型顏色：帶進選手、同款同色自動錯開', async () => {
   const { Fight, FightCup, paintIdx, PAINT_COUNT } = await import('../js/fight.js');
-  assert.equal(PAINT_COUNT, 3);
+  assert.equal(PAINT_COUNT, 6);
   assert.equal(paintIdx(2), 2);
   assert.equal(paintIdx('1'), 1);
+  assert.equal(paintIdx(5), 5);
   assert.equal(paintIdx(7), 0);
   assert.equal(paintIdx(undefined), 0);
   const g = new Fight(P('a', 'ninja', { paint: 2 }), P('b', 'volt', { paint: 2 }), { rand: () => 0.5 });
   assert.deepEqual(g.f.map((f) => f.paint), [2, 2]);
   const m = new Fight(P('a', 'tank', { paint: 1 }), P('b', 'tank', { paint: 1 }), { rand: () => 0.5 });
   assert.deepEqual(m.f.map((f) => f.paint), [1, 2]);
-  const w = new Fight(P('a', 'tank', { paint: 2 }), P('b', 'tank', { paint: 2 }), { rand: () => 0.5 });
+  const w = new Fight(P('a', 'tank', { paint: 5 }), P('b', 'tank', { paint: 5 }), { rand: () => 0.5 });
   assert.deepEqual(w.f.map((f) => f.paint), [2, 0]);
   const cup = new FightCup([P('a', 'volt', { paint: 1 }), P('b', 'tank')], { rand: () => 0.5 });
   assert.deepEqual(cup.players.map((p) => p.paint), [1, 0]);
@@ -326,18 +327,26 @@ test('外型顏色：帶進選手、同款同色自動錯開', async () => {
 
 test('塗裝：只換裝甲主色，墨線和發光特效不動', async () => {
   const { repaintPixels, PAINTS, paintOf } = await import('../js/mech-paint.js');
-  for (const id of ['tank', 'ninja', 'volt']) assert.equal(PAINTS[id].length, 3);
-  assert.equal(paintOf('tank', 4).name, PAINTS.tank[1].name);
+  for (const id of ['tank', 'ninja', 'volt']) assert.equal(PAINTS[id].length, 6);
+  // 每台都有黑、白、紅、黃、藍、綠
+  for (const id of ['tank', 'ninja', 'volt']) for (const c of ['黑', '白', '紅', '黃|金', '藍', '綠']) assert.ok(PAINTS[id].some((p) => new RegExp(c).test(p.name)), `${id} 少了 ${c}`);
+  assert.equal(paintOf('tank', 7).name, PAINTS.tank[1].name);
   const px = (...c) => new Uint8ClampedArray(c);
   // 紅色裝甲 → 綠
-  const red = repaintPixels(px(150, 60, 45, 255), 'tank', 1);
+  const red = repaintPixels(px(150, 60, 45, 255), 'tank', 5);
   assert.ok(red[1] > red[0], `綠色：${red}`);
   // 黑色墨線、透明像素、亮黃火焰不動
-  assert.deepEqual([...repaintPixels(px(20, 18, 16, 255), 'tank', 1)], [20, 18, 16, 255]);
+  assert.deepEqual([...repaintPixels(px(20, 18, 16, 255), 'tank', 5)], [20, 18, 16, 255]);
+  // 黑：變暗、幾乎沒顏色；白：變亮、幾乎沒顏色
+  const blk = repaintPixels(px(150, 60, 45, 255), 'tank', 1), wht = repaintPixels(px(150, 60, 45, 255), 'tank', 2);
+  assert.ok(Math.max(blk[0], blk[1], blk[2]) < 90 && blk[0] - blk[2] < 20, `黑色：${blk}`);
+  assert.ok(Math.min(wht[0], wht[1], wht[2]) > 170, `白色：${wht}`);
   assert.deepEqual([...repaintPixels(px(150, 60, 45, 0), 'tank', 1)], [150, 60, 45, 0]);
   assert.deepEqual([...repaintPixels(px(255, 230, 120, 255), 'tank', 2)], [255, 230, 120, 255]);
-  // 藍灰色裝甲 → 紫；第 0 種（原色）不改
-  const blue = repaintPixels(px(80, 100, 110, 255), 'volt', 1);
-  assert.ok(blue[0] > blue[1] && blue[2] > blue[1], `紫色：${blue}`);
+  // 藍灰色裝甲 → 紅、黃；第 0 種（原色）不改
+  const blue = repaintPixels(px(80, 100, 110, 255), 'volt', 3);
+  assert.ok(blue[0] > blue[1] && blue[0] > blue[2], `紅色：${blue}`);
+  const yel = repaintPixels(px(80, 100, 110, 255), 'ninja', 4);
+  assert.ok(yel[0] > yel[2] + 30 && yel[1] > yel[2] + 30, `黃色：${yel}`);
   assert.deepEqual([...repaintPixels(px(80, 100, 110, 255), 'volt', 0)], [80, 100, 110, 255]);
 });
