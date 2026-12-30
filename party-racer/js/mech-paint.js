@@ -1,23 +1,33 @@
-// 停車場機器人對決：機器人的外型顏色（每台三種塗裝）。
+// 停車場機器人對決：機器人的外型顏色（每台六種塗裝：黑、白、紅、黃、藍、綠；第一種是原廠色）。
 // 只換「裝甲主色」：力量型的紅色裝甲、敏捷型／特殊型的藍灰色裝甲；黃色飾條、紅色護膝、墨線、閃電、火焰都不動。
 // 做法：每個像素換成 HSV，色相落在裝甲主色的範圍（而且夠飽和、不是發光的特效）就把色相轉到新顏色、飽和度乘上倍率；
+// 黑、白：飽和度壓低，亮度乘上倍率（val）或往白色拉（lift），明暗層次保留。
 // 範圍邊緣用平滑的權重混合，才不會有一塊一塊的接縫。主機和手機都用（手機只換立繪）。
 
 export const PAINTS = {
   tank: [
-    { name: '原廠紅', swatch: '#b8432f' },
-    { name: '迷彩綠', swatch: '#5d7a3a', to: 88, sat: 0.62, val: 0.82 },
+    { name: '烈焰紅', swatch: '#b8432f' },
+    { name: '暗夜黑', swatch: '#2b2d33', to: 220, sat: 0.12, val: 0.42 },
+    { name: '珍珠白', swatch: '#e8e6df', to: 40, sat: 0.08, lift: 0.62 },
+    { name: '警示黃', swatch: '#e0b02a', to: 44, sat: 1.1, val: 1.18 },
     { name: '鋼鐵藍', swatch: '#3d5f8a', to: 214, sat: 0.72, val: 0.9 },
+    { name: '迷彩綠', swatch: '#5d7a3a', to: 88, sat: 0.62, val: 0.82 },
   ],
   ninja: [
     { name: '夜影藍', swatch: '#4f6878' },
+    { name: '暗夜黑', swatch: '#2b2d33', to: 220, sat: 0.4, val: 0.5 },
+    { name: '珍珠白', swatch: '#e8e6df', to: 40, sat: 0.25, lift: 0.55 },
     { name: '赤影紅', swatch: '#8a3a3a', to: 2, sat: 3.2, val: 0.95 },
+    { name: '警示黃', swatch: '#e0b02a', to: 48, sat: 4.6, val: 1.55 },
     { name: '叢林綠', swatch: '#56703f', to: 92, sat: 2.4 },
   ],
   volt: [
     { name: '雷霆藍', swatch: '#536d80' },
-    { name: '紫電', swatch: '#6a4f8f', to: 272, sat: 2.2 },
-    { name: '黃金', swatch: '#a88a3c', to: 44, sat: 2.6, val: 1.12 },
+    { name: '暗夜黑', swatch: '#2b2d33', to: 220, sat: 0.4, val: 0.5 },
+    { name: '珍珠白', swatch: '#e8e6df', to: 40, sat: 0.25, lift: 0.55 },
+    { name: '烈焰紅', swatch: '#a8392c', to: 2, sat: 3.2, val: 0.98 },
+    { name: '黃金', swatch: '#d9ad34', to: 46, sat: 4.2, val: 1.5 },
+    { name: '電路綠', swatch: '#4f8a4a', to: 110, sat: 2.6, val: 1.02 },
   ],
 };
 // 裝甲主色在哪：色相範圍 h0～h1（度，可以是負的）、最低飽和度、最高亮度（更亮的是發光特效）
@@ -59,7 +69,7 @@ export function repaintPixels(data, mech, paint) {
     // 新顏色：色相轉到目標（保留一半原本的變化），飽和度乘倍率
     let nh = (P.to + (hh - mid) * 0.5) % 360;
     if (nh < 0) nh += 360;
-    const ns = Math.min(1, s * sat), nv = Math.min(1, mx * val);
+    const ns = Math.min(1, s * sat), nv = P.lift != null ? mx + (1 - mx) * P.lift : Math.min(1, mx * val);
     const c = nv * ns, x = c * (1 - Math.abs(((nh / 60) % 2) - 1)), m = nv - c;
     const k = Math.floor(nh / 60) % 6;
     const [rr, gg, bb] = k === 0 ? [c, x, 0] : k === 1 ? [x, c, 0] : k === 2 ? [0, c, x] : k === 3 ? [0, x, c] : k === 4 ? [x, 0, c] : [c, 0, x];

@@ -7,7 +7,7 @@
 
 import { INK, FONT, drawChibi } from './sprites.js';
 import { charaImage } from './characters.js';
-import { ROBOTS, ROBOT_IDS, FIGHT, STAGE_W, VIEW_W, VIEW_H, GROUND, STAGES, stageById } from './fight.js';
+import { ROBOTS, ROBOT_IDS, FIGHT, FPS, STAGE_W, VIEW_W, VIEW_H, GROUND, STAGES, stageById } from './fight.js';
 import { MECH_ANIMS } from './mech-anims.js';
 import { repaintImage, paintOf } from './mech-paint.js';
 
@@ -15,16 +15,16 @@ const COMIC = '"Bangers", ' + FONT;
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
-const ANIM_NAMES = ['idle', 'walk', 'jump', 'atk1', 'atk2', 'ranged', 'super', 'guard', 'hit'];
+const ANIM_NAMES = ['idle', 'walk', 'jump', 'atk1', 'atk2', 'ranged', 'super', 'guard', 'hit', 'kb', 'down', 'combo'];
 
 // 遊戲裡多高（場地單位）：分格圖裡待機的身高 × 這個倍率
 const WORLD_H = { tank: 330, ninja: 300, volt: 290 };
 const scaleOf = (mech) => WORLD_H[mech] / (MECH_ANIMS[mech] ? MECH_ANIMS[mech].bodyH : 250);
 // 每段動畫裡機器人面向哪邊（1＝右、-1＝左）：原圖是斜前方的角度，招式打向哪邊就算面向哪邊
 export const FACE = {
-  tank: { idle: -1, walk: -1, jump: -1, atk1: -1, atk2: -1, ranged: -1, super: -1, guard: -1, hit: 1 },
-  ninja: { idle: 1, walk: 1, jump: 1, atk1: -1, atk2: 1, ranged: 1, super: 1, guard: 1, hit: 1 },
-  volt: { idle: -1, walk: -1, jump: -1, atk1: -1, atk2: 1, ranged: -1, super: -1, guard: -1, hit: -1 },
+  tank: { idle: -1, walk: -1, jump: -1, atk1: -1, atk2: -1, ranged: -1, super: -1, guard: -1, hit: 1, kb: 1, down: -1, combo: -1 },
+  ninja: { idle: 1, walk: 1, jump: 1, atk1: -1, atk2: 1, ranged: 1, super: 1, guard: 1, hit: 1, kb: 1, down: 1, combo: 1 },
+  volt: { idle: -1, walk: -1, jump: -1, atk1: -1, atk2: 1, ranged: -1, super: -1, guard: -1, hit: -1, kb: -1, down: -1, combo: -1 },
 };
 
 // ── 圖：分格圖、立繪、換過顏色的版本 ─────────────────────
@@ -118,12 +118,20 @@ function moveFrame(A, m, mf) {
   return clamp(hit + Math.floor(((mf - fa) / Math.max(1, (m.len || fa + 10) - fa)) * (A.n - hit)), 0, A.n - 1);
 }
 const loopFrame = (A, t, fps = A.fps) => Math.floor(t * fps) % A.n;
+// 連擊的一段：[第一格, 最後一格, 打中的那一格]，打中那一格對齊招式第一次有判定的那一格
+function segFrame(seg, m, mf) {
+  const [a, b, hit] = seg, fa = firstActive(m);
+  if (mf < fa) return a + Math.round((mf / fa) * (hit - a));
+  return Math.min(b, hit + Math.floor(((mf - fa) / Math.max(1, (m.len || fa + 10) - fa)) * (b - hit + 1)));
+}
+const DOWN_TILT = { volt: 0.42 };
+const SEG_OF = { '拳': 'jab', '蹲拳': 'jab', '腳': 'kick', '重踢': 'heavy', '掃腿': 'sweep' };
 const pingFrame = (A, t, fps = A.fps) => { const L = Math.max(1, A.n * 2 - 2), j = Math.floor(t * fps) % L; return j < A.n ? j : L - j; };
 
 // 回傳 { anim, i, dx, dy, rot, sx, sy, filter, alpha }：rot 正的＝往前倒（面向的方向）
 export function poseOf(f, time = 0) {
   const A = MECH_ANIMS[f.mech];
-  const p = { anim: 'idle', i: 0, dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, filter: '', alpha: 1 };
+  const p = { anim: 'idle', i: 0, dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, filter: '', alpha: 1, hover: 1, lift: 1 };
   if (!A) return p;
   const st = f.st, t = f.t;
   const m = f.m;
@@ -131,8 +139,16 @@ export function poseOf(f, time = 0) {
   p.i = pingFrame(A.idle, tt);
   if (m && (st === 'attack' || st === 'jump')) {
     if (m.anim && A[m.anim]) { p.anim = m.anim; p.i = moveFrame(A[m.anim], m, f.mf); return p; }
-    // 拳腳這些沒有動畫：用待機（空中用跳躍）那一格往前衝、傾斜
+    // 拳、腳、重踢、掃腿：播連擊動畫裡對應的那一段（連著按就接成一整套）
     const k = moveAmt(m, f.mf);
+    const seg = !m.air && A.combo && A.combo.seg && A.combo.seg[SEG_OF[m.name]];
+    if (seg) {
+      p.anim = 'combo'; p.i = segFrame(seg, m, f.mf);
+      p.dx = (m.name === '重踢' ? 34 : m.name === '掃腿' ? 24 : 16) * k;
+      if (m.crouch) { p.sy = 0.86; p.sx = 1.06; }
+      return p;
+    }
+    // 空中的拳腳：用跳躍那一格往前衝、傾斜
     p.i = 0;
     if (m.air) { p.anim = 'jump'; p.i = 3; p.rot = 0.28 * k; p.dx = 10 * k; return p; }
     if (m.crouch) { p.anim = 'jump'; p.i = 7; }
@@ -165,7 +181,8 @@ export function poseOf(f, time = 0) {
     case 'jump': {
       p.anim = 'jump';
       const vy = f.vy;
-      p.i = vy > 700 ? 1 : vy > 250 ? 2 : vy > -250 ? 3 : vy > -700 ? 5 : 6;
+      const v = FIGHT.jumpV;
+      p.i = vy > v * 0.56 ? 1 : vy > v * 0.2 ? 2 : vy > -v * 0.2 ? 3 : vy > -v * 0.56 ? 5 : 6;
       break;
     }
     case 'blockstun': {
@@ -185,23 +202,43 @@ export function poseOf(f, time = 0) {
       break;
     }
     case 'fall': case 'ko': case 'thrown': {
-      const H = A.hit;
-      if (H) { p.anim = 'hit'; p.i = Math.round(H.n * 0.45); } else p.i = 0;
-      p.rot = st === 'thrown' ? -clamp(t / 24, 0, 1) * Math.PI * 1.1 : -Math.min(1.35, 0.3 + t * 0.06);
+      // 被打飛：往後仰著飛出去（被打飛的分格圖），越往下掉越往後倒
+      const K = A.kb;
+      if (K) { p.anim = 'kb'; p.i = Math.min(K.n - 1, Math.floor((t / FPS) * K.fps)); }
+      else if (A.hit) { p.anim = 'hit'; p.i = Math.round(A.hit.n * 0.45); }
+      if (st === 'thrown') p.rot = -clamp(t / 24, 0, 1) * Math.PI * 1.1;
+      else p.rot = -clamp(0.1 + t * 0.012 + (f.vy < 0 ? 0.25 : 0), 0, st === 'ko' ? 0.75 : 0.5);
+      p.lift = st === 'thrown' ? 1 : 0;
       break;
     }
     case 'down': {
-      const H = A.hit;
-      if (H) { p.anim = 'hit'; p.i = Math.round(H.n * 0.45); } else p.i = 0;
-      p.rot = -1.5; p.filter = f.hp <= 0 ? 'brightness(0.75)' : '';
+      // 摔在地上：從「摔到地上」那一格播下去（重裝垮成一團冒煙、影子趴著冒星星、雷電斷電落地）
+      const D = A.down;
+      if (D) {
+        p.anim = 'down'; p.i = Math.min(D.n - 1, (D.land || 0) + Math.floor((t / FPS) * D.fps)); p.hover = 0;
+        // 雷電倒地的圖是直立的（斷電落地）：讓它往後歪倒在地上
+        if (DOWN_TILT[f.mech]) { p.rot = -DOWN_TILT[f.mech] * ease(t / 8); p.lift = 0.3; }
+      }
+      else { if (A.hit) { p.anim = 'hit'; p.i = Math.round(A.hit.n * 0.45); } p.rot = -1.5; }
+      if (f.hp <= 0) p.filter = 'brightness(0.75)';
       break;
     }
     case 'getup': {
-      // 先跪起來（被擊中最後那幾格），再站好
-      const k = ease(t / FIGHT.getupF);
-      const H = A.hit;
-      if (k < 0.65 && H) { p.anim = 'hit'; p.i = H.n - 1; p.rot = -1.5 * (1 - k / 0.65); }
-      else { p.anim = 'jump'; p.i = 8; }
+      // 爬起來：倒下去的動畫倒過來播
+      const k = clamp(t / FIGHT.getupF, 0, 1);
+      const D = A.down;
+      if (D) {
+        // 先在地上躺一下，再把「倒下去」那段倒過來播（摔到地上的爆炸不重播）
+        const land = D.land || 0;
+        p.anim = 'down'; p.hover = k;
+        p.i = k < 0.35 ? D.n - 1 : Math.max(0, Math.round((1 - (k - 0.35) / 0.65) * (land - 1)));
+        if (DOWN_TILT[f.mech]) { p.rot = -DOWN_TILT[f.mech] * (1 - ease(k)); p.lift = 0.3; }
+      }
+      else {
+        const H = A.hit, e = ease(k);
+        if (e < 0.65 && H) { p.anim = 'hit'; p.i = H.n - 1; p.rot = -1.5 * (1 - e / 0.65); }
+        else { p.anim = 'jump'; p.i = 8; }
+      }
       break;
     }
     case 'throw': {
@@ -223,9 +260,15 @@ export function poseOf(f, time = 0) {
       break;
     }
     case 'lose': {
-      // 輸了：跪在地上
-      const H = A.hit;
-      if (H) { p.anim = 'hit'; p.i = clamp(Math.round(H.n * 0.55) + Math.floor(t / 8), 0, H.n - 1); } else { p.i = 0; p.rot = 0.28 * ease(t / 30); }
+      // 輸了：倒在地上（已經倒著的直接停在最後一格；時間到輸的整個垮下去）
+      const D = A.down;
+      if (D) {
+        const was = f.hp <= 0;
+        p.anim = 'down'; p.hover = 0;
+        p.i = was ? D.n - 1 : Math.min(D.n - 1, Math.floor((t / FPS) * D.fps));
+        if (DOWN_TILT[f.mech]) { p.rot = -DOWN_TILT[f.mech] * 1.4 * (was ? 1 : ease(t / 10)); p.lift = 0.3; }
+      } else if (A.hit) { p.anim = 'hit'; p.i = clamp(Math.round(A.hit.n * 0.55) + Math.floor(t / 8), 0, A.hit.n - 1); }
+      else { p.i = 0; p.rot = 0.28 * ease(t / 30); }
       p.filter = 'brightness(0.78) saturate(0.7)';
       break;
     }
@@ -236,7 +279,24 @@ export function poseOf(f, time = 0) {
 
 // ── 畫一台機器人：f 是 Fight 的選手，(x, y) 是腳底在畫面上的位置 ──
 // 回傳頭頂的位置（名牌畫在這上面）
-export function drawMech(ctx, f, x, y, time, { alpha = 1, scale = 1, paint = f.paint || 0 } = {}) {
+// 殘影：把這一格塗成單一顏色（用一張暫存 canvas）
+let tintCv = null;
+function tinted(img, sx, sy, w, h, color) {
+  if (typeof document === 'undefined') return null;
+  if (!tintCv) tintCv = document.createElement('canvas');
+  if (tintCv.width < w) tintCv.width = w;
+  if (tintCv.height < h) tintCv.height = h;
+  const c = tintCv.getContext('2d');
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, tintCv.width, tintCv.height);
+  c.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = color;
+  c.fillRect(0, 0, w, h);
+  return tintCv;
+}
+
+export function drawMech(ctx, f, x, y, time, { alpha = 1, scale = 1, paint = f.paint || 0, ghost = null, jx = 0 } = {}) {
   const A = MECH_ANIMS[f.mech];
   const K = scaleOf(f.mech) * scale;
   const top = y - WORLD_H[f.mech] * scale;
@@ -244,27 +304,31 @@ export function drawMech(ctx, f, x, y, time, { alpha = 1, scale = 1, paint = f.p
   const p = poseOf(f, time);
   const S = A[p.anim] || A.idle;
   const img = paintedImage(sheetSrc(f.mech, p.anim), f.mech, paint);
-  const hover = f.M && f.M.hover && f.st !== 'down' && f.st !== 'fall' && f.st !== 'ko' && f.st !== 'thrown' ? f.M.hover + Math.sin(time * 3 + f.side) * 6 : 0;
+  const flying = f.st === 'fall' || f.st === 'ko' || f.st === 'thrown';
+  const hover = f.M && f.M.hover && !flying ? (f.M.hover + Math.sin(time * 3 + f.side) * 6) * p.hover : 0;
   ctx.save();
   ctx.globalAlpha = alpha * p.alpha;
-  ctx.translate(x + p.dx * f.dir * scale, y + p.dy * scale - hover * scale);
+  ctx.translate(x + jx + p.dx * f.dir * scale, y + p.dy * scale - hover * scale);
   // 倒地：躺在地上（繞腳底轉，再往上抬一點，身體才不會插進地板）
   if (p.rot) {
-    const lie = Math.min(1, Math.abs(p.rot) / 1.5);
+    const lie = Math.min(1, Math.abs(p.rot) / 1.5) * p.lift;
     ctx.translate(0, -lie * 54 * scale);
     ctx.rotate(p.rot * f.dir);
   }
   const flip = f.dir !== (FACE[f.mech][p.anim] || 1);
   ctx.scale((flip ? -1 : 1) * K * p.sx, K * p.sy);
-  let filter = p.filter;
-  if (f.flash > 0 && f.flash % 4 < 2) filter = 'brightness(2.4) saturate(0.2)';
-  if (f.m && f.m === f.M.super && f.mf < 30) filter = (filter ? filter + ' ' : '') + 'drop-shadow(0 0 10px #ffd54f)';
+  let filter = ghost ? '' : p.filter;
+  if (!ghost && f.flash > 0 && f.flash % 4 < 2) filter = 'brightness(2.4) saturate(0.2)';
+  if (!ghost && f.m && f.m === f.M.super && f.mf < 30) filter = (filter ? filter + ' ' : '') + 'drop-shadow(0 0 10px #ffd54f)';
   if (filter && 'filter' in ctx) ctx.filter = filter;
   if (ready(img)) {
     const i = clamp(p.i, 0, S.n - 1);
     const sx = (i % S.cols) * S.w, sy = Math.floor(i / S.cols) * S.h;
-    ctx.drawImage(img, sx, sy, S.w, S.h, -S.ax, -S.ay, S.w, S.h);
-  } else {
+    if (ghost) {
+      const t = tinted(img, sx, sy, S.w, S.h, ghost);
+      if (t) ctx.drawImage(t, 0, 0, S.w, S.h, -S.ax, -S.ay, S.w, S.h);
+    } else ctx.drawImage(img, sx, sy, S.w, S.h, -S.ax, -S.ay, S.w, S.h);
+  } else if (!ghost) {
     ctx.fillStyle = f.color || '#888'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
     ctx.fillRect(-60, -WORLD_H[f.mech] / K, 120, WORLD_H[f.mech] / K);
   }
@@ -408,8 +472,8 @@ export function drawMoveFx(ctx, f, x, y, time) {
   } else if (id === 'swallow' && mf >= 5 && mf <= 15) {
     ctx.strokeStyle = 'rgba(255,190,110,0.85)'; ctx.lineWidth = 8;
     ctx.beginPath(); ctx.arc(x + d * 40, y - 190, 150, d > 0 ? -2.3 : -0.85, d > 0 ? 0.6 : 2.3 + 0.85 - 0.85); ctx.stroke();
-  } else if (!m.anim && m.hits) {
-    // 拳腳：揮擊的弧線
+  } else if (!m.anim && m.hits && (m.air || !(MECH_ANIMS[f.mech] && MECH_ANIMS[f.mech].combo))) {
+    // 空中的拳腳：揮擊的弧線（地上的拳腳用連擊動畫，圖裡已經有揮擊的光）
     const h = m.hits[0];
     if (mf >= h.from - 1 && mf <= h.to + 2) {
       const cx = x + d * (h.hb[0] + h.hb[2]) / 2, cy = y - (h.hb[1] + h.hb[3]) / 2 - (m.air ? f.y : 0);
@@ -531,6 +595,183 @@ function rrect(ctx, x, y, w, h, r) {
 
 // ── 場地 ─────────────────────────────────────────────
 // 遠景（天空、城市）和中景（設備、貨櫃）先畫在離屏畫布上，跟著鏡頭用不同速度捲動（視差）；地板每個畫面依鏡頭重畫（2.5D 透視）
+
+// ── 打擊感：衝擊爆點、方向速度線、震波、集中線、蓄力、招式名 ─────────────
+// 這些都畫在場地座標（跟機器人同一層），由主機在事件發生時加進來
+const impacts = [];
+const callouts = [];
+let focus = null;           // 集中線 { x, y, t, life, power, color }
+
+// 打中：power 0.5～2.5（看傷害），dir 打過去的方向
+export function addImpact(x, y, { power = 1, dir = 1, color = '#fff3c4', kind = 'hit' } = {}) {
+  impacts.push({ x, y, power, dir, color, kind, t: 0, life: kind === 'block' ? 0.16 : 0.2 + power * 0.07, rot: Math.random() * TAU, seed: Math.random() * 1000 });
+  if (impacts.length > 14) impacts.shift();
+}
+// 招式名：斜斜的色帶＋大字，在出招的那台頭上彈出來
+export function addCallout(x, y, text, { color = '#e23a2c', big = false } = {}) {
+  callouts.push({ x, y, text, color, big, t: 0, life: big ? 1.3 : 0.95 });
+  if (callouts.length > 4) callouts.shift();
+}
+// 集中線（螢幕座標的中心點）
+export function addFocus(x, y, { power = 1, life = 0.3, color = 'rgba(255,255,255,0.75)' } = {}) {
+  if (focus && focus.t < focus.life && focus.power > power) return;
+  focus = { x, y, t: 0, life, power, color };
+}
+export function clearImpacts() { impacts.length = 0; callouts.length = 0; focus = null; }
+export function updateImpacts(dt) {
+  for (const p of impacts) p.t += dt;
+  for (const c of callouts) c.t += dt;
+  while (impacts.length && impacts[0].t >= impacts[0].life) impacts.shift();
+  while (callouts.length && callouts[0].t >= callouts[0].life) callouts.shift();
+  if (focus) { focus.t += dt; if (focus.t >= focus.life) focus = null; }
+}
+
+// 簡單的亂數（同一個種子每次一樣，線才不會每格亂跳太兇）
+const rnd = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+
+export function drawImpacts(ctx) {
+  for (const p of impacts) {
+    const k = p.t / p.life;
+    if (k >= 1) continue;
+    const a = 1 - k;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.kind === 'block') {
+      // 擋下：藍色六角形一閃
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#7fe8ff'; ctx.lineWidth = 6 * a + 2;
+      const R = 40 + 50 * ease(k);
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) { const t = (i / 6) * TAU + p.rot; ctx.lineTo(Math.cos(t) * R, Math.sin(t) * R * 1.2); }
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+    const P = p.power;
+    // 1. 方向速度線：往打過去的方向噴出去的尖刺
+    if (P >= 0.9) {
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = '#ffffff';
+      const n = 5 + Math.round(P * 3);
+      for (let i = 0; i < n; i++) {
+        const ang = (p.dir > 0 ? 0 : Math.PI) + (rnd(p.seed + i) - 0.5) * 1.1;
+        const r0 = 30 + 30 * k, len = (120 + 160 * P) * (0.5 + rnd(p.seed + i * 3)) * (0.4 + 0.8 * ease(k * 2));
+        const w = 5 + 5 * P * (1 - k);
+        const c = Math.cos(ang), s2 = Math.sin(ang);
+        ctx.beginPath();
+        ctx.moveTo(c * r0 - s2 * w, s2 * r0 + c * w);
+        ctx.lineTo(c * (r0 + len), s2 * (r0 + len));
+        ctx.lineTo(c * r0 + s2 * w, s2 * r0 - c * w);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    // 2. 爆點：鋸齒星形（白心＋顏色邊＋墨線），前半段才有
+    if (k < 0.6) {
+      const kk = k / 0.6;
+      const R = (46 + 46 * P) * (0.55 + 0.6 * Math.sqrt(kk));
+      ctx.rotate(p.rot + kk * 0.3);
+      ctx.globalAlpha = 1 - kk * 0.7;
+      const spikes = 10 + Math.round(P * 2);
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const t = (i / (spikes * 2)) * TAU;
+        const r = i % 2 ? R * (0.42 + rnd(p.seed + i) * 0.12) : R * (0.85 + rnd(p.seed + i) * 0.3);
+        ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = p.color; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.36 * (1 - kk * 0.5), 0, TAU); ctx.fill();
+      ctx.rotate(-(p.rot + kk * 0.3));
+    }
+    // 3. 震波圈
+    ctx.globalAlpha = a * 0.8;
+    ctx.strokeStyle = p.color; ctx.lineWidth = 3 + 7 * a * P;
+    ctx.beginPath(); ctx.ellipse(0, 0, (40 + 150 * P) * ease(k), (30 + 110 * P) * ease(k), 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  // 招式名
+  for (const c of callouts) {
+    const k = c.t / c.life;
+    const pop = k < 0.12 ? 1.5 - (k / 0.12) * 0.5 : 1;
+    const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(c.x, c.y - 26 * ease(k));
+    ctx.scale(pop, pop);
+    ctx.rotate(-0.07);
+    ctx.font = `900 ${c.big ? 58 : 40}px ${FONT}`;
+    const w = ctx.measureText(c.text).width + (c.big ? 70 : 50), h = c.big ? 78 : 58;
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.moveTo(-w / 2 + 14 + 6, -h / 2 + 6); ctx.lineTo(w / 2 + 14 + 6, -h / 2 + 6); ctx.lineTo(w / 2 - 14 + 6, h / 2 + 6); ctx.lineTo(-w / 2 - 14 + 6, h / 2 + 6); ctx.fill();
+    ctx.fillStyle = c.color; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-w / 2 + 14, -h / 2); ctx.lineTo(w / 2 + 14, -h / 2); ctx.lineTo(w / 2 - 14, h / 2); ctx.lineTo(-w / 2 - 14, h / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = INK;
+    ctx.strokeText(c.text, 0, 3);
+    ctx.fillStyle = '#fff'; ctx.fillText(c.text, 0, 3);
+    ctx.restore();
+  }
+}
+
+// 集中線：從畫面四邊往中心點射過來的細長三角形（螢幕座標），中間留一圈空白
+export function drawFocusLines(ctx, time) {
+  if (!focus) return;
+  const k = focus.t / focus.life;
+  const a = (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85) * Math.min(1, focus.power);
+  if (a <= 0) return;
+  const seed = Math.floor(time * 24);
+  const R = Math.hypot(VIEW_W, VIEW_H);
+  const inner = 230 + 120 * (1 - Math.min(1, focus.power));
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = focus.color;
+  const n = 90;
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * TAU + rnd(seed + i) * 0.05;
+    const r0 = inner + rnd(seed * 3 + i) * 180;
+    const w = 0.004 + rnd(seed + i * 7) * 0.012;
+    ctx.beginPath();
+    ctx.moveTo(focus.x + Math.cos(t) * r0, focus.y + Math.sin(t) * r0);
+    ctx.lineTo(focus.x + Math.cos(t - w) * R, focus.y + Math.sin(t - w) * R);
+    ctx.lineTo(focus.x + Math.cos(t + w) * R, focus.y + Math.sin(t + w) * R);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 蓄力：技、必殺出招前，手的位置有光點往裡面收（越接近打出去越亮）
+const CHARGE = { tank: '#ff9a3c', ninja: '#9ff3ff', volt: '#7fd6ff' };
+export function drawCharge(ctx, f, x, y, time) {
+  const m = f.m;
+  if (!m || f.st !== 'attack' || (f.mkind !== 'special' && f.mkind !== 'super')) return;
+  const fa = firstActive(m);
+  if (f.mf >= fa) return;
+  const k = f.mf / Math.max(1, fa);
+  const sup = f.mkind === 'super';
+  const hx = x + f.dir * (sup ? 0 : 70), hy = y - WORLD_H[f.mech] * (sup ? 0.5 : 0.58) - (f.M.hover || 0);
+  const col = CHARGE[f.mech] || '#fff';
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const R = (sup ? 170 : 110) * (1 - k) + 20;
+  const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, 70 + 60 * k);
+  g.addColorStop(0, `rgba(255,255,255,${0.35 + 0.5 * k})`); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.5 + 0.5 * k;
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(hx, hy, 70 + 60 * k, 0, TAU); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 3 + 4 * k;
+  ctx.beginPath(); ctx.arc(hx, hy, R, 0, TAU); ctx.stroke();
+  // 往中心收的光點
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < (sup ? 14 : 8); i++) {
+    const t = (i / (sup ? 14 : 8)) * TAU + time * 2;
+    const r = R * (0.6 + 0.4 * rnd(i + Math.floor(time * 10)));
+    ctx.beginPath(); ctx.arc(hx + Math.cos(t) * r, hy + Math.sin(t) * r, 3 + 3 * k, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
 export const HORIZON = 640;          // 地板最遠那條線
 const FAR_K = 0.35, MID_K = 0.7;
 const layerCache = new Map();

@@ -20,7 +20,7 @@ export const MAX_SEP = 1200;          // 兩台最多離多遠（才不會跑出
 export const FIGHT = {
   hp: 100,
   walk: 300, back: 235,
-  jumpV: 1250, gravity: 3500, jumpX: 330,
+  jumpV: 1620, jumpG: 3850, gravity: 3500, jumpX: 380,   // 跳躍：最高約 340（力量型低一點、敏捷型高一點），滯空約 0.84 秒；被打飛用 gravity
   dashV: 780, dashF: 16, backV: 640, backF: 15, backInv: 9, tapGap: 13,
   friction: 2800,
   bodyW: 112, standH: 300, crouchH: 190, airH: 250,
@@ -124,7 +124,7 @@ export const ROBOT_IDS = Object.keys(ROBOTS);
 export const DEFAULT_ROBOT = { cat: 'volt', dog: 'ninja', rabbit: 'tank', capybara: 'tank', raccoon: 'volt', alpaca: 'ninja' };
 export const robotById = (id) => ROBOTS[id] || null;
 // 外型顏色：每台三種（顏色本身在 mech-paint.js；這裡只管編號）
-export const PAINT_COUNT = 3;
+export const PAINT_COUNT = 6;     // 每台六種塗裝（黑白紅黃藍綠，第一種是原廠色）
 export const paintIdx = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n < PAINT_COUNT ? n : 0; };
 export const robotFor = (e) => ROBOTS[e && e.mech] || ROBOTS[DEFAULT_ROBOT[e && e.chara]] || ROBOTS.tank;
 
@@ -459,7 +459,7 @@ export class Fight {
     if (f.st === 'thrown') return;
     const air = f.st === 'jump' || f.st === 'fall' || f.st === 'ko' || f.st === 'backdash' || f.y > 0;
     if (air) {
-      f.vy -= FIGHT.gravity * dt;
+      f.vy -= (f.st === 'jump' ? FIGHT.jumpG : FIGHT.gravity) * dt;
       f.y += f.vy * dt;
       if (f.y <= 0) {
         f.y = 0; f.vy = 0;
